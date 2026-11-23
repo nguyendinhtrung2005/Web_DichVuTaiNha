@@ -1,5 +1,7 @@
 # CleanHome – ba website Customer, Staff và Admin
 
+> Bản tích hợp giữ luồng Customer làm mặc định và bổ sung chức năng Admin. Automation 006 mặc định OFF; chức năng Admin phụ thuộc schema mới chỉ khả dụng khi Backend xác nhận đủ schema và quyền truy cập, nếu thiếu phải được khóa hoặc báo lỗi rõ ràng. Kết quả unit không thay thế kiểm thử MySQL và E2E thực tế.
+
 Customer hiện dùng backend API và MySQL qua API Gateway. Hướng dẫn cấu hình, xác thực và giới hạn schema tại [docs/CUSTOMER_API_INTEGRATION.md](docs/CUSTOMER_API_INTEGRATION.md). Báo cáo [Giai đoạn 2](docs/CUSTOMER_UI_PHASE2.md) được giữ làm lịch sử giao diện.
 
 CleanHome hiện chạy thành **ba website riêng**: Customer **3001**, Staff **3002**, Admin **3003**. Customer mở trực tiếp trang chủ; Staff và Admin có trang đăng nhập riêng.

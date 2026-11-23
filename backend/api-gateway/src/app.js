@@ -14,6 +14,8 @@ export function createApp({ config }) {
     ['PATCH', '/admin/products/:id/status', 'catalog'], ['PATCH', '/admin/products/:id/inventory', 'catalog'],
     ['DELETE', '/admin/products/:id', 'catalog'],
     ['GET', '/orders', 'order'], ['POST', '/orders', 'order'], ['GET', '/orders/:id', 'order'],
+    ['GET', '/admin/product-orders', 'order'], ['GET', '/admin/product-orders/:id', 'order'],
+    ['PATCH', '/admin/product-orders/:id/status', 'order'],
     ['GET', '/admin/orders', 'order'], ['GET', '/admin/orders/:id', 'order'],
     ['GET', '/admin/orders/:id/options', 'order'],
     ['POST', '/admin/orders/:id/decisions', 'order'],

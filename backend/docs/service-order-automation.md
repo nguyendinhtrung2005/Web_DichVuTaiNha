@@ -1,8 +1,10 @@
 # Tự động xác nhận và điều phối đơn dịch vụ
 
+> Tích hợp 23/11/2026 chọn luồng Customer trên main: POST /orders giữ chi nhánh mặc định đã xác minh, validate giá/thời gian và idempotency; không chạy auto-assignment. Admin đọc được legacy không cần 006. Điều phối/queue mutations cần schema 006; Customer và sản phẩm không bị buộc áp dụng 006. Phần automation bên dưới là thiết kế lưu lại, không phải hành vi hiện tại của POST /orders.
+
 Đơn dịch vụ tiếp tục dùng `order-service` và API `/api/v1/orders`. Đơn mua hàng tiếp tục dùng `/api/v1/product-orders`; migration, endpoint và nghiệp vụ kho không đổi.
 
-## Quyết định tạo đơn
+## Thiết kế automation được giữ lại, chưa kích hoạt
 
 `POST /api/v1/orders` giữ `requestKey`, `expectedUnitPrice`, thông tin khách/nhà, thời điểm, ghi chú và payment simulation hiện tại. Có thể gửi thêm `contact.region` (tên phường/xã/khu vực riêng, tối đa 180 ký tự); field này không bắt buộc và không được suy ra từ chuỗi địa chỉ. Customer UI PR #11 chỉ rõ field này là tùy chọn.
 
@@ -26,7 +28,7 @@ Các endpoint chỉ chấp nhận role `ADMIN` qua middleware JWT/session hiện
 - `GET /api/v1/admin/orders/:id/options`: chi nhánh nhận dịch vụ và nhân viên active/verified có kỹ năng; cho biết availability/conflict hiện tại.
 - `POST /api/v1/admin/orders/:id/decisions`: action `assign`/`confirm`, `set-branch`, `needs-dispatch`, `needs-admin`, `reschedule`, `update`, `resolve-cancellation`, `reject`, `cancel`. Mọi mutation yêu cầu `reason`; assignment vẫn server-side kiểm tra branch, skill, availability và conflict trong transaction.
 
-Assignment và quyết định booking là hai dữ liệu riêng. Đưa đơn về queue sẽ ngừng assignment đang hoạt động để Staff không nhận công việc đó. Chỉ assignment hợp lệ mới xuất hiện trong Staff jobs.
+Assignment và quyết định booking là hai dữ liệu riêng. Đưa đơn về queue chỉ ngừng assignment chưa được tiếp nhận. Assignment đã ACCEPTED/IN_PROGRESS hoặc đội nhiều người bị chặn bằng STAFFING_POLICY_REQUIRED khi chưa có contract điều phối tương ứng. Chỉ assignment hợp lệ mới xuất hiện trong Staff jobs.
 
 ## Dữ liệu vận hành cần xác minh
 

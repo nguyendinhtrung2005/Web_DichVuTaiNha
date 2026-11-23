@@ -1,9 +1,12 @@
-const assert = require("node:assert/strict")
-const { once } = require("node:events")
-const { generateKeyPairSync } = require("node:crypto")
-const jwt = require("jsonwebtoken")
-const test = require("node:test")
-const { createApp } = require("../src/app")
+// Legacy schema component tests only; this router is not the integrated Customer bootstrap.
+import assert from "node:assert/strict"
+import { once } from "node:events"
+import { generateKeyPairSync } from "node:crypto"
+import jwt from "jsonwebtoken"
+import test from "node:test"
+import express from "express"
+import { createProductOrderRouter } from "../src/product-order-routes.js"
+const createApp = options => express().use("/api/v1", createProductOrderRouter(options))
 
 class MemoryPool {
   constructor() {

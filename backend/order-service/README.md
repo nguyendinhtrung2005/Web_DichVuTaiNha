@@ -1,5 +1,7 @@
 # Product purchase orders
 
+> Integration 2026-11-23 uses the Customer product schema from databases/migrations/002_services_product_orders.sql (PROCESSING/PENDING/FAILED). The legacy 001 below has incompatible columns/states and must not be applied over it. Current Admin product list/detail read the Customer schema; completion/cancellation is blocked with PRODUCT_FULFILLMENT_POLICY_REQUIRED until fulfillment/refund/stock rules and additive schema are approved. The legacy implementation and tests remain component-level references. Start the integrated service with backend npm run start:order; do not treat the old npm start directions below as the integrated bootstrap.
+
 The order service owns the product-purchase workflow. It uses the existing
 `users`, `products`, and `product_inventory` tables and the additive schema in
 `migrations/001_create_product_orders.sql`. Apply the migration once after the

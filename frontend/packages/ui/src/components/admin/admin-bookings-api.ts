@@ -31,6 +31,7 @@ export interface BookingRecord {
   updatedAt: string
   employeeId: string | null
   employeeName: string | null
+  canDispatch: boolean
   serviceName?: string
   quantity?: number
   items: NonNullable<AdminServiceOrder["items"]>
@@ -70,6 +71,8 @@ export interface AdminBookingFilters {
 export interface AdminBookingMutation {
   action: "UPDATE" | "CONFIRM" | "ASSIGN" | "RESCHEDULE" | "SET_BRANCH" | "REJECT" | "CANCEL"
   reason: string
+  operationId?: string
+  expectedStatus?: Lowercase<BookingStatus>
   scheduledAt?: string
   branchId?: string | null
   employeeId?: string | null
@@ -127,6 +130,7 @@ function mapOrder(order: AdminServiceOrder): BookingRecord {
     quantity: order.quantity,
     items: order.items ?? [],
     history: order.decisionHistory ?? [],
+    canDispatch: order.capabilities?.dispatch === true,
   }
 }
 
@@ -189,7 +193,7 @@ export async function mutateAdminBooking(id: string, mutation: AdminBookingMutat
             : mutation.action === "CONFIRM"
               ? "confirm"
               : "assign"
-  const body: Record<string, unknown> = { action, reason: mutation.reason }
+  const body: Record<string, unknown> = { action, reason: mutation.reason, ...(mutation.operationId ? { operationId: mutation.operationId } : {}), ...(mutation.expectedStatus ? { expectedStatus: mutation.expectedStatus } : {}) }
   if (mutation.action === "UPDATE" && mutation.contact) {
     body.name = mutation.contact.name
     body.address = mutation.contact.address

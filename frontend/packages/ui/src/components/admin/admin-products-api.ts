@@ -1,4 +1,4 @@
-import { API_URL } from "@/lib/env"
+import { ApiError, apiRequest } from "@cleanhome/core"
 
 export type ProductStatus = "AVAILABLE" | "OUT_OF_STOCK" | "INACTIVE"
 
@@ -71,47 +71,26 @@ export class AdminProductApiError extends Error {
 }
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
-  let response: Response
-  try {
-    response = await fetch(`${API_URL.replace(/\/$/, "")}/${path.replace(/^\//, "")}`, {
-      ...init,
-      credentials: "include",
-      headers: { "Content-Type": "application/json", ...init?.headers },
-    })
-  } catch {
-    throw new AdminProductApiError("Không kết nối được API sản phẩm. Kiểm tra API gateway và thử lại.", 0, "NETWORK_ERROR")
+  try { return await apiRequest<T>(path, init) }
+  catch (error) {
+    if (error instanceof ApiError) throw new AdminProductApiError(error.message, error.status, error.code)
+    throw error
   }
-  if (response.status === 204) return undefined as T
-  const body: unknown = await response.json().catch(() => null)
-  if (!response.ok) {
-    const error = body && typeof body === "object" && "error" in body ? body.error : null
-    const message = error && typeof error === "object" && "message" in error && typeof error.message === "string"
-      ? error.message
-      : `Yêu cầu thất bại (HTTP ${response.status}).`
-    const code = error && typeof error === "object" && "code" in error && typeof error.code === "string"
-      ? error.code
-      : "REQUEST_FAILED"
-    throw new AdminProductApiError(message, response.status, code)
-  }
-  if (!body || typeof body !== "object" || !("data" in body)) {
-    throw new AdminProductApiError("API trả về dữ liệu không đúng định dạng.", response.status, "INVALID_RESPONSE")
-  }
-  return body.data as T
 }
 
 export async function listProductCategories() {
-  return request<ProductCategory[]>("v1/admin/product-categories")
+  return request<ProductCategory[]>("/admin/product-categories")
 }
 
 export async function saveProductCategory(input: ProductCategoryInput, id?: string) {
-  return request<ProductCategory>(`v1/admin/product-categories${id ? `/${encodeURIComponent(id)}` : ""}`, {
+  return request<ProductCategory>(`/admin/product-categories${id ? `/${encodeURIComponent(id)}` : ""}`, {
     method: id ? "PUT" : "POST",
     body: JSON.stringify(input),
   })
 }
 
 export async function deleteProductCategory(id: string) {
-  return request<void>(`v1/admin/product-categories/${encodeURIComponent(id)}`, { method: "DELETE" })
+  return request<void>(`/admin/product-categories/${encodeURIComponent(id)}`, { method: "DELETE" })
 }
 
 export async function listAdminProducts(filters: { search: string; categoryId: string; status: string; page: number; pageSize: number }) {
@@ -122,30 +101,30 @@ export async function listAdminProducts(filters: { search: string; categoryId: s
     ...(filters.categoryId ? { categoryId: filters.categoryId } : {}),
     ...(filters.status ? { status: filters.status } : {}),
   })
-  return request<ProductPage>(`v1/admin/products?${query}`)
+  return request<ProductPage>(`/admin/products?${query}`)
 }
 
 export async function saveAdminProduct(input: ProductInput, id?: string) {
-  return request<AdminProduct>(`v1/admin/products${id ? `/${encodeURIComponent(id)}` : ""}`, {
+  return request<AdminProduct>(`/admin/products${id ? `/${encodeURIComponent(id)}` : ""}`, {
     method: id ? "PUT" : "POST",
     body: JSON.stringify(input),
   })
 }
 
 export async function updateAdminProductStatus(id: string, status: ProductStatus) {
-  return request<AdminProduct>(`v1/admin/products/${encodeURIComponent(id)}/status`, {
+  return request<AdminProduct>(`/admin/products/${encodeURIComponent(id)}/status`, {
     method: "PATCH",
     body: JSON.stringify({ status }),
   })
 }
 
 export async function updateAdminProductInventory(id: string, inventory: { quantity: number; minStock: number }) {
-  return request<AdminProduct>(`v1/admin/products/${encodeURIComponent(id)}/inventory`, {
+  return request<AdminProduct>(`/admin/products/${encodeURIComponent(id)}/inventory`, {
     method: "PATCH",
     body: JSON.stringify(inventory),
   })
 }
 
 export async function deleteAdminProduct(id: string) {
-  return request<void>(`v1/admin/products/${encodeURIComponent(id)}`, { method: "DELETE" })
+  return request<void>(`/admin/products/${encodeURIComponent(id)}`, { method: "DELETE" })
 }

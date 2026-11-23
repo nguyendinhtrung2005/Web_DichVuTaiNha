@@ -1,3 +1,4 @@
+import { requireStaffingPolicy } from '../../shared/staffing-policy.js';
 import { createHash } from 'node:crypto';
 import { HttpError } from '../../shared/http.js';
 
@@ -130,6 +131,7 @@ export function createRepository(pool) {
         if (assignment.status !== transition.from) {
           throw new HttpError(409, 'INVALID_JOB_TRANSITION', 'Trạng thái công việc đã thay đổi; hãy tải lại công việc.');
         }
+        requireStaffingPolicy(nextStatus);
         await connection.execute(
           `INSERT INTO staff_assignment_transition_operations
              (operation_id, assignment_id, employee_id, booking_id, request_hash, from_status, to_status, phase)

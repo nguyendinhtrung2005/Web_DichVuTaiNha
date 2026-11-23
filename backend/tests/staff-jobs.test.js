@@ -187,13 +187,13 @@ test('Order refuses to begin a Staff assignment while cancellation is pending an
   assert.equal(calls.some((call) => typeof call === 'object' && /UPDATE bookings|INSERT INTO booking_status_history/.test(call.sql)), false);
 });
 
-test('Completing one assignment does not complete the service order while another required assignment is active', async () => {
+test('Completing one assignment cannot finalize the booking when staffing policy is missing and another assignment is active', async () => {
   const calls = [];
   let committed = false;
   const connection = {
     async beginTransaction() {},
     async commit() { committed = true; },
-    async rollback() { throw new Error('should not rollback'); },
+    async rollback() {},
     release() {},
     async execute(sql, values) {
       calls.push({ sql, values });
@@ -211,12 +211,11 @@ test('Completing one assignment does not complete the service order while anothe
     },
   };
   const repository = createOrderRepository({ async getConnection() { return connection; } });
-  const result = await repository.applyStaffTransition({
+  await assert.rejects(repository.applyStaffTransition({
     operationId: '00f763a3-4ba7-4e56-a959-3ddcb6a6c042', assignmentId: '18',
     employeeId: '7', bookingId: '51', nextStatus: 'done',
-  });
-  assert.deepEqual(result, { bookingId: '51', orderStatus: 'in_progress' });
-  assert.equal(committed, true);
+  }), error => error.status === 409 && error.code === 'STAFFING_POLICY_REQUIRED');
+  assert.equal(committed, false);
   assert.equal(calls.some((call) => /UPDATE bookings|INSERT INTO booking_status_history/.test(call.sql)), false);
-  assert.ok(calls.some((call) => call.sql.includes('UPDATE staff_assignment_transition_operations')));
+  assert.equal(calls.some((call) => call.sql.includes('UPDATE staff_assignment_transition_operations')), false);
 });

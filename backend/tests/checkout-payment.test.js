@@ -6,7 +6,9 @@ test('new product checkout fails closed before a write connection when payment m
   let columnsReady = false, checkReady = false, acquired = 0;
   const reached = new Error('Readiness passed, no write performed by this mock.');
   const repository = createRepository({
-    async execute(sql) {
+    async execute(sql, values = []) {
+      if (sql.includes('COUNT(DISTINCT column_name) AS present') && ['product_orders', 'product_order_items'].includes(values[0])) return [[{ present: values.length - 1 }]];
+
       if (sql.includes('information_schema.tables')) return [[{ present: 2 }]];
       if (sql.includes('information_schema.columns')) return [columnsReady ? [{ dataType: 'varchar', nullable: 'YES', maxLength: 16 }] : []];
       if (sql.includes('information_schema.check_constraints')) return [checkReady ? [{ clause: "payment_method IS NULL OR payment_method IN ('CASH','TRANSFER')" }] : []];
@@ -27,7 +29,9 @@ test('new product checkout fails closed before a write connection when payment m
 
 test('legacy product orders can still be read without the payment column and never invent a payment method', async () => {
   const repository = createRepository({
-    async execute(sql) {
+    async execute(sql, values = []) {
+      if (sql.includes('COUNT(DISTINCT column_name) AS present') && ['product_orders', 'product_order_items'].includes(values[0])) return [[{ present: values.length - 1 }]];
+
       if (sql.includes('information_schema.tables')) return [[{ present: 2 }]];
       if (sql.includes('FROM product_orders')) return [[{
         id: '7', customer_id: '1', status: 'PROCESSING', items_request: JSON.stringify([{ productId: '2', quantity: 1 }]),

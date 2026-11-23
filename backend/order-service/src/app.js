@@ -149,9 +149,14 @@ function adminBookingQuery(url) {
 }
 
 function adminMutationInput(body) {
-  object(body, ['action', 'reason'], ['branchId', 'employeeId', 'scheduledAt', 'durationMinutes', 'name', 'address', 'phone', 'region', 'specialRequest', 'approve']);
+  object(body, ['action', 'reason'], ['branchId', 'employeeId', 'scheduledAt', 'durationMinutes', 'name', 'address', 'phone', 'region', 'specialRequest', 'approve', 'operationId', 'expectedStatus']);
   const action = enumValue(body.action, 'action', ['assign', 'confirm', 'needs-dispatch', 'needs-admin', 'set-branch', 'update', 'reschedule', 'reject', 'cancel', 'resolve-cancellation']);
   const input = { action, reason: text(body.reason, 'reason', 3, 1000) };
+  if (body.operationId !== undefined) {
+    input.operationId = text(body.operationId, 'operationId', 36, 36).toLowerCase();
+    if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(input.operationId)) throw invalid('operationId', 'Mã thao tác không hợp lệ.');
+  }
+  if (body.expectedStatus !== undefined) input.expectedStatus = enumValue(body.expectedStatus, 'expectedStatus', ['pending', 'confirmed', 'in_progress', 'completed', 'cancelled']);
   if (body.branchId !== undefined) input.branchId = id(body.branchId, 'branchId');
   if (body.employeeId !== undefined) input.employeeId = id(body.employeeId, 'employeeId');
   if (body.scheduledAt !== undefined) {
@@ -312,6 +317,29 @@ export function createApp({ repository, config }) {
   return createHttpApp({
     name: 'order', config, authenticate,
     routes: [
+      { method: 'GET', path: '/api/v1/admin/product-orders', auth: 'admin', handler: async ({ url }) => {
+        const allowed = ['page', 'pageSize', 'search', 'status'];
+        for (const name of url.searchParams.keys()) if (!allowed.includes(name) || url.searchParams.getAll(name).length !== 1) throw invalid(name, 'Tham số không hợp lệ.');
+        const integer = (name, fallback, max) => {
+          const raw = url.searchParams.get(name);
+          if (raw === null) return fallback;
+          if (!/^[1-9]\d*$/.test(raw) || !Number.isSafeInteger(Number(raw)) || Number(raw) > max) throw invalid(name, 'Phân trang không hợp lệ.');
+          return Number(raw);
+        };
+        const status = url.searchParams.get('status');
+        if (status) enumValue(status, 'status', ['PROCESSING', 'PENDING', 'FAILED']);
+        return reply(await repository.listAdminProductOrders({ page: integer('page', 1, 100000), pageSize: integer('pageSize', 12, 50), search: text(url.searchParams.get('search') ?? '', 'search', 0, 100), status: status || undefined }));
+      } },
+      { method: 'GET', path: '/api/v1/admin/product-orders/:id', auth: 'admin', handler: async ({ params }) => {
+        const order = await repository.getAdminProductOrder(id(params.id));
+        if (!order) throw new HttpError(404, 'ORDER_NOT_FOUND', 'Không tìm thấy đơn mua sản phẩm.');
+        return reply(order);
+      } },
+      { method: 'PATCH', path: '/api/v1/admin/product-orders/:id/status', auth: 'admin', handler: async ({ params, body }) => {
+        id(params.id); object(body, ['status']);
+        enumValue(body.status, 'status', ['COMPLETED', 'CANCELLED']);
+        throw new HttpError(409, 'PRODUCT_FULFILLMENT_POLICY_REQUIRED', 'Chưa có contract hoàn tất/hủy tương thích. Không thay đổi đơn, thanh toán hoặc tồn kho.');
+      } },
       { method: 'GET', path: '/api/v1/admin/orders', auth: 'admin', handler: async ({ url }) =>
         reply(await repository.listAdmin(adminBookingQuery(url))) },
       { method: 'GET', path: '/api/v1/admin/orders/:id', auth: 'admin', handler: async ({ params }) => {
@@ -379,6 +407,9 @@ export function createApp({ repository, config }) {
         if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(operationId)) {
           throw invalid('operationId', 'Mã thao tác không hợp lệ.');
         }
+        const userId = id(params.userId, 'userId'), bookingId = id(params.id);
+        const owned = await request('staff', '/internal/v1/users/' + userId + '/bookings/' + bookingId + '/assignment');
+        if (!owned || String(owned.id) !== id(body.assignmentId, 'assignmentId') || String(owned.employeeId) !== id(body.employeeId, 'employeeId') || String(owned.userId) !== userId || String(owned.bookingId) !== bookingId) throw new HttpError(404, 'STAFF_ASSIGNMENT_NOT_FOUND', 'Không tìm thấy công việc được phân công.');
         return reply(await repository.applyStaffTransition({
           operationId, assignmentId: id(body.assignmentId, 'assignmentId'),
           employeeId: id(body.employeeId, 'employeeId'), bookingId: id(params.id), nextStatus,
@@ -399,17 +430,19 @@ export function createApp({ repository, config }) {
         // start time. Only a new booking requires a future schedule.
         validateCustomerStart(input.scheduledAt);
         if (input.expectedUnitPrice === undefined) throw invalid('expectedUnitPrice', 'Vui lòng xem đơn giá và xác nhận lại trước khi đặt lịch.');
+        if (!/^[1-9]\d*$/.test(config.defaultBranchId || '')) {
+          throw new HttpError(503, 'DEFAULT_BRANCH_NOT_CONFIGURED', 'Chưa cấu hình chi nhánh tiếp nhận đơn Customer.');
+        }
         const service = await request('catalog', `/internal/v1/services/${input.serviceId}`);
-        if (!service || String(service.id) !== input.serviceId || !['active', 'inactive'].includes(service.status)
-          || !Number.isFinite(service.price) || service.price < 0
+        if (!service || String(service.id) !== input.serviceId || service.status !== 'active'
+          || !Number.isFinite(service.price) || service.price < 0 || !Number.isFinite(service.minutesPerUnit)
+          || !Number.isInteger(service.minutesPerUnit) || service.minutesPerUnit <= 0
+          || !Number.isSafeInteger(service.baseMinutes) || service.baseMinutes < 0
           || !Number.isFinite(service.minQuantity) || service.minQuantity < 0.01 || service.minQuantity > 100000
           || Math.abs(service.minQuantity * 100 - Math.round(service.minQuantity * 100)) > 0.000001
           || typeof service.name !== 'string' || !service.name || typeof service.unit !== 'string' || !service.unit) {
           throw new HttpError(503, 'INVALID_CATALOG_DATA', 'Dữ liệu dịch vụ chưa sẵn sàng để đặt lịch.');
         }
-        if (service.minutesPerUnit !== undefined && (!Number.isFinite(service.minutesPerUnit)
-          || !Number.isInteger(service.minutesPerUnit) || service.minutesPerUnit <= 0)) service.minutesPerUnit = undefined;
-        if (service.baseMinutes !== undefined && (!Number.isSafeInteger(service.baseMinutes) || service.baseMinutes < 0)) service.baseMinutes = undefined;
         if (input.quantity < service.minQuantity) throw invalid('quantity', 'Số lượng nhỏ hơn mức tối thiểu của dịch vụ.');
         if (Math.round(input.expectedUnitPrice * 100) !== Math.round(service.price * 100)) {
           throw new HttpError(409, 'PRICE_CHANGED', 'Đơn giá dịch vụ đã thay đổi. Vui lòng tải giá mới, xem lại và xác nhận.');
@@ -419,7 +452,9 @@ export function createApp({ repository, config }) {
             if (input.contact[field] === undefined) throw invalid(`contact.${field}`, 'Vui lòng cung cấp đầy đủ diện tích, số phòng và số tầng.');
           }
         }
-        return reply(await repository.create(principal.sub, input, service), 201);
+        const branch = await request('staff', `/internal/v1/branches/${config.defaultBranchId}`);
+        if (!branch || branch.status !== 'ACTIVE') throw new HttpError(422, 'BRANCH_UNAVAILABLE', 'Chi nhánh hiện chưa tiếp nhận đơn dịch vụ.');
+        return reply(await repository.create(principal.sub, input, service, config.defaultBranchId), 201);
       } },
       { method: 'POST', path: '/api/v1/orders/:id/cancellation-requests', auth: 'customer', handler: async ({ principal, params, body }) => {
         object(body, ['reason']);

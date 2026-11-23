@@ -1,7 +1,8 @@
+import { requireStaffingPolicy } from '../../shared/staffing-policy.js';
+import { createProductOrderAdminReader, currentProductOrderSchema } from './admin-product-order-reader.js';
 import { createHash } from 'node:crypto';
 import { HttpError } from '../../shared/http.js';
 import { checkCustomerBookingIdempotencySchema } from '../../shared/database-checks.js';
-import { bookingDecision, canonicalRegionKey } from './booking-auto-assignment.js';
 import { checkProductPaymentSchema } from './product-payment-schema.js';
 
 const statuses = {
@@ -15,9 +16,9 @@ const statusLabels = {
 const assignmentStatuses = {
   ASSIGNED: 'waiting', ACCEPTED: 'accepted', IN_PROGRESS: 'in_progress', COMPLETED: 'done', DONE: 'done',
 };
-const selectBooking = `SELECT id, customer_id, branch_id, address_snapshot,
-  scheduled_start, scheduled_end, status, total_amount, decision_state,
-  decision_source, decision_reason, duration_minutes FROM bookings`;
+// Read the owned booking row across legacy and optional 006 schemas.
+// hydrate/orderDto whitelist all public fields; raw rows never leave this service.
+const selectBooking = 'SELECT bookings.* FROM bookings';
 
 function badData() {
   return new HttpError(503, 'INVALID_ORDER_DATA', 'Dữ liệu đơn dịch vụ chưa hợp lệ.');
@@ -111,11 +112,13 @@ function orderDto(row, itemRows, historyRows) {
   const scheduledAt = iso(row.scheduled_start);
   const end = iso(row.scheduled_end);
   if (!scheduledAt) throw badData();
+  const queueWithoutDuration = row.status === 'PENDING' && ['NEEDS_ADMIN', 'NEEDS_DISPATCH'].includes(row.decision_state);
+  if (!end && !queueWithoutDuration) throw badData();
   const durationMinutes = row.duration_minutes == null
     ? end ? Math.round((new Date(end).getTime() - new Date(scheduledAt).getTime()) / 60000) : null
     : Number(row.duration_minutes);
   const price = Number(row.total_amount);
-  if ((durationMinutes !== null && (!Number.isSafeInteger(durationMinutes) || durationMinutes < 1))
+  if ((!queueWithoutDuration && durationMinutes === null) || (durationMinutes !== null && (!Number.isSafeInteger(durationMinutes) || durationMinutes < 1))
     || !Number.isFinite(price) || price < 0
     || items.some((item) => !Number.isFinite(item.quantity) || item.quantity <= 0 || !Number.isFinite(item.unitPrice) || item.unitPrice < 0)) throw badData();
   return {
@@ -173,12 +176,8 @@ function totals(service, quantity) {
   const cents = BigInt(Math.round(service.price * 100));
   const hundredths = BigInt(Math.round(quantity * 100));
   const total = (cents * hundredths + 50n) / 100n;
-  const rawDuration = service.baseMinutes + service.minutesPerUnit * quantity;
-  const roundedDuration = Number.isFinite(rawDuration) && rawDuration > 0
-    ? Math.max(60, Math.ceil(rawDuration / 30) * 30) : null;
-  const duration = roundedDuration !== null && Number.isSafeInteger(roundedDuration) && roundedDuration <= 2147483647
-    ? roundedDuration : null;
-  if (total > 999999999999n || total < 0n || (duration !== null && duration < 1)) {
+  const duration = Math.max(60, Math.ceil((service.baseMinutes + service.minutesPerUnit * quantity) / 30) * 30);
+  if (total > 999999999999n || total < 0n || !Number.isSafeInteger(duration) || duration < 1) {
     throw new HttpError(422, 'ORDER_LIMIT_EXCEEDED', 'Số lượng hoặc tổng tiền vượt giới hạn đơn dịch vụ.');
   }
   return { amount: (Number(total) / 100).toFixed(2), duration };
@@ -202,6 +201,19 @@ function escapedLike(value) {
   return `%${value.replace(/[!%_]/g, (character) => `!${character}`)}%`;
 }
 
+function storedDurationMinutes(row) {
+  if (row.duration_minutes != null) {
+    const value = Number(row.duration_minutes);
+    if (!Number.isSafeInteger(value) || value < 1 || value > 2147483647) throw badData();
+    return value;
+  }
+  const start = iso(row.scheduled_start), end = iso(row.scheduled_end);
+  if (!start || !end) return null;
+  const value = (Date.parse(end) - Date.parse(start)) / 60000;
+  if (!Number.isSafeInteger(value) || value < 1) throw badData();
+  return value;
+}
+
 export function bookingRequestHash(input) {
   const normalized = {
     serviceId: String(input.serviceId),
@@ -223,17 +235,7 @@ async function findBookingByRequestKey(client, customerId, input) {
   if (rows[0].customer_request_hash !== bookingRequestHash(input)) {
     throw new HttpError(409, 'REQUEST_KEY_REUSED', 'Mã yêu cầu đã được dùng cho thông tin đặt dịch vụ khác.');
   }
-  const order = await loadOne(client, customerId, String(rows[0].id));
-  if (!order) return null;
-  const [assignments] = await client.execute(
-    `SELECT employee_id, status FROM assignments
-     WHERE booking_id = ? AND status NOT IN ('CANCELLED', 'REJECTED', 'COMPLETED', 'DONE')
-     ORDER BY id DESC LIMIT 1`, [order.id],
-  );
-  return assignments[0] ? {
-    ...order, staffId: String(assignments[0].employee_id),
-    ...(assignmentStatuses[assignments[0].status] ? { jobStatus: assignmentStatuses[assignments[0].status] } : {}),
-  } : order;
+  return loadOne(client, customerId, String(rows[0].id));
 }
 
 const productOrderStatuses = { PROCESSING: 'processing', PENDING: 'pending', FAILED: 'failed' };
@@ -336,7 +338,7 @@ export function createRepository(pool) {
   let productSchemaReady;
   let paymentSchemaReady;
   let bookingAutomationSchemaReady;
-  const requireBookingAutomationSchema = async () => {
+  const bookingAutomationAvailable = async () => {
     if (!bookingAutomationSchemaReady) {
       bookingAutomationSchemaReady = Promise.all([
         pool.execute(
@@ -350,16 +352,28 @@ export function createRepository(pool) {
            WHERE table_schema = DATABASE() AND table_name = 'bookings'
              AND column_name IN ('decision_state', 'decision_source', 'decision_reason', 'duration_minutes')`,
         ),
-      ]).then(([[tableRows], [columnRows]]) => Number(tableRows[0]?.present) === 5 && Number(columnRows[0]?.present) === 4);
+        ...Object.entries({
+          branch_services: ['branch_id', 'service_id', 'is_active'],
+          branch_service_areas: ['id', 'branch_id', 'region_key', 'region_name', 'is_active'],
+          service_auto_assignment_config: ['service_id', 'skills_verified'],
+          service_required_skills: ['service_id', 'skill_id'],
+          booking_decision_history: ['id', 'booking_id', 'actor_type', 'actor_id', 'action', 'previous_status', 'next_status', 'previous_decision', 'next_decision', 'reason', 'details', 'created_at'],
+        }).map(async ([table, fields]) => {
+          const [rows] = await pool.execute('SELECT COUNT(DISTINCT column_name) AS present FROM information_schema.columns WHERE table_schema = DATABASE() AND table_name = ? AND column_name IN (' + fields.map(() => '?').join(',') + ')', [table, ...fields]);
+          return Number(rows[0]?.present) === fields.length;
+        }),
+      ]).then(([[tableRows], [columnRows], ...fieldChecks]) => Number(tableRows[0]?.present) === 5 && Number(columnRows[0]?.present) === 4 && fieldChecks.every(Boolean));
     }
     let ready;
     try { ready = await bookingAutomationSchemaReady; }
     catch (error) { bookingAutomationSchemaReady = undefined; throw error; }
-    if (!ready) {
-      bookingAutomationSchemaReady = undefined;
-      throw new HttpError(503, 'BOOKING_AUTOMATION_SCHEMA_NOT_READY', 'Tự động điều phối chưa sẵn sàng. Cần áp dụng databases/migrations/006_service_order_auto_assignment.sql.');
-    }
+    if (!ready) bookingAutomationSchemaReady = undefined;
+    return ready;
   };
+  const requireBookingAutomationSchema = async () => {
+    if (!await bookingAutomationAvailable()) throw new HttpError(503, 'BOOKING_AUTOMATION_SCHEMA_NOT_READY', 'Điều phối Admin cần schema 006 được áp dụng riêng. Customer vẫn hoạt động theo luồng hiện có.');
+  };
+
   const requireProductPaymentSchema = async () => {
     if (!paymentSchemaReady) paymentSchemaReady = await checkProductPaymentSchema(pool);
     if (!paymentSchemaReady) throw new HttpError(503, 'PRODUCT_PAYMENT_SCHEMA_NOT_READY', 'Chưa cấu hình thanh toán mô phỏng cho đơn sản phẩm. Cần migration 004 đã được owner duyệt.');
@@ -379,10 +393,7 @@ export function createRepository(pool) {
   };
   const requireProductOrderSchema = async () => {
     if (!productSchemaReady) {
-      productSchemaReady = pool.execute(
-        `SELECT COUNT(DISTINCT table_name) AS present FROM information_schema.tables
-         WHERE table_schema = DATABASE() AND table_name IN ('product_orders', 'product_order_items')`,
-      ).then(([rows]) => Number(rows[0]?.present) === 2);
+      productSchemaReady = currentProductOrderSchema(pool);
     }
     let ready;
     try { ready = await productSchemaReady; }
@@ -392,7 +403,10 @@ export function createRepository(pool) {
       throw new HttpError(503, 'PRODUCT_SCHEMA_NOT_READY', 'Đơn sản phẩm chưa sẵn sàng. Cần áp dụng migration 002 theo quy trình được duyệt.');
     }
   };
+  const adminProductOrders = createProductOrderAdminReader(pool, productOrderDto, requireProductOrderSchema);
   return {
+    listAdminProductOrders: filters => adminProductOrders.list(filters),
+    getAdminProductOrder: id => adminProductOrders.get(id),
     async listStaffJobs(employeeId, { page, pageSize, status, fromUtc, toUtc, q = '', sort = 'schedule-asc' }) {
       const assignmentQuery = `(
         SELECT id, booking_id, status,
@@ -503,6 +517,7 @@ export function createRepository(pool) {
           if (booking.status !== 'CONFIRMED') {
             throw new HttpError(409, 'ORDER_NOT_READY', 'Chỉ đơn đã xác nhận mới có thể bắt đầu thực hiện.');
           }
+          requireStaffingPolicy(nextStatus);
           await connection.execute("UPDATE bookings SET status = 'IN_PROGRESS' WHERE id = ?", [bookingId]);
           await connection.execute(
             `INSERT INTO booking_status_history (booking_id, changed_by, status, note)
@@ -514,6 +529,7 @@ export function createRepository(pool) {
           if (booking.status !== 'IN_PROGRESS') {
             throw new HttpError(409, 'ORDER_NOT_IN_PROGRESS', 'Đơn không ở trạng thái đang thực hiện.');
           }
+          requireStaffingPolicy(nextStatus);
           const [remaining] = await connection.execute(
             `SELECT COUNT(*) AS total FROM assignments
              WHERE booking_id = ? AND id <> ? AND status NOT IN ('COMPLETED', 'DONE', 'CANCELLED', 'REJECTED')`,
@@ -604,10 +620,11 @@ export function createRepository(pool) {
       return { items: await hydrate(pool, rows), total: Number(count[0].total), page, limit };
     },
     async listAdmin({ page, limit, decisionState, status, branchId, fromUtc, toUtc, reason }) {
-      await requireBookingAutomationSchema();
+      const dispatchAvailable = await bookingAutomationAvailable();
+      if (!dispatchAvailable && ((decisionState && decisionState !== 'LEGACY') || reason)) await requireBookingAutomationSchema();
       const conditions = [];
       const values = [];
-      if (decisionState) { conditions.push('decision_state = ?'); values.push(decisionState); }
+      if (decisionState && dispatchAvailable) { conditions.push('decision_state = ?'); values.push(decisionState); }
       if (status) { conditions.push('status = ?'); values.push(status); }
       if (branchId) { conditions.push('branch_id = ?'); values.push(branchId); }
       if (fromUtc) { conditions.push('scheduled_start >= ?'); values.push(fromUtc); }
@@ -632,7 +649,7 @@ export function createRepository(pool) {
       const ids = rows.map((row) => String(row.id));
       if (ids.length) {
         const [assignments] = await pool.execute(
-          `SELECT a.booking_id, a.employee_id, a.status, u.display_name
+          `SELECT a.booking_id, a.employee_id, a.status, u.full_name AS display_name
            FROM assignments a
            INNER JOIN employees e ON e.id = a.employee_id
            INNER JOIN users u ON u.id = e.user_id
@@ -645,10 +662,10 @@ export function createRepository(pool) {
           if (assignment) order.assignment = { employeeId: String(assignment.employee_id), employeeName: assignment.display_name, status: assignment.status };
         }
       }
-      return { items, total: Number(count[0].total), page, limit };
+      return { items, total: Number(count[0].total), page, limit, capabilities: { dispatch: dispatchAvailable } };
     },
     async getAdmin(bookingId) {
-      await requireBookingAutomationSchema();
+      const dispatchAvailable = await bookingAutomationAvailable();
       const order = await loadById(pool, bookingId);
       if (!order) return null;
       let branchName = null;
@@ -656,19 +673,20 @@ export function createRepository(pool) {
         const [branches] = await pool.execute('SELECT name FROM branches WHERE id = ?', [order.branchId]);
         branchName = branches[0]?.name ?? null;
       }
-      const [history] = await pool.execute(
+      const [history] = dispatchAvailable ? await pool.execute(
         `SELECT actor_type, actor_id, action, previous_status, next_status, previous_decision,
                 next_decision, reason, details, created_at
          FROM booking_decision_history WHERE booking_id = ? ORDER BY created_at, id`, [bookingId],
-      );
+      ) : [[]];
       const [assignments] = await pool.execute(
-        `SELECT a.id, a.employee_id, a.status, a.assigned_at, u.display_name
+        `SELECT a.id, a.employee_id, a.status, a.assigned_at, u.full_name AS display_name
          FROM assignments a INNER JOIN employees e ON e.id = a.employee_id
          INNER JOIN users u ON u.id = e.user_id WHERE a.booking_id = ? ORDER BY a.id`, [bookingId],
       );
       const activeAssignment = assignments.find((row) => !['CANCELLED', 'REJECTED', 'COMPLETED', 'DONE'].includes(row.status));
       return {
         ...order,
+        capabilities: { dispatch: dispatchAvailable },
         branchName,
         ...(activeAssignment ? {
           assignment: { employeeId: String(activeAssignment.employee_id), employeeName: activeAssignment.display_name, status: activeAssignment.status },
@@ -706,7 +724,7 @@ export function createRepository(pool) {
       let employees = [];
       if (configRows[0]?.skills_verified === 1 || configRows[0]?.skills_verified === true) {
         const [employeeRows] = await pool.execute(
-          `SELECT e.id, e.branch_id, u.display_name
+          `SELECT e.id, e.branch_id, u.full_name AS display_name
            FROM employees e INNER JOIN users u ON u.id = e.user_id
            WHERE e.status = 'ACTIVE' AND e.verification_status = 'VERIFIED'
              AND NOT EXISTS (
@@ -717,7 +735,7 @@ export function createRepository(pool) {
              )
            ORDER BY e.branch_id, e.id`, [serviceId],
         );
-        const duration = durationMinutes ?? (bookingRows[0].duration_minutes == null ? null : Number(bookingRows[0].duration_minutes));
+        const duration = durationMinutes ?? storedDurationMinutes(bookingRows[0]);
         const start = scheduledAt ? new Date(scheduledAt) : bookingRows[0].scheduled_start;
         const end = duration === null ? null : new Date(new Date(start).getTime() + duration * 60000);
         const employeeIds = employeeRows.map((row) => String(row.id));
@@ -757,12 +775,29 @@ export function createRepository(pool) {
       await requireBookingAutomationSchema();
       const connection = await pool.getConnection();
       let transaction = false;
+      let released = false;
       try {
         await connection.beginTransaction();
         transaction = true;
         const [rows] = await connection.execute(`${selectBooking} WHERE id = ? FOR UPDATE`, [bookingId]);
         const current = rows[0];
         if (!current) throw new HttpError(404, 'ORDER_NOT_FOUND', 'Không tìm thấy đơn dịch vụ.');
+        const { operationId, expectedStatus, ...actionInput } = input;
+        const requestHash = createHash('sha256').update(JSON.stringify({ actorId: String(actorId), ...actionInput })).digest('hex');
+        if (operationId) {
+          const [events] = await connection.execute('SELECT note FROM booking_status_history WHERE booking_id = ? ORDER BY id FOR UPDATE', [bookingId]);
+          const prior = events.map(row => noteEvent(row.note)).find(event => event?.type === 'ADMIN_BOOKING_DECISION' && event.operationId === operationId);
+          if (prior) {
+            if (prior.requestHash !== requestHash || String(prior.actorId) !== String(actorId)) throw new HttpError(409, 'OPERATION_ID_REUSED', 'Mã thao tác đã được dùng cho yêu cầu khác.');
+            await connection.commit(); transaction = false; connection.release(); released = true;
+            return await this.getAdmin(bookingId);
+          }
+        }
+        if (expectedStatus && statuses[current.status] !== expectedStatus) throw new HttpError(409, 'ORDER_VERSION_CONFLICT', 'Đơn đã thay đổi. Hãy tải lại trước khi thử lại.');
+        if (['assign', 'confirm'].includes(input.action) && current.required_staff_count != null) {
+          const count = current.required_staff_count;
+          if (!['number', 'string'].includes(typeof count) || Number(count) !== 1) throw new HttpError(409, 'STAFFING_POLICY_REQUIRED', 'Phân công nhiều nhân viên cần contract đội thực hiện, không thể thay bằng một nhân viên.');
+        }
         const previousStatus = current.status;
         const previousDecision = current.decision_state;
         const serviceId = await connection.execute(
@@ -770,17 +805,30 @@ export function createRepository(pool) {
         );
         if (!serviceId[0][0]) throw badData();
         const [priorAssignments] = await connection.execute(
-          `SELECT employee_id FROM assignments WHERE booking_id = ?
+          `SELECT employee_id, status FROM assignments WHERE booking_id = ?
            AND status NOT IN ('CANCELLED', 'REJECTED', 'COMPLETED', 'DONE')
-           ORDER BY id DESC LIMIT 1 FOR UPDATE`, [bookingId],
+           ORDER BY id DESC FOR UPDATE`, [bookingId],
         );
+        if (priorAssignments.length > 1) throw new HttpError(409, 'STAFFING_POLICY_REQUIRED', 'Điều phối nhiều nhân viên cần snapshot và quy tắc được xác nhận.');
+        if (priorAssignments.some(row => row.status === 'ACCEPTED' || row.status === 'IN_PROGRESS') && ['assign', 'confirm', 'set-branch', 'reschedule', 'needs-dispatch', 'needs-admin'].includes(input.action)) throw new HttpError(409, 'STAFFING_POLICY_REQUIRED', 'Không tự ý thay đổi phân công đã được nhận.');
+        if (input.action === 'update') {
+          const snapshot = jsonObject(current.address_snapshot);
+          const contact = snapshot.version === 1 && snapshot.contact ? snapshot.contact : snapshot;
+          const routingChanged = (input.address !== undefined && input.address !== contact.address) || (input.region !== undefined && input.region !== contact.region);
+          if (routingChanged && priorAssignments.some(row => ['ACCEPTED', 'IN_PROGRESS'].includes(row.status))) throw new HttpError(409, 'STAFFING_POLICY_REQUIRED', 'Không tự ý thay đổi địa chỉ của phân công đã được nhận.');
+        }
         const previousEmployeeId = priorAssignments[0] ? String(priorAssignments[0].employee_id) : null;
         const service = serviceId[0][0].service_id;
         const start = input.scheduledAt ? new Date(input.scheduledAt) : new Date(current.scheduled_start);
-        const duration = input.durationMinutes ?? (current.duration_minutes == null ? null : Number(current.duration_minutes));
+        const duration = input.durationMinutes ?? storedDurationMinutes(current);
         const end = duration === null ? null : new Date(start.getTime() + duration * 60000);
         if (!Number.isFinite(start.getTime()) || (end && (!Number.isFinite(end.getTime()) || end.getTime() > Date.parse('2038-01-19T03:14:07Z')))) {
           throw new HttpError(422, 'INVALID_SCHEDULE', 'Lịch thực hiện không hợp lệ.');
+        }
+        if (['IN_PROGRESS', 'COMPLETED'].includes(previousStatus) && (['reject', 'cancel'].includes(input.action) || (input.action === 'resolve-cancellation' && input.approve))) throw new HttpError(422, 'CANCELLATION_NOT_ALLOWED', 'Không thể hủy công việc đã bắt đầu hoặc hoàn thành.');
+        if (['reject', 'cancel'].includes(input.action) || (input.action === 'resolve-cancellation' && input.approve)) {
+          const [started] = await connection.execute("SELECT id FROM assignments WHERE booking_id = ? AND status IN ('IN_PROGRESS', 'COMPLETED', 'DONE') LIMIT 1 FOR UPDATE", [bookingId]);
+          if (started.length) throw new HttpError(422, 'CANCELLATION_NOT_ALLOWED', 'Phân công đã bắt đầu hoặc hoàn thành, không thể hủy đơn.');
         }
         let nextStatus = previousStatus;
         let nextDecision = current.decision_state;
@@ -1029,7 +1077,7 @@ export function createRepository(pool) {
         } else {
           throw new HttpError(400, 'INVALID_ADMIN_ACTION', 'Thao tác quản trị không hợp lệ.');
         }
-        const event = JSON.stringify({ version: 1, type: 'ADMIN_BOOKING_DECISION', actorId: String(actorId), action: input.action, reason });
+        const event = JSON.stringify({ version: 1, type: 'ADMIN_BOOKING_DECISION', actorId: String(actorId), action: input.action, reason, ...(operationId ? { operationId, requestHash } : {}) });
         await connection.execute(
           'INSERT INTO booking_status_history (booking_id, changed_by, status, note) VALUES (?, ?, ?, ?)',
           [bookingId, actorId, nextStatus, event],
@@ -1051,12 +1099,13 @@ export function createRepository(pool) {
         });
         await connection.commit();
         transaction = false;
+        connection.release(); released = true;
         return await this.getAdmin(bookingId);
       } catch (error) {
         if (transaction) await connection.rollback().catch(() => {});
         throw error;
       } finally {
-        connection.release();
+        if (!released) connection.release();
       }
     },
     get: (customerId, bookingId) => loadOne(pool, customerId, bookingId),
@@ -1072,15 +1121,14 @@ export function createRepository(pool) {
       await requireBookingRequestSchema();
       return findBookingByRequestKey(pool, customerId, input);
     },
-    async create(customerId, input, service) {
+    async create(customerId, input, service, branchId) {
       if (input.requestKey) await requireBookingRequestSchema();
       const { amount, duration } = totals(service, input.quantity);
       const start = new Date(input.scheduledAt);
-      const end = duration === null ? null : new Date(start.getTime() + duration * 60000);
-      if (end && (!Number.isFinite(end.getTime()) || end.getTime() > Date.parse('2038-01-19T03:14:07Z'))) {
+      const end = new Date(start.getTime() + duration * 60000);
+      if (!Number.isFinite(end.getTime()) || end.getTime() > Date.parse('2038-01-19T03:14:07Z')) {
         throw new HttpError(422, 'SCHEDULE_OUT_OF_RANGE', 'Thời gian thực hiện vượt giới hạn lưu trữ.');
       }
-      await requireBookingAutomationSchema();
       const connection = await pool.getConnection();
       let transaction = false;
       try {
@@ -1094,124 +1142,18 @@ export function createRepository(pool) {
             return existing;
           }
         }
-        const regionKey = canonicalRegionKey(input.contact.region);
-        const [branchRows] = regionKey
-          ? await connection.execute(
-            `SELECT DISTINCT b.id, b.status
-             FROM branch_service_areas a
-             INNER JOIN branches b ON b.id = a.branch_id
-             WHERE a.region_key = ? AND a.is_active = TRUE`, [regionKey],
-          )
-          : [[]];
-        let branchMatches = branchRows.map((row) => ({ id: String(row.id), status: row.status }));
-        let branchId = null;
-        if (branchMatches.length === 1) {
-          branchId = branchMatches[0].id;
-          await connection.execute('SELECT id FROM branches WHERE id = ? FOR UPDATE', [branchId]);
-          const [currentMatches] = await connection.execute(
-            `SELECT DISTINCT b.id, b.status
-             FROM branch_service_areas a
-             INNER JOIN branches b ON b.id = a.branch_id
-             WHERE a.region_key = ? AND a.is_active = TRUE`, [regionKey],
-          );
-          branchMatches = currentMatches.map((row) => ({ id: String(row.id), status: row.status }));
-          if (branchMatches.length !== 1 || branchMatches[0].id !== branchId) branchId = null;
-        }
-        const [serviceRows] = branchId
-          ? await connection.execute(
-            `SELECT is_active FROM branch_services WHERE branch_id = ? AND service_id = ? FOR UPDATE`,
-            [branchId, service.id],
-          )
-          : [[]];
-        const serviceEnabled = serviceRows[0]?.is_active === 1 || serviceRows[0]?.is_active === true;
-        const [serviceConfig] = await connection.execute(
-          `SELECT skills_verified FROM service_auto_assignment_config WHERE service_id = ? FOR UPDATE`,
-          [service.id],
-        );
-        const skillsConfigured = serviceConfig[0]?.skills_verified === 1 || serviceConfig[0]?.skills_verified === true;
-        let requiredSkills = [];
-        if (skillsConfigured) {
-          const [skillRows] = await connection.execute(
-            'SELECT skill_id FROM service_required_skills WHERE service_id = ? ORDER BY skill_id', [service.id],
-          );
-          requiredSkills = skillRows.map((row) => String(row.skill_id));
-        }
-        let qualifiedEmployees = [];
-        let availableEmployees = [];
-        let availabilityConfigured = false;
-        if (branchId && serviceEnabled && skillsConfigured) {
-          const [employeeRows] = await connection.execute(
-            `SELECT e.id
-             FROM employees e
-             WHERE e.branch_id = ? AND e.status = 'ACTIVE' AND e.verification_status = 'VERIFIED'
-               AND NOT EXISTS (
-                 SELECT 1 FROM service_required_skills required_skill
-                 LEFT JOIN employee_skills employee_skill
-                   ON employee_skill.employee_id = e.id AND employee_skill.skill_id = required_skill.skill_id
-                 WHERE required_skill.service_id = ? AND employee_skill.employee_id IS NULL
-               )
-             ORDER BY e.id
-             FOR UPDATE`,
-            [branchId, service.id],
-          );
-          qualifiedEmployees = employeeRows.map((row) => String(row.id));
-          if (qualifiedEmployees.length) {
-            const placeholders = qualifiedEmployees.map(() => '?').join(',');
-            const [availabilityCount] = await connection.execute(
-              `SELECT COUNT(*) AS total FROM employee_availability
-               WHERE employee_id IN (${placeholders}) AND status = 'AVAILABLE'`,
-              qualifiedEmployees,
-            );
-            availabilityConfigured = Number(availabilityCount[0]?.total) > 0;
-            if (duration !== null && availabilityConfigured) {
-              const [availableRows] = await connection.execute(
-                `SELECT e.id
-                 FROM employees e
-                 WHERE e.id IN (${placeholders})
-                   AND EXISTS (
-                     SELECT 1 FROM employee_availability av
-                     WHERE av.employee_id = e.id AND av.status = 'AVAILABLE'
-                       AND av.starts_at <= ? AND av.ends_at >= ?
-                   )
-                   AND NOT EXISTS (
-                     SELECT 1
-                     FROM assignments a
-                     INNER JOIN bookings b ON b.id = a.booking_id
-                     WHERE a.employee_id = e.id
-                       AND a.status NOT IN ('CANCELLED', 'REJECTED', 'COMPLETED', 'DONE')
-                       AND (b.scheduled_end IS NULL OR (b.scheduled_start < ? AND b.scheduled_end > ?))
-                   )
-                 ORDER BY e.id
-                 LIMIT 1`,
-                [...qualifiedEmployees, start, end, end, start],
-              );
-              availableEmployees = availableRows.map((row) => String(row.id));
-            }
-          }
-        }
-        const decision = bookingDecision({
-          regionKey, branchMatches, serviceActive: service.status === 'active', serviceEnabled, skillsConfigured,
-          durationMinutes: duration, scheduledStart: start,
-          qualifiedEmployees, availabilityConfigured, availableEmployees,
-        });
-        const assignedEmployeeId = decision.state === 'AUTO_CONFIRMED' ? availableEmployees[0] : null;
-        const bookingStatus = decision.state === 'AUTO_CONFIRMED' ? 'CONFIRMED' : 'PENDING';
         const snapshot = JSON.stringify({
           version: 1, contact: input.contact, specialRequest: input.specialRequest,
           pricingMode: service.pricingMode ?? 'reference',
         });
         const requestValues = input.requestKey
-          ? [customerId, branchId, snapshot, start, end, bookingStatus, amount, decision.state, decision.reason, duration, input.requestKey, bookingRequestHash(input)]
-          : [customerId, branchId, snapshot, start, end, bookingStatus, amount, decision.state, decision.reason, duration];
+          ? [customerId, branchId, snapshot, start, end, amount, input.requestKey, bookingRequestHash(input)]
+          : [customerId, branchId, snapshot, start, end, amount];
         const [result] = await connection.execute(input.requestKey
-          ? `INSERT INTO bookings
-             (customer_id, branch_id, address_snapshot, scheduled_start, scheduled_end, status, total_amount,
-              decision_state, decision_source, decision_reason, duration_minutes, customer_request_key, customer_request_hash)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'SYSTEM', ?, ?, ?, ?)`
-          : `INSERT INTO bookings
-             (customer_id, branch_id, address_snapshot, scheduled_start, scheduled_end, status, total_amount,
-              decision_state, decision_source, decision_reason, duration_minutes)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'SYSTEM', ?, ?)`, requestValues);
+          ? `INSERT INTO bookings (customer_id, branch_id, address_snapshot, scheduled_start, scheduled_end, status, total_amount, customer_request_key, customer_request_hash)
+             VALUES (?, ?, ?, ?, ?, 'PENDING', ?, ?, ?)`
+          : `INSERT INTO bookings (customer_id, branch_id, address_snapshot, scheduled_start, scheduled_end, status, total_amount)
+             VALUES (?, ?, ?, ?, ?, 'PENDING', ?)`, requestValues);
         const bookingId = String(result.insertId);
         await connection.execute(
           `INSERT INTO booking_items (booking_id, service_id, entitlement_id, service_name_snapshot, quantity, unit_price, unit_snapshot)
@@ -1222,27 +1164,8 @@ export function createRepository(pool) {
           `INSERT INTO booking_status_history (booking_id, changed_by, status, note) VALUES (?, ?, 'PENDING', ?)`,
           [bookingId, customerId, JSON.stringify({ version: 1, type: 'CUSTOMER_ORDER_CREATED' })],
         );
-        if (assignedEmployeeId) {
-          await connection.execute(
-            `INSERT INTO assignments (booking_id, employee_id, status) VALUES (?, ?, 'ASSIGNED')`,
-            [bookingId, assignedEmployeeId],
-          );
-        }
-        await connection.execute(
-          `INSERT INTO booking_status_history (booking_id, changed_by, status, note) VALUES (?, ?, ?, ?)`,
-          [bookingId, customerId, bookingStatus, JSON.stringify({
-            version: 1, type: 'AUTO_BOOKING_DECISION', decisionState: decision.state, reason: decision.reason,
-          })],
-        );
-        await writeDecisionAudit(connection, {
-          bookingId, actorType: 'SYSTEM', actorId: null, action: decision.state,
-          previousStatus: null, nextStatus: bookingStatus, previousDecision: null,
-          nextDecision: decision.state, reason: decision.reason,
-          details: { branchId, employeeId: assignedEmployeeId, scheduledStart: start.toISOString(), durationMinutes: duration },
-        });
-        let saved = await loadOne(connection, customerId, bookingId);
+        const saved = await loadOne(connection, customerId, bookingId);
         if (!saved) throw badData();
-        if (assignedEmployeeId) saved = { ...saved, staffId: assignedEmployeeId, jobStatus: 'waiting' };
         await connection.commit();
         transaction = false;
         return saved;

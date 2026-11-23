@@ -1,6 +1,6 @@
 "use client"
 
-import { useCallback, useEffect, useMemo, useState } from "react"
+import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { CalendarDaysIcon, MapPinIcon, RotateCcwIcon, UserRoundIcon } from "lucide-react"
 import { Field, useData } from "../../common"
 import { Button } from "../ui/button"
@@ -60,6 +60,7 @@ export function AdminBookings() {
   const [loading, setLoading] = useState(true)
   const [detailLoading, setDetailLoading] = useState(false)
   const [busy, setBusy] = useState(false)
+  const pendingMutation = useRef<{ key: string; operationId: string } | null>(null)
   const [error, setError] = useState<BookingApiError | null>(null)
   const [detailError, setDetailError] = useState("")
   const [feedback, setFeedback] = useState("")
@@ -98,7 +99,7 @@ export function AdminBookings() {
 
   useEffect(() => { void load() }, [load])
   useEffect(() => {
-    if (!selectedId || !draft.scheduledAt || !draft.durationMinutes) return
+    if (!selectedId || !selected?.canDispatch || !draft.scheduledAt || !draft.durationMinutes) return
     let active = true
     const timer = window.setTimeout(() => {
       const scheduledAt = new Date(draft.scheduledAt)
@@ -127,7 +128,7 @@ export function AdminBookings() {
       active = false
       window.clearTimeout(timer)
     }
-  }, [selectedId, draft.scheduledAt, draft.durationMinutes])
+  }, [selectedId, selected?.canDispatch, draft.scheduledAt, draft.durationMinutes])
 
   const activeEmployees = useMemo(() => options.employees.filter((employee) =>
     employee.branchId === draft.branchId && employee.available), [options.employees, draft.branchId])
@@ -153,7 +154,7 @@ export function AdminBookings() {
         region: booking.address.region || "",
         reason: "",
       })
-      if (booking.durationMinutes) {
+      if (booking.canDispatch && booking.durationMinutes) {
         const availableOptions = await getAdminBookingOptions(id, {
           scheduledAt: booking.scheduledStart,
           durationMinutes: booking.durationMinutes,
@@ -183,7 +184,7 @@ export function AdminBookings() {
   }
 
   const mutate = async (action: AdminBookingMutation["action"]) => {
-    if (!selected || busy) return
+    if (!selected || busy || !selected.canDispatch) return
     const reason = draft.reason.trim()
     if (!reason) { setDetailError("Vui lòng nhập lý do để lưu audit."); return }
     if ((action === "REJECT" || action === "CANCEL") && !window.confirm(action === "REJECT"
@@ -207,10 +208,15 @@ export function AdminBookings() {
     if (action === "CONFIRM" || action === "ASSIGN") {
       mutation.employeeId = draft.employeeId || null
     }
+    const requestKey = JSON.stringify({ id: selected.id, status: selected.status, mutation });
+    if (pendingMutation.current?.key !== requestKey) pendingMutation.current = { key: requestKey, operationId: crypto.randomUUID() };
+    mutation.operationId = pendingMutation.current.operationId;
+    mutation.expectedStatus = selected.status.toLowerCase() as Lowercase<BookingStatus>;
     setBusy(true)
     setDetailError("")
     try {
       const updated = await mutateAdminBooking(selected.id, mutation)
+      pendingMutation.current = null;
       setSelected(updated)
       setFeedback("Đã lưu thay đổi và ghi lịch sử xử lý.")
       setDraft((current) => ({ ...current, reason: "", employeeId: updated.employeeId || "" }))
@@ -286,13 +292,13 @@ export function AdminBookings() {
           {detailError && <p role="alert" className="m-0 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm leading-6 text-red-800">{detailError}</p>}
           {feedback && <p role="status" aria-live="polite" className="m-0 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm leading-6 text-emerald-900">{feedback}</p>}
           <div className="flex flex-wrap gap-2">
-            <Button disabled={busy} onClick={() => void mutate("UPDATE")}>Lưu thông tin</Button>
-            <Button disabled={busy} variant="outline" onClick={() => void mutate("RESCHEDULE")}>Lưu lịch</Button>
-            <Button disabled={busy || !draft.branchId} variant="outline" onClick={() => void mutate("SET_BRANCH")}>Đổi chi nhánh</Button>
-            <Button disabled={busy || !draft.employeeId || !draft.branchId} variant="outline" onClick={() => void mutate("CONFIRM")}>Xác nhận và phân công</Button>
-            <Button disabled={busy || !draft.employeeId} variant="outline" onClick={() => void mutate("ASSIGN")}><UserRoundIcon aria-hidden="true" />Phân công</Button>
-            <Button disabled={busy || selected.status === "CANCELLED" || selected.status === "COMPLETED"} variant="outline" onClick={() => void mutate("REJECT")}>Từ chối</Button>
-            <Button disabled={busy || selected.status === "CANCELLED" || selected.status === "COMPLETED"} variant="outline" onClick={() => void mutate("CANCEL")}>Hủy đơn</Button>
+            <Button disabled={busy || !selected.canDispatch} onClick={() => void mutate("UPDATE")}>Lưu thông tin</Button>
+            <Button disabled={busy || !selected.canDispatch} variant="outline" onClick={() => void mutate("RESCHEDULE")}>Lưu lịch</Button>
+            <Button disabled={busy || !selected.canDispatch || !draft.branchId} variant="outline" onClick={() => void mutate("SET_BRANCH")}>Đổi chi nhánh</Button>
+            <Button disabled={busy || !selected.canDispatch || !draft.employeeId || !draft.branchId} variant="outline" onClick={() => void mutate("CONFIRM")}>Xác nhận và phân công</Button>
+            <Button disabled={busy || !selected.canDispatch || !draft.employeeId} variant="outline" onClick={() => void mutate("ASSIGN")}><UserRoundIcon aria-hidden="true" />Phân công</Button>
+            <Button disabled={busy || !selected.canDispatch || selected.status === "CANCELLED" || selected.status === "COMPLETED"} variant="outline" onClick={() => void mutate("REJECT")}>Từ chối</Button>
+            <Button disabled={busy || !selected.canDispatch || selected.status === "CANCELLED" || selected.status === "COMPLETED"} variant="outline" onClick={() => void mutate("CANCEL")}>Hủy đơn</Button>
           </div>
         </div>
       </div>}

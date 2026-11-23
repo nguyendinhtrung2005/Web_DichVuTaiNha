@@ -4,6 +4,7 @@ import type { Order } from "./types"
 export type AdminServiceOrder = Omit<Order, "durationMinutes"> & {
   branchId: string | null
   branchName?: string | null
+  capabilities?: { dispatch: boolean }
   decisionState: string
   decisionSource: string
   decisionReason?: string
@@ -22,13 +23,15 @@ export type AdminServiceOrderOptions = {
   branches: { id: string; name: string }[]
   employees: { id: string; branchId: string; name: string; available: boolean }[]
 }
-export type AdminBookingAction =
+type AdminBookingActionFields =
   | { action: "assign" | "confirm"; reason: string; branchId: string; employeeId: string; scheduledAt?: string; durationMinutes?: number }
   | { action: "set-branch"; reason: string; branchId: string }
   | { action: "needs-dispatch" | "needs-admin" | "reject" | "cancel"; reason: string }
   | { action: "resolve-cancellation"; reason: string; approve: boolean }
   | { action: "reschedule"; reason: string; scheduledAt: string; durationMinutes?: number }
   | { action: "update"; reason: string; address?: string; phone?: string; specialRequest?: string }
+
+export type AdminBookingAction = AdminBookingActionFields & { operationId?: string; expectedStatus?: Order["status"] }
 
 export async function listAdminServiceOrders(filters: {
   status?: string

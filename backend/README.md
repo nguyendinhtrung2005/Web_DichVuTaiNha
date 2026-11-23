@@ -1,5 +1,7 @@
 # CleanHome Customer API
 
+> Chính sách tích hợp hiện tại: giữ luồng tạo đơn Customer trên main làm mặc định, gồm kiểm tra giá, thời lượng và chi nhánh tiếp nhận đã cấu hình. Automation 006 mặc định OFF; API Admin phụ thuộc schema mới phải kiểm tra schema và trả lỗi rõ ràng khi chưa sẵn sàng. Không tự chạy migration hoặc tự động phân công nhân viên.
+
 Bảng đối chiếu 8 Use Case, file thay đổi, API và kết quả kiểm thử ngày 07/11/2026: [Customer Use Case verification](docs/customer-use-case-verification.md).
 
 Customer uses real Node.js services through the API Gateway. Staff/Admin login uses backend portal authentication, the Admin service-order status report reads MySQL, and the Staff job list/detail use assigned bookings from the backend. Staff status transitions are implemented with a shared operation journal but fail closed until migration 005 is manually applied. Other Admin screens and Staff dashboard/calendar/profile still use demo state. Product purchases remain separate from the service-order report. Business services use MySQL pools and internal HTTP calls with caller credentials; the Gateway never accesses the database. See [the approved local integration contract](docs/admin-staff-order-integration-draft.md) for scope and remaining verification.
@@ -20,7 +22,7 @@ Terminal backend, tại thư mục backend:
     npm.cmd run check:db
     npm.cmd run start:customer
 
-Giữ nguyên DB credentials trong file riêng .env. Đặt `STAFF_ORIGIN` và `ADMIN_ORIGIN` khớp origin trình duyệt tương ứng. Đơn dịch vụ `/orders` không dùng chi nhánh mặc định; quyết định tự động chỉ hoạt động sau khi DB owner áp dụng migration 006 và người phụ trách nạp mapping khu vực/dịch vụ/kỹ năng/availability đã xác nhận. Nếu thiếu, đơn sẽ nằm trong queue admin. Dữ liệu fixture kiểm thử được dọn sau mỗi lần chạy, không để lại làm seed demo.
+Giữ DB credentials trong file riêng .env. CUSTOMER_DEFAULT_BRANCH_ID phải là chi nhánh ACTIVE đã được xác nhận; Customer /orders tiếp tục dùng luồng main và không cần migration 006. Admin /admin/orders đọc được dữ liệu legacy, trả capabilities.dispatch=false khi thiếu 006; thao tác điều phối và lọc queue cần 006, không tự chạy migration. /product-orders giữ riêng khỏi booking dịch vụ.
 
 Terminal frontend, tại thư mục frontend:
 
@@ -43,7 +45,7 @@ Sau khi đã có quyền dùng fixture trên DB local, có thể chạy `$env:AL
 
 Customer chọn phương thức thanh toán mô phỏng ngay trong bước kiểm tra đặt dịch vụ và form mua sản phẩm. Dịch vụ dùng API Payment hiện có, lỗi sau tạo lịch sẽ thử lại đúng key/booking; sản phẩm gửi thêm `paymentMethod` vào POST `/product-orders` và cần migration 004. Migration này đã được duyệt/áp dụng riêng trên DB local; môi trường khác cần duyệt riêng. Xem [luồng thanh toán trong checkout](docs/customer-checkout-payment.md). Không có chuyển tiền thật hoặc PAID giả; đơn cũ không bị tự gán phương thức.
 
-Contract bổ sung xác nhận giá đã được chủ nhiệm xác nhận owner duyệt: đặt lịch gửi `expectedUnitPrice`, mua sản phẩm gửi trường này trong từng item. Giá khác server yêu cầu khách xem và xác nhận lại; API không lấy giá client để tính tiền. Booking mới chỉ nhận các giờ bắt đầu trên giao diện (giờ Việt Nam); dữ liệu/replay cũ được giữ tương thích. Xem [hoàn thiện luồng Customer](docs/customer-flow-corrections.md) để biết DTO, retry và giới hạn liên vai trò. Cần khởi động lại backend và frontend/build lại cùng phiên bản khi dùng thay đổi này; client cũ thiếu giá xác nhận không được tạo đơn mới. Tự động xác nhận/queue cần migration 006 trước khi bật.
+Contract bổ sung xác nhận giá đã được chủ nhiệm xác nhận owner duyệt: đặt lịch gửi `expectedUnitPrice`, mua sản phẩm gửi trường này trong từng item. Giá khác server yêu cầu khách xem và xác nhận lại; API không lấy giá client để tính tiền. Booking mới chỉ nhận các giờ bắt đầu trên giao diện (giờ Việt Nam); dữ liệu/replay cũ được giữ tương thích. Xem [hoàn thiện luồng Customer](docs/customer-flow-corrections.md) để biết DTO, retry và giới hạn liên vai trò. Cần khởi động lại backend và frontend/build lại cùng phiên bản khi dùng thay đổi này; client cũ thiếu giá xác nhận không được tạo đơn mới. Customer không tự xác nhận hoặc tự phân công; queue/điều phối Admin cần migration 006.
 
 Luồng quyết định booking, queue quản trị, mapping vận hành, quyền hiện có và migration/test 006 được ghi tại [tự động xác nhận và điều phối đơn dịch vụ](docs/service-order-automation.md). `/product-orders` tiếp tục độc lập.
 

@@ -1,6 +1,6 @@
-import { API_URL } from "@/lib/env"
+import { ApiError, apiRequest } from "@cleanhome/core"
 
-export type ProductOrderStatus = "PENDING" | "COMPLETED" | "CANCELLED"
+export type ProductOrderStatus = "PROCESSING" | "PENDING" | "FAILED" | "COMPLETED" | "CANCELLED"
 
 export interface ProductOrderItem {
   id: string
@@ -21,13 +21,14 @@ export interface ProductOrder {
   recipientPhone: string
   deliveryAddress: string
   note: string
-  totalAmount: number
+  totalAmount: number | null
   createdAt: string
   updatedAt: string
   completedAt: string | null
   cancelledAt: string | null
   itemCount: number
   items: ProductOrderItem[]
+  capabilities?: { statusMutation: boolean; reason?: string }
 }
 
 export interface ProductOrderPage {
@@ -45,31 +46,11 @@ export class ProductOrderApiError extends Error {
 }
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
-  let response: Response
-  try {
-    response = await fetch(`${API_URL.replace(/\/$/, "")}/${path.replace(/^\//, "")}`, {
-      ...init,
-      credentials: "include",
-      headers: { "Content-Type": "application/json", ...init?.headers },
-    })
-  } catch {
-    throw new ProductOrderApiError("Không kết nối được API đơn mua. Kiểm tra API gateway và thử lại.", 0, "NETWORK_ERROR")
+  try { return await apiRequest<T>(path, init) }
+  catch (error) {
+    if (error instanceof ApiError) throw new ProductOrderApiError(error.message, error.status, error.code)
+    throw error
   }
-  const body: unknown = await response.json().catch(() => null)
-  if (!response.ok) {
-    const error = body && typeof body === "object" && "error" in body ? body.error : null
-    const message = error && typeof error === "object" && "message" in error && typeof error.message === "string"
-      ? error.message
-      : `Yêu cầu thất bại (HTTP ${response.status}).`
-    const code = error && typeof error === "object" && "code" in error && typeof error.code === "string"
-      ? error.code
-      : "REQUEST_FAILED"
-    throw new ProductOrderApiError(message, response.status, code)
-  }
-  if (!body || typeof body !== "object" || !("data" in body)) {
-    throw new ProductOrderApiError("API trả về dữ liệu đơn mua không đúng định dạng.", response.status, "INVALID_RESPONSE")
-  }
-  return body.data as T
 }
 
 export async function listProductOrders(filters: { search: string; status: string; page: number; pageSize: number }) {
@@ -79,15 +60,15 @@ export async function listProductOrders(filters: { search: string; status: strin
     ...(filters.search ? { search: filters.search } : {}),
     ...(filters.status ? { status: filters.status } : {}),
   })
-  return request<ProductOrderPage>(`v1/admin/product-orders?${query}`)
+  return request<ProductOrderPage>(`/admin/product-orders?${query}`)
 }
 
 export async function getProductOrder(id: string) {
-  return request<ProductOrder>(`v1/admin/product-orders/${encodeURIComponent(id)}`)
+  return request<ProductOrder>(`/admin/product-orders/${encodeURIComponent(id)}`)
 }
 
 export async function updateProductOrderStatus(id: string, status: ProductOrderStatus) {
-  return request<ProductOrder>(`v1/admin/product-orders/${encodeURIComponent(id)}/status`, {
+  return request<ProductOrder>(`/admin/product-orders/${encodeURIComponent(id)}/status`, {
     method: "PATCH",
     body: JSON.stringify({ status }),
   })

@@ -20,12 +20,16 @@ import {
 
 const PAGE_SIZE = 10
 const STATUS_LABEL: Record<ProductOrderStatus, string> = {
-  PENDING: "Chờ xử lý",
+  PROCESSING: "Đang xác nhận đơn",
+  PENDING: "Đã tạo đơn",
+  FAILED: "Tạo đơn thất bại",
   COMPLETED: "Đã giao",
   CANCELLED: "Đã hủy",
 }
 const STATUS_STYLE: Record<ProductOrderStatus, string> = {
+  PROCESSING: "bg-blue-50 text-blue-800",
   PENDING: "bg-amber-50 text-amber-800",
+  FAILED: "bg-red-50 text-red-800",
   COMPLETED: "bg-emerald-50 text-emerald-800",
   CANCELLED: "bg-slate-100 text-slate-700",
 }
@@ -35,7 +39,7 @@ function ProductOrderStatusBadge({ status }: { status: ProductOrderStatus }) {
 }
 
 function ErrorState({ error, retry }: { error: ProductOrderApiError; retry: () => void }) {
-  const authError = error.status === 401 || error.status === 403 || error.status === 503
+  const authError = error.status === 401 || error.status === 403 || error.code === "AUTH_NOT_CONFIGURED"
   return <section role="alert" className="flex min-w-0 flex-col gap-3 rounded-2xl border border-red-200 bg-white p-5 sm:flex-row sm:items-center sm:justify-between">
     <div className="min-w-0">
       <h2 className="m-0 text-base font-semibold">{authError ? "Chưa xác thực được quyền quản trị API" : "Chưa thể tải đơn mua"}</h2>
@@ -91,7 +95,7 @@ function ProductOrderList() {
     <section aria-label="Tìm và lọc đơn mua sản phẩm" className="min-w-0 rounded-2xl border border-border bg-white p-5 sm:p-6">
       <div className="grid min-w-0 gap-5 sm:grid-cols-2">
         <Field label="Tìm kiếm đơn"><Input type="search" maxLength={100} value={query} placeholder="Mã đơn, khách hàng, số điện thoại..." onChange={(event) => { setQuery(event.target.value); setPage(1) }} /></Field>
-        <Field label="Trạng thái đơn"><select value={status} onChange={(event) => { setStatus(event.target.value); setPage(1) }}><option value="">Tất cả trạng thái</option>{Object.entries(STATUS_LABEL).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></Field>
+        <Field label="Trạng thái đơn"><select value={status} onChange={(event) => { setStatus(event.target.value); setPage(1) }}><option value="">Tất cả trạng thái</option>{Object.entries(STATUS_LABEL).filter(([value]) => ["PROCESSING", "PENDING", "FAILED"].includes(value)).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></Field>
       </div>
       <div className="mt-5 flex flex-col gap-4 border-t border-border pt-5 sm:flex-row sm:items-center sm:justify-between">
         <p role="status" aria-live="polite" className="m-0 text-sm text-muted-foreground"><span className="font-semibold text-foreground">{total}</span> đơn mua{hasFilters ? " phù hợp" : " hiện có"}</p>
@@ -105,7 +109,7 @@ function ProductOrderList() {
         <div className="grid min-w-0 gap-4 lg:hidden">
           {orders.map((order) => <Card key={order.id} className="min-w-0 rounded-2xl shadow-none ring-border [--card-spacing:--spacing(5)]"><CardContent className="flex min-w-0 flex-col gap-4">
             <div className="flex flex-wrap items-center justify-between gap-3"><p className="m-0 font-semibold">Đơn #{order.id}</p><ProductOrderStatusBadge status={order.status} /></div>
-            <p className="m-0 break-words text-sm font-medium">{order.customerName} · {money(order.totalAmount)}</p>
+            <p className="m-0 break-words text-sm font-medium">{order.customerName} · {order.totalAmount === null ? "Chưa xác định" : money(order.totalAmount)}</p>
             <p className="m-0 text-sm leading-6 text-muted-foreground">{order.itemCount} sản phẩm · Tạo {formatAdminTime(order.createdAt)}</p>
             <p className="m-0 break-words text-sm leading-6">{order.recipientName} · {order.recipientPhone}<br />{order.deliveryAddress}</p>
             <Button render={<Link href={`/don-mua/${encodeURIComponent(order.id)}`} />} nativeButton={false} variant="outline" className="min-h-11 w-full">Xem chi tiết</Button>
@@ -120,7 +124,7 @@ function ProductOrderList() {
                 <td className="whitespace-nowrap px-4 py-4 font-semibold">#{order.id}</td>
                 <td className="px-4 py-4">{order.customerName}</td>
                 <td className="max-w-72 px-4 py-4"><p className="m-0 font-medium">{order.recipientName} · {order.recipientPhone}</p><p className="m-0 mt-1 break-words text-xs leading-5 text-muted-foreground">{order.deliveryAddress}</p></td>
-                <td className="whitespace-nowrap px-4 py-4 font-semibold">{money(order.totalAmount)}</td>
+                <td className="whitespace-nowrap px-4 py-4 font-semibold">{order.totalAmount === null ? "Chưa xác định" : money(order.totalAmount)}</td>
                 <td className="px-4 py-4"><ProductOrderStatusBadge status={order.status} /></td>
                 <td className="whitespace-nowrap px-4 py-4 text-muted-foreground">{formatAdminTime(order.createdAt)}</td>
                 <td className="px-4 py-4"><Button render={<Link href={`/don-mua/${encodeURIComponent(order.id)}`} />} nativeButton={false} variant="outline" className="min-h-10">Chi tiết</Button></td>
@@ -186,12 +190,13 @@ function ProductOrderDetail({ id }: { id: string }) {
     <AdminPageHeader
       title={`Đơn mua #${order.id}`}
       description={`Tạo lúc ${formatAdminTime(order.createdAt)} · Cập nhật ${formatAdminTime(order.updatedAt)}`}
-      action={order.status === "PENDING" ? <>
+      action={order.status === "PENDING" && order.capabilities?.statusMutation === true ? <>
         <Button className="min-h-11 w-full sm:w-auto" onClick={() => { setMutationError(""); setNextStatus("COMPLETED") }}><CheckIcon aria-hidden="true" />Xác nhận đã giao</Button>
         <Button variant="outline" className="min-h-11 w-full text-destructive hover:text-destructive sm:w-auto" onClick={() => { setMutationError(""); setNextStatus("CANCELLED") }}><XIcon aria-hidden="true" />Hủy đơn</Button>
       </> : undefined}
     />
 
+    {order.capabilities?.statusMutation === false && <p role="status" className="text-sm text-muted-foreground">{order.capabilities.reason}</p>}
     {feedback && <p role="status" className="m-0 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm leading-6 text-emerald-900">{feedback}</p>}
     {mutationError && <p role="alert" className="m-0 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm leading-6 text-red-800">{mutationError}</p>}
 
@@ -205,7 +210,7 @@ function ProductOrderDetail({ id }: { id: string }) {
               <p className="m-0 shrink-0 font-semibold">{money(item.lineTotal)}</p>
             </div>)}
           </div>
-          <div className="flex items-center justify-between gap-3 border-t border-border pt-4"><span className="font-medium">Tổng tiền</span><strong className="text-lg">{money(order.totalAmount)}</strong></div>
+          <div className="flex items-center justify-between gap-3 border-t border-border pt-4"><span className="font-medium">Tổng tiền</span><strong className="text-lg">{order.totalAmount === null ? "Chưa xác định" : money(order.totalAmount)}</strong></div>
         </CardContent>
       </Card>
 
@@ -239,7 +244,7 @@ function ProductOrderDetail({ id }: { id: string }) {
           ? "Chỉ xác nhận sau khi khách đã nhận hàng. Tồn thực tế và số lượng đã giữ sẽ cùng được trừ."
           : "Đơn đang chờ xử lý sẽ được hủy và số lượng tồn kho đã giữ sẽ được giải phóng."}
       </p>
-      <p className="m-0 text-sm font-medium">Đơn #{order.id} · {money(order.totalAmount)}</p>
+      <p className="m-0 text-sm font-medium">Đơn #{order.id} · {order.totalAmount === null ? "Chưa xác định" : money(order.totalAmount)}</p>
     </AdminDialog>}
   </div>
 }

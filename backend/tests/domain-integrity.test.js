@@ -30,26 +30,18 @@ test('Order repository rolls back the entire booking on an item insert failure (
     release() { actions.release += 1; },
     async execute(sql, parameters) {
       calls.push({ sql, parameters });
-      if (sql.includes('service_auto_assignment_config')) return [[]];
       if (sql.includes('INSERT INTO bookings')) return [{ insertId: '101' }];
       if (sql.includes('INSERT INTO booking_items')) throw failure;
       throw new Error('Unexpected query in fault-injection test');
     },
   };
-  const repository = createOrderRepository({
-    async execute(sql) {
-      if (sql.includes('information_schema.tables')) return [[{ present: 5 }]];
-      if (sql.includes('information_schema.columns')) return [[{ present: 4 }]];
-      throw new Error('Unexpected schema query');
-    },
-    async getConnection() { return connection; },
-  });
+  const repository = createOrderRepository({ async getConnection() { return connection; } });
   const payload = { ...input(), specialRequest: "'); DROP TABLE users; --" };
   await assert.rejects(repository.create('1', payload, service, '1'), (error) => error === failure);
   assert.deepEqual(actions, { begin: 1, commit: 0, rollback: 1, release: 1 });
-  assert.equal(calls.length, 3);
-  assert.ok(!calls[1].sql.includes(payload.specialRequest));
-  assert.equal(JSON.parse(calls[1].parameters[2]).specialRequest, payload.specialRequest);
+  assert.equal(calls.length, 2);
+  assert.ok(!calls[0].sql.includes(payload.specialRequest));
+  assert.equal(JSON.parse(calls[0].parameters[2]).specialRequest, payload.specialRequest);
 });
 
 test('Order amount and TIMESTAMP overflow are rejected before acquiring a write connection', async () => {
@@ -58,6 +50,8 @@ test('Order amount and TIMESTAMP overflow are rejected before acquiring a write 
   await assert.rejects(repository.create('1', { ...input(), quantity: 100000 }, { ...service, price: 9999999999.99 }, '1'),
     (error) => error instanceof HttpError && error.status === 422 && error.code === 'ORDER_LIMIT_EXCEEDED');
   await assert.rejects(repository.create('1', { ...input(), scheduledAt: '2038-01-19T03:00:00.000Z' }, service, '1'),
+    (error) => error instanceof HttpError && error.status === 422 && error.code === 'SCHEDULE_OUT_OF_RANGE');
+  await assert.rejects(repository.create('1', { ...input(), quantity: 100000 }, { ...service, price: 0, minutesPerUnit: 2147483647 }, '1'),
     (error) => error instanceof HttpError && error.status === 422 && error.code === 'SCHEDULE_OUT_OF_RANGE');
   assert.equal(acquired, 0);
 });
