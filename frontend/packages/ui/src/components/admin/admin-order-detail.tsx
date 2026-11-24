@@ -20,6 +20,8 @@ import { date, Field, money, useData } from "../../common"
 import { adminOrderService, type AdminMutationResult } from "./admin-order-service"
 import { AdminEmpty, AdminError, AdminPageHeader, formatAdminTime, getAdminDataError, localDateKey } from "./admin-shared"
 
+import { AdminStaffingPlanCard } from './admin-staffing-plan'
+
 type DialogKind = "confirm" | "edit" | "assign" | "approve" | "reject" | "paid"
 type Draft = { schedule: string; address: string; phone: string; request: string; staff: string; reason: string }
 type Errors = Partial<Record<keyof Draft, string>>
@@ -261,6 +263,7 @@ function AdminApiOrderDetail({ id }: { id: string }) {
   const [error, setError] = useState("")
   const [refresh, setRefresh] = useState(0)
   const [optionsFor, setOptionsFor] = useState("")
+  const [staffingFrozen, setStaffingFrozen] = useState(false)
 
   useEffect(() => {
     const controller = new AbortController()
@@ -345,7 +348,10 @@ function AdminApiOrderDetail({ id }: { id: string }) {
       {error && <p role="alert" className="m-0 rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-800">{error}</p>}
     </CardContent></Card>
 
+    <AdminStaffingPlanCard key={order.id} order={order} onSaved={() => setRefresh(value => value + 1)} onLocked={setStaffingFrozen} />
     <Card className="rounded-2xl shadow-none ring-border"><CardHeader><h2 className="m-0 text-lg font-semibold">Xử lý và điều phối</h2></CardHeader><CardContent className="space-y-5">
+      {staffingFrozen && <p className="m-0 text-sm text-muted-foreground">Kế hoạch đội đã khóa. Các thao tác thay đổi đơn chưa được hỗ trợ cho kế hoạch này.</p>}
+      <fieldset disabled={busy || staffingFrozen} className="m-0 min-w-0 space-y-5 border-0 p-0">
       <Field label="Lý do / ghi chú bắt buộc"><Textarea rows={3} value={reason} onChange={(event) => setReason(event.target.value)} disabled={busy} maxLength={1000} /></Field>
       <div className="grid gap-4 sm:grid-cols-2">
         <Field label="Chi nhánh phục vụ"><select value={branchId} onChange={(event) => { setBranchId(event.target.value); setEmployeeId("") }} disabled={busy}><option value="">Chọn chi nhánh</option>{options.branches.map((branch) => <option key={branch.id} value={branch.id}>{branch.name} · #{branch.id}</option>)}</select></Field>
@@ -378,6 +384,7 @@ function AdminApiOrderDetail({ id }: { id: string }) {
         <Field label="Số điện thoại mới"><Input value={phone} onChange={(event) => setPhone(event.target.value)} disabled={busy} /></Field>
         <Field label="Yêu cầu mới"><Textarea value={specialRequest} onChange={(event) => setSpecialRequest(event.target.value)} disabled={busy} maxLength={2000} /></Field>
       </div>
+      </fieldset>
     </CardContent></Card>
 
     <Card className="rounded-2xl shadow-none ring-border"><CardHeader><h2 className="m-0 text-lg font-semibold">Lịch sử quyết định (append-only)</h2></CardHeader><CardContent>

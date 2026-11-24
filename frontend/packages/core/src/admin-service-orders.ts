@@ -82,3 +82,26 @@ export function decideAdminServiceOrder(id: string, action: AdminBookingAction) 
     body: JSON.stringify(action),
   })
 }
+
+export type AdminStaffingInput = { requiredStaffCount: number; employeeIds: string[]; operationId: string; reason: string }
+export type AdminStaffingPlan = { bookingId: string; requiredStaffCount: number | null; snapshot: null | { version: "STAFFING_V1"; planId: string; requiredStaffCount: number; employeeIds: string[]; assignmentIds: string[] } }
+
+export function parseAdminStaffingPlan(value: unknown, bookingId: string): AdminStaffingPlan {
+  const object = (v: unknown): v is Record<string, unknown> => v !== null && typeof v === "object" && !Array.isArray(v)
+  const id = (v: unknown): v is string => typeof v === "string" && /^[1-9]\d{0,18}$/.test(v) && BigInt(v) <= BigInt('9223372036854775807')
+  const invalid = (): never => { throw new Error("Chưa thể xác minh kế hoạch phân công. Vui lòng tải lại.") }
+  if (!object(value) || value.bookingId !== bookingId) return invalid()
+  if (value.snapshot === null && value.requiredStaffCount === null) return { bookingId, requiredStaffCount: null, snapshot: null }
+  const s = value.snapshot, count = value.requiredStaffCount
+  if (!Number.isSafeInteger(count) || typeof count !== "number" || count < 1 || count > 20 || !object(s)
+    || s.version !== "STAFFING_V1" || s.requiredStaffCount !== count || typeof s.planId !== "string" || !/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i.test(s.planId)
+    || !Array.isArray(s.employeeIds) || !Array.isArray(s.assignmentIds) || s.employeeIds.length !== count || s.assignmentIds.length !== count
+    || !s.employeeIds.every(id) || !s.assignmentIds.every(id) || new Set(s.employeeIds).size !== count || new Set(s.assignmentIds).size !== count) return invalid()
+  return { bookingId, requiredStaffCount: count, snapshot: { version: "STAFFING_V1", planId: s.planId, requiredStaffCount: count, employeeIds: [...s.employeeIds], assignmentIds: [...s.assignmentIds] } }
+}
+export async function getAdminStaffingPlan(id: string, signal?: AbortSignal) {
+  return parseAdminStaffingPlan(await apiRequest<unknown>(`/admin/orders/${encodeURIComponent(id)}/staffing`, { signal }), id)
+}
+export async function putAdminStaffingPlan(id: string, input: AdminStaffingInput) {
+  return parseAdminStaffingPlan(await apiRequest<unknown>(`/admin/orders/${encodeURIComponent(id)}/staffing`, { method: "PUT", body: JSON.stringify(input) }), id)
+}

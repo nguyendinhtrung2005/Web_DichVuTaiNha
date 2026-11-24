@@ -1,3 +1,4 @@
+import { createPortalAdminAuth } from './portal-admin-auth.js';
 import express from "express";
 import { createAdminProductRouter } from "./admin-product-routes.js";
 import { createHttpApp, HttpError, reply } from '../../shared/http.js';
@@ -36,13 +37,10 @@ export function createApp({
   repository,
   config,
   pool,
-  authOptions = {
-    publicKey: process.env.JWT_PUBLIC_KEY,
-    issuer: process.env.JWT_ISSUER,
-    audience: process.env.JWT_AUDIENCE,
-    cookieName: process.env.AUTH_COOKIE_NAME || "cleanhome_access",
-  },
+  authOptions,
 }) {
+  const standaloneAuth=authOptions??{publicKey:process.env.JWT_PUBLIC_KEY,issuer:process.env.JWT_ISSUER,audience:process.env.JWT_AUDIENCE,cookieName:process.env.AUTH_COOKIE_NAME||'cleanhome_access'};
+  const portalAdmin=repository&&config&&authOptions===undefined?createPortalAdminAuth(config):undefined;
   const get = async (value) => {
     const service = await repository.get(id(value));
     if (!service) throw new HttpError(404, 'SERVICE_NOT_FOUND', 'Không tìm thấy dịch vụ đang cung cấp.');
@@ -101,7 +99,7 @@ export function createApp({
   }) : null;
   const app = express();
   app.disable("x-powered-by");
-  if (pool) app.use("/api/v1/admin", createAdminProductRouter({ pool, authOptions }));
+  if (pool) app.use("/api/v1/admin", createAdminProductRouter({ pool, authOptions: standaloneAuth, authenticate: portalAdmin }));
   if (catalogHandler) app.use((req, res) => catalogHandler(req, res));
   else app.use((_req, res) => res.status(404).json({ error: { code: "NOT_FOUND", message: "Không tìm thấy API." } }));
   return app;

@@ -1,28 +1,24 @@
+import { assertIsolatedQaDatabase, fixtureRegistryMatchesTarget } from '../shared/qa-fixture-target.js';
 import { randomBytes, randomInt } from 'node:crypto';
 import { mkdir, readFile, writeFile, unlink } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 
 const artifactDirectory = fileURLToPath(new URL('../.test-artifacts/', import.meta.url));
-const targetDatabase = 'dich_vu_ve_sinh';
 const allowedTables = new Set(['users', 'service_categories', 'services', 'branches', 'bookings', 'booking_items', 'booking_status_history', 'payments', 'reviews', 'employees', 'assignments']);
 const placeholders = (ids) => ids.map(() => '?').join(',');
 
 export async function assertFixtureTarget(pool, env = process.env) {
-  if (env.ALLOW_CUSTOMER_DB_TEST !== '1') throw new Error('Fixture writes require ALLOW_CUSTOMER_DB_TEST=1 and the task owner approval.');
-  if (!['127.0.0.1', 'localhost'].includes(env.DB_HOST) || Number(env.DB_PORT || 3306) !== 3306 || env.DB_NAME !== targetDatabase) {
-    throw new Error('Fixture target must be the approved local dich_vu_ve_sinh database on port 3306.');
-  }
-  const [rows] = await pool.query('SELECT DATABASE() AS databaseName');
-  if (rows[0]?.databaseName !== targetDatabase) throw new Error('Actual database does not match the approved fixture target.');
+  const target = await assertIsolatedQaDatabase(pool, env);
   const [columns] = await pool.query("SELECT COLUMN_NAME FROM information_schema.columns WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='users' AND COLUMN_NAME='email'");
   if (columns.length !== 1) throw new Error('users.email migration is not installed; no fixture writes were performed.');
+  return target;
 }
 
 export async function createCustomerFixtures(pool, { env = process.env } = {}) {
-  await assertFixtureTarget(pool, env);
+  const target = await assertFixtureTarget(pool, env);
   const marker = `CUSTOMER_E2E_${Date.now()}_${randomBytes(4).toString('hex')}`;
-  const registry = { version: 1, marker, database: targetDatabase, host: env.DB_HOST, port: 3306, ids: {}, createdAt: new Date().toISOString() };
+  const registry = { version: 2, marker, ...target, ids: {}, createdAt: new Date().toISOString() };
   await mkdir(artifactDirectory, { recursive: true });
   const registryPath = path.join(artifactDirectory, `${marker}.json`);
   const save = () => writeFile(registryPath, JSON.stringify(registry, null, 2), { mode: 0o600 });
@@ -90,11 +86,11 @@ export async function createCustomerFixtures(pool, { env = process.env } = {}) {
 }
 
 export async function cleanupCustomerFixtures(pool, registryPath, { env = process.env } = {}) {
-  await assertFixtureTarget(pool, env);
+  const target = await assertFixtureTarget(pool, env);
   const resolved = path.resolve(registryPath);
   if (path.dirname(resolved) !== path.resolve(artifactDirectory)) throw new Error('Fixture registry must stay in backend/.test-artifacts.');
   const registry = JSON.parse(await readFile(resolved, 'utf8'));
-  if (registry.version !== 1 || registry.database !== targetDatabase || !/^CUSTOMER_E2E_\d+_[a-f0-9]{8}$/.test(registry.marker)) throw new Error('Invalid fixture registry.');
+  if (!fixtureRegistryMatchesTarget(registry, target) || !/^CUSTOMER_E2E_\d+_[a-f0-9]{8}$/.test(registry.marker)) throw new Error('Invalid fixture registry.');
   const ids = registry.ids;
   if (!ids || Object.entries(ids).some(([table, values]) => !allowedTables.has(table) || !Array.isArray(values) || values.some((id) => !/^\d+$/.test(id)))) throw new Error('Invalid fixture IDs.');
   const connection = await pool.getConnection();

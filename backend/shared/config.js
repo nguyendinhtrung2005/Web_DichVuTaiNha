@@ -22,7 +22,7 @@ export function createConfig(env = process.env, { generateLocalSecrets = false }
     throw new Error('CUSTOMER_ORIGIN, STAFF_ORIGIN và ADMIN_ORIGIN phải là origin đầy đủ, không có đường dẫn.');
   }
   return {
-    origin, origins, allowedOrigins, tokens, production,
+    origin, origins, allowedOrigins, tokens, production, staffingV1Enabled: !production && env.STAFFING_V1_ENABLED === 'true',
     urls: Object.fromEntries(serviceNames.map((name) => [name, env[name.toUpperCase() + '_URL'] || 'http://127.0.0.1:' + (env[name.toUpperCase() + '_PORT'] || defaultPorts[name])])),
     issuer: env.JWT_ISSUER || 'cleanhome-auth',
     audience: env.JWT_AUDIENCE || 'cleanhome-customer',

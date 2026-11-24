@@ -1,3 +1,4 @@
+import { createApp as createStaffApp } from "./app.staff.js";
 import { createHttpApp, HttpError, reply } from '../../shared/http.js';
 import { enumValue, id, invalid, number, object, pagination, phone, text } from '../../shared/validation.js';
 import { createAuthenticator, createInternalClient } from '../../shared/service-client.js';
@@ -298,7 +299,7 @@ export async function reconcileProductPurchase({ order, repository, request, ope
   }
 }
 
-export function createApp({ repository, config }) {
+function createPortalApp({ repository, config }) {
   const request = createInternalClient(config, 'order');
   const authenticate = createAuthenticator(config, 'order');
   const enrich = async (order, { forceAssignment = false } = {}) => {
@@ -339,6 +340,18 @@ export function createApp({ repository, config }) {
         id(params.id); object(body, ['status']);
         enumValue(body.status, 'status', ['COMPLETED', 'CANCELLED']);
         throw new HttpError(409, 'PRODUCT_FULFILLMENT_POLICY_REQUIRED', 'Chưa có contract hoàn tất/hủy tương thích. Không thay đổi đơn, thanh toán hoặc tồn kho.');
+      } },
+      { method: 'GET', path: '/api/v1/admin/orders/:id/staffing', auth: 'admin', handler: async ({params}) => {
+        if (!config.staffingV1Enabled) throw new HttpError(503, 'STAFFING_FEATURE_DISABLED', 'Chức năng chốt đội thực hiện chưa được bật.');
+        const data = await repository.getStaffingPlan(id(params.id)); if (!data) throw new HttpError(404, 'ORDER_NOT_FOUND', 'Không tìm thấy đơn.'); return reply(data);
+      } },
+      { method: 'PUT', path: '/api/v1/admin/orders/:id/staffing', auth: 'admin', handler: async ({principal,params,body}) => {
+        if (!config.staffingV1Enabled) throw new HttpError(503, 'STAFFING_FEATURE_DISABLED', 'Chức năng chốt đội thực hiện chưa được bật.');
+        object(body, ['requiredStaffCount','employeeIds','reason','operationId']);
+        if (!Number.isSafeInteger(body.requiredStaffCount) || body.requiredStaffCount<1 || body.requiredStaffCount>20 || !Array.isArray(body.employeeIds) || body.employeeIds.length!==body.requiredStaffCount) throw invalid('employeeIds', 'Cần chọn đúng số nhân viên bắt buộc (1–20).');
+        const employeeIds=body.employeeIds.map(value=>id(value,'employeeIds')); if (new Set(employeeIds).size!==employeeIds.length) throw invalid('employeeIds', 'Không chọn trùng nhân viên.');
+        const operationId=text(body.operationId,'operationId',36,36).toLowerCase(); if (!/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/.test(operationId)) throw invalid('operationId','Mã yêu cầu không hợp lệ.');
+        return reply(await repository.putStaffingPlan(id(params.id),principal.sub,{requiredStaffCount:body.requiredStaffCount,employeeIds,operationId,reason:text(body.reason,'reason',3,1000)}));
       } },
       { method: 'GET', path: '/api/v1/admin/orders', auth: 'admin', handler: async ({ url }) =>
         reply(await repository.listAdmin(adminBookingQuery(url))) },
@@ -493,4 +506,12 @@ export function createApp({ repository, config }) {
         reply(await get(id(url.searchParams.get('customerId'), 'customerId'), id(params.id))) },
     ],
   });
+}
+
+// Runtime selection is fixed by trusted bootstrap arguments, never by request input.
+export function createApp(options) {
+  if (!options || typeof options !== "object") throw new TypeError("Application options required");
+  if (Object.hasOwn(options, "service")) return createStaffApp(options);
+  if (Object.hasOwn(options, "repository") && Object.hasOwn(options, "config")) return createPortalApp(options);
+  throw new TypeError("Unsupported application bootstrap contract");
 }

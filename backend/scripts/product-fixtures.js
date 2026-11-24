@@ -1,3 +1,4 @@
+import { fixtureRegistryMatchesTarget } from '../shared/qa-fixture-target.js';
 import { randomBytes } from 'node:crypto';
 import { mkdir, readFile, writeFile, unlink } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
@@ -23,7 +24,7 @@ export async function countFixtureTables(pool) {
   return result;
 }
 export async function assertProductFixtureTarget(pool, env = process.env) {
-  await assertFixtureTarget(pool, env);
+  const target = await assertFixtureTarget(pool, env);
   const [existing] = await pool.execute(
     'SELECT TABLE_NAME AS name FROM information_schema.tables WHERE table_schema=DATABASE() AND table_name IN (?,?,?,?)',
     ['product_services', 'product_stock_reservations', 'product_orders', 'product_order_items'],
@@ -33,14 +34,15 @@ export async function assertProductFixtureTarget(pool, env = process.env) {
     ['services', 'customer_config'],
   );
   if (existing.length !== 4 || columns.length !== 1) throw new Error('Approved migration 002 must be installed before product fixture writes.');
+  return target;
 }
 
 export async function createProductFixtures(pool, { env = process.env } = {}) {
-  await assertProductFixtureTarget(pool, env);
+  const target = await assertProductFixtureTarget(pool, env);
   const baseline = await countFixtureTables(pool);
   const parent = await createCustomerFixtures(pool, { env });
   const registryPath = path.join(artifactDirectory, 'PRODUCT_' + parent.marker + '.json');
-  const registry = { version: 1, marker: parent.marker, database: 'dich_vu_ve_sinh', parentRegistry: path.basename(parent.registryPath), ids: { products: [], product_categories: [], product_orders: [] }, baseline };
+  const registry = { version: 2, marker: parent.marker, ...target, parentRegistry: path.basename(parent.registryPath), ids: { products: [], product_categories: [], product_orders: [] }, baseline };
   await mkdir(artifactDirectory, { recursive: true });
   const save = () => writeFile(registryPath, JSON.stringify(registry, null, 2), { mode: 0o600 });
   await save();
@@ -117,16 +119,16 @@ export async function createProductFixtures(pool, { env = process.env } = {}) {
 }
 
 export async function cleanupProductFixtures(pool, registryPath, { env = process.env } = {}) {
-  await assertProductFixtureTarget(pool, env);
+  const target = await assertProductFixtureTarget(pool, env);
   const resolved = path.resolve(registryPath);
   if (path.dirname(resolved) !== path.resolve(artifactDirectory)) throw new Error('Product registry must stay in .test-artifacts.');
   const registry = JSON.parse(await readFile(resolved, 'utf8'));
-  if (registry.version !== 1 || registry.database !== 'dich_vu_ve_sinh' || !/^CUSTOMER_E2E_\d+_[a-f0-9]{8}$/.test(registry.marker) ||
+  if (!fixtureRegistryMatchesTarget(registry, target) || !/^CUSTOMER_E2E_\d+_[a-f0-9]{8}$/.test(registry.marker) ||
       registry.parentRegistry !== registry.marker + '.json') throw new Error('Invalid product fixture registry.');
   const parentPath = path.resolve(artifactDirectory, registry.parentRegistry);
   if (path.dirname(parentPath) !== path.resolve(artifactDirectory)) throw new Error('Parent registry escaped the artifact directory.');
   const parent = JSON.parse(await readFile(parentPath, 'utf8'));
-  if (parent.marker !== registry.marker) throw new Error('Product fixture parent marker mismatch.');
+  if (!fixtureRegistryMatchesTarget(parent, target) || parent.marker !== registry.marker) throw new Error('Product fixture parent marker mismatch.');
   const ids = registry.ids;
   if (!ids || Object.entries(ids).some(([table, values]) => ![...productParents, 'product_orders'].includes(table) || !Array.isArray(values) || values.some((id) => !/^[1-9]\d*$/.test(id)))) throw new Error('Invalid product fixture IDs.');
   const connection = await pool.getConnection();

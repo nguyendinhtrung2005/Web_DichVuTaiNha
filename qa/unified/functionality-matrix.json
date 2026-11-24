@@ -1,0 +1,397 @@
+{
+  "updated": "2026-11-24",
+  "scope": "Customer + Admin + Staff in Unified Integration; never reuse historical REAL_PASS as proof of this runtime",
+  "statuses": [
+    "PASS",
+    "MOCK_PASS",
+    "SKIP",
+    "FAIL",
+    "NOT_RUN",
+    "BLOCKED",
+    "DEMO_ONLY",
+    "REAL_PASS",
+    "PARTIAL"
+  ],
+  "runtime": {
+    "database": "REAL_PASS",
+    "browser": "REAL_PASS",
+    "productionBuild": "PASS",
+    "reason": "C measured above8GiB; Webpack builds and real Chrome executed with E cache/temp/log and0.5GiB drop watchdog. These are QA bundles, not production business enablement.",
+    "plannedMysql": {
+      "host": "127.0.0.1",
+      "port": 3309,
+      "database": "cleanhome_unified_qa_20261123",
+      "storage": "E:/CleanHome_Unified_QA"
+    },
+    "protectedPorts": [
+      3306,
+      3307,
+      3308
+    ],
+    "actual": {
+      "host": "127.0.0.1",
+      "port": 3309,
+      "database": "cleanhome_unified_qa_20261123",
+      "storage": "E:/CleanHome_Unified_QA",
+      "applicationTables": 42,
+      "qaTables": 1,
+      "migrations": "schema +001..007;007 only on new QA",
+      "automation006": false,
+      "staffingQa": true,
+      "staffingProduction": false,
+      "frontendsRunning": true,
+      "frontendUrls": {
+        "customer": "http://localhost:3401",
+        "staff": "http://localhost:3402",
+        "admin": "http://localhost:3403"
+      }
+    },
+    "browserScope": "Core staffing workflow and read-only smoke of three production bundles"
+  },
+  "modules": [
+    {
+      "module": "Auth Customer/Admin/Staff",
+      "implementation": "REAL_PASS",
+      "evidence": "Existing scrypt/Auth regression unchanged; fresh role logins/F5/HttpOnly/storage checks only as part of real production-bundle smoke20checks",
+      "files": [
+        "backend/shared/password-scrypt.js",
+        "backend/auth-service/src/app.js",
+        "backend/auth-service/src/app.staff.js",
+        "backend/tests/unified-auth-password.test.js"
+      ],
+      "remaining": "No Auth source changes this turn. Portal sessions still require relogin after backend process restart; refresh/30day sessions remain OFF. QA frontend hostname fixed tolocalhost for SameSite."
+    },
+    {
+      "module": "Customer catalog and service selection",
+      "implementation": "REAL_PASS",
+      "evidence": "E:/CleanHome_Unified_QA/reports/staffing-scenario.json; customer-http.mysql.test.js.json",
+      "files": [
+        "backend/service-service/src/app.js",
+        "frontend/packages/core/src/customer-api-store.ts"
+      ],
+      "remaining": "Browser selection flow NOT_RUN."
+    },
+    {
+      "module": "Customer booking/idempotency/rollback",
+      "implementation": "REAL_PASS",
+      "evidence": "Real Customer four-step UI created exactly one synthetic booking; final Customer UI/F5/4breakpoints PASS. Baseline18/18 MySQL suite remains evidence; not rerun unchanged.",
+      "files": [
+        "backend/order-service/src/app.js",
+        "backend/order-service/src/repository.portal.js"
+      ],
+      "remaining": "Cash payment is existing simulation only; storagePENDING maps toDTOunpaid with paid_atNULL. No actual payment/payout or pricing policy change."
+    },
+    {
+      "module": "Admin service orders/dispatch/reports",
+      "implementation": "PARTIAL",
+      "evidence": "Admin count/checkbox/confirmation UI REAL_PASS, persisted snapshot/F5; read-only8 checks and real plan7 checks, plus baseline API cases",
+      "files": [
+        "backend/order-service/src/repository.portal.js",
+        "frontend/packages/ui/src/components/admin/admin-booking-queue.tsx"
+      ],
+      "remaining": "Staffing UI works on actual APIs. Legacy change actions disabled on frozen plans. Reports not comprehensively reconciled; replacement/cancel/reschedule contract pending."
+    },
+    {
+      "module": "Order-Staff journal GET/PUT/ACK/pending",
+      "implementation": "REAL_PASS",
+      "evidence": "E:/CleanHome_Unified_QA/reports/staffing-scenario.json; staffing-recovery-prepare-pending.json; staffing-recovery-recover-after-restart.json",
+      "files": [
+        "backend/order-service/src/app.staff.js",
+        "backend/order-service/src/service.js",
+        "backend/tests/unified-journal.integration.test.js"
+      ],
+      "remaining": "Actual MySQL pending survives backend process restart, concurrent retries complete once. ACK503 deliberately injected; commit/rollback failures remain repository-double MOCK_PASS. No MySQL process-crash/load claim."
+    },
+    {
+      "module": "Order-Staff context",
+      "implementation": "REAL_PASS",
+      "evidence": "QA reports/context-smoke.json (10checks), context-timezone-before.json/after.json; Order98 unitPASS",
+      "files": [
+        "backend/staff-service/src/order-client.js",
+        "backend/order-service/src/app.staff.js"
+      ],
+      "remaining": "GET/batch ownership/redaction verified on actual MySQL. Fixed SQLUTC parsing7h drift; no new endpoint remains missing in current staffing context contract."
+    },
+    {
+      "module": "Staffing and team lifecycle",
+      "implementation": "REAL_PASS",
+      "evidence": "Actual Chrome Customer creation→Admin count2 + explicit workers→Staff A/B through BFF→Customer completed; same isolated MySQL booking16. Baseline1/2-person HTTP and ACK-restart proof retained because write core unchanged.",
+      "files": [
+        "backend/shared/staffing-policy.js",
+        "backend/order-service/src/domain.js",
+        "backend/staff-service/src/job-service.js"
+      ],
+      "remaining": "QA opt-in only. Legacy409 retained. Frozen-plan replacement/reschedule/cancellation policy and stress/DB-crash tests still pending; production staffing OFF."
+    },
+    {
+      "module": "Admin reschedule/cancellation/replacement",
+      "implementation": "PARTIAL",
+      "evidence": "Existing legacy unit regressions; immutable staffing-plan guard",
+      "files": [
+        "backend/order-service/src/repository.portal.js"
+      ],
+      "remaining": "Legacy workflow retained; a frozen staffing plan refuses all legacy Admin mutations. New replacement/schedule/cancel contract not implemented."
+    },
+    {
+      "module": "Catalog Admin product management",
+      "implementation": "REAL_PASS",
+      "evidence": "E:/CleanHome_Unified_QA/reports/initial-smoke.json; unified-catalog-auth repository-double HTTP regression",
+      "files": [
+        "backend/service-service/src/admin-product-routes.js",
+        "backend/shared/session-auth.js"
+      ],
+      "remaining": "Unified portal session/cookie accepted, logout corrected for Admin/Staff. Actual catalog writes not tested in this run."
+    },
+    {
+      "module": "Product purchase/reservation/idempotency",
+      "implementation": "REAL_PASS",
+      "evidence": "E:/CleanHome_Unified_QA/reports/products-http.mysql.test.js.json:17/17",
+      "files": [
+        "backend/service-service/src/repository.js",
+        "backend/order-service/src/repository.portal.js"
+      ],
+      "remaining": "Actual isolated MySQL fixtures. Fulfillment/cancel/refund remain blocked; not a complete product-sales lifecycle."
+    },
+    {
+      "module": "Product fulfillment/cancellation/refund",
+      "implementation": "BLOCKED",
+      "evidence": "Source review + existing unit/HTTP repository doubles; no live unified DB verification",
+      "files": [
+        "backend/order-service/src/admin-product-order-reader.js"
+      ],
+      "remaining": "PRODUCT_FULFILLMENT_POLICY_REQUIRED retained; no shipping/refund/stock write without explicit contract."
+    },
+    {
+      "module": "Payment",
+      "implementation": "DEMO_ONLY",
+      "evidence": "Source review + existing unit/HTTP repository doubles; no live unified DB verification",
+      "files": [
+        "backend/payment-service/src/app.js",
+        "backend/payment-service/src/repository.js"
+      ],
+      "remaining": "Cash/transfer simulation UNPAID/PENDING; no actual payment provider, settlement, refund or payout."
+    },
+    {
+      "module": "Customer reviews",
+      "implementation": "MOCK_PASS",
+      "evidence": "Source review + existing unit/HTTP repository doubles; no live unified DB verification",
+      "files": [
+        "backend/review-service/src/app.js",
+        "backend/review-service/src/repository.js"
+      ],
+      "remaining": "Owned completed order validation exists; multi-staff attribution and moderation need contract/integration."
+    },
+    {
+      "module": "Customer profile",
+      "implementation": "MOCK_PASS",
+      "evidence": "Source review + existing unit/HTTP repository doubles; no live unified DB verification",
+      "files": [
+        "backend/user-service/src/app.js",
+        "frontend/packages/ui/src/components/customer/customer-profile.tsx"
+      ],
+      "remaining": "Read/patch API exists; email/phone verification provider and complete browser QA absent."
+    },
+    {
+      "module": "Staff jobs/details/team",
+      "implementation": "REAL_PASS",
+      "evidence": "Chrome Staff A/B36checks: ownership404, SelfOnly, early409,6confirmed transitions,6ACKed journals,1completion;375/390/768/1440 PASS",
+      "files": [
+        "backend/staff-service/src/job-service.js",
+        "backend/staff-service/src/repository.js"
+      ],
+      "remaining": "Scope covers staffing16 and unchanged baseline1/2 workers. No claim for all unrelated Staff modules or financial readiness."
+    },
+    {
+      "module": "Staff schedule/availability",
+      "implementation": "PARTIAL",
+      "evidence": "E:/CleanHome_Unified_QA/reports/staff-read-modules.json: A/B read APIs200",
+      "files": [
+        "backend/staff-service/src/area-service.js"
+      ],
+      "remaining": "Shift registration/swap/cancel APIs missing, controls stay disabled; browser not rerun."
+    },
+    {
+      "module": "Staff notifications",
+      "implementation": "PARTIAL",
+      "evidence": "E:/CleanHome_Unified_QA/reports/staff-read-modules.json: list/unread-count200",
+      "files": [
+        "backend/staff-service/src/notification-service.js"
+      ],
+      "remaining": "This new QA has empty notification data; read-one/read-all persistence not exercised here. Historical3308 evidence not reused."
+    },
+    {
+      "module": "Staff income",
+      "implementation": "BLOCKED",
+      "evidence": "E:/CleanHome_Unified_QA/reports/staff-read-modules.json:503 INCOME_POLICY_NOT_AVAILABLE; policy unit tests PASS",
+      "files": [
+        "backend/staff-service/src/income-policy.js",
+        "backend/staff-service/src/income-configured-policy.js"
+      ],
+      "remaining": "DEMO_V2 code preserved; not enabled under NODE_ENV=test. No official policy/payout; never represent unavailable as zero or paid."
+    },
+    {
+      "module": "Staff achievements/reviews",
+      "implementation": "PARTIAL",
+      "evidence": "Source review + existing unit/HTTP repository doubles; no live unified DB verification",
+      "files": [
+        "frontend/packages/ui/src/components/staff/staff-work-statistics-remote.tsx"
+      ],
+      "remaining": "Operational counters use APIs; no staff review/KPI contract; do not fabricate rating/badges."
+    },
+    {
+      "module": "Staff maps",
+      "implementation": "PARTIAL",
+      "evidence": "Source review + existing unit/HTTP repository doubles; no live unified DB verification",
+      "files": [],
+      "remaining": "Leaflet/OSM configured; official coordinates/GeoJSON and browser network verification required; no invented geometry."
+    },
+    {
+      "module": "Staff support chatbot",
+      "implementation": "PARTIAL",
+      "evidence": "Source review + existing unit/HTTP repository doubles; no live unified DB verification",
+      "files": [
+        "frontend/apps/staff/lib/server/support-chat-config.mjs"
+      ],
+      "remaining": "Groq adapter + local FAQ exist; prior QA REAL_PASS does not prove new unified config. No key copied and no external AI call this round."
+    },
+    {
+      "module": "Staff account/settings",
+      "implementation": "PARTIAL",
+      "evidence": "Source review + existing unit/HTTP repository doubles; no live unified DB verification",
+      "files": [
+        "frontend/packages/ui/src/components/staff/staff-settings.tsx"
+      ],
+      "remaining": "Local preferences/session handling exist; profile/password/shift writes require supported APIs, no fake save."
+    },
+    {
+      "module": "Admin accounts/services/reviews/payments/dashboard",
+      "implementation": "DEMO_OR_PARTIAL",
+      "evidence": "Source review + existing unit/HTTP repository doubles; no live unified DB verification",
+      "files": [
+        "frontend/packages/ui/src/components/admin/admin-account-service.ts",
+        "frontend/packages/ui/src/components/admin/admin-service-service.ts",
+        "frontend/packages/ui/src/components/admin/admin-review-service.ts",
+        "frontend/packages/ui/src/components/admin/admin-payments.tsx"
+      ],
+      "remaining": "Several UI modules use AppState/local demo adapters; inventory each API-backed action before claiming completion."
+    },
+    {
+      "module": "Schema/migrations/deployment",
+      "implementation": "PARTIAL",
+      "evidence": "Restarted existing3309 datadir and verified42app+1QA tables; no import/seed/migration this turn. ThreeWebpackbuildsPASS and Nextstart three URLs HTTP200.",
+      "files": [
+        "databases/schema.sql",
+        "databases/migrations/README.md",
+        "docker-compose.yml"
+      ],
+      "remaining": "Isolation and currentQA verified; productionmigration/deployment, external services/policies and operational acceptance still incomplete."
+    }
+  ],
+  "baselineTests": {
+    "backend": {
+      "pass": 203,
+      "skip": 8
+    },
+    "authNative": {
+      "pass": 46
+    },
+    "orderNative": {
+      "pass": 74,
+      "includedInBackend": true
+    },
+    "staffNative": {
+      "pass": 170
+    },
+    "frontendCommon": {
+      "pass": 62
+    },
+    "frontendStaff": {
+      "pass": 816,
+      "skip": 8
+    },
+    "typechecks": [
+      "customer PASS",
+      "admin PASS",
+      "staff PASS"
+    ]
+  },
+  "next": [
+    "Secure read-only Order context endpoints + provider/client regression",
+    "Reject protected DBs in fixture guards; isolated 3309 attestation and manifest",
+    "Explicit staffing snapshot/schema/API with fail-closed legacy path",
+    "Live Customer -> Admin -> Staff E2E after safe isolated DB/runtime startup",
+    "Product fulfillment contract and remaining module API wiring"
+  ],
+  "currentTests": {
+    "backendPortal": {
+      "pass": 247,
+      "skip": 8,
+      "note": "includes native Order suite"
+    },
+    "orderNative": {
+      "pass": 98,
+      "includedInBackendPortal": false,
+      "note": "Fresh unit script run this turn; broader backend247 is baseline not rerun."
+    },
+    "staffNative": {
+      "pass": 175
+    },
+    "authNative": {
+      "pass": 46
+    },
+    "frontendCommon": {
+      "pass": 67
+    },
+    "frontendStaff": {
+      "pass": 820,
+      "skip": 8
+    },
+    "typecheck": [
+      "Customer PASS",
+      "Admin PASS",
+      "Staff PASS"
+    ],
+    "productionBuild": "PASS Customer/Admin/Staff Webpack onE",
+    "browserE2E": "REAL_PASS core staffing workflow on actual isolated3309"
+  },
+  "currentTurnTests": {
+    "orderUnit": {
+      "pass": 98,
+      "fail": 0,
+      "skip": 0
+    },
+    "qaFrontendGuards": {
+      "pass": 8,
+      "fail": 0,
+      "skip": 0
+    },
+    "contextHttpMySql": {
+      "pass": 10,
+      "fail": 0
+    },
+    "adminReadOnlyBrowser": {
+      "pass": 8
+    },
+    "adminPlanBrowser": {
+      "pass": 7
+    },
+    "staffWorkflowBrowser": {
+      "pass": 36
+    },
+    "customerFinalBrowser": {
+      "pass": 8
+    },
+    "productionBrowserSmoke": {
+      "pass": 20,
+      "javascriptExceptions": 0,
+      "failedAssets": 0
+    },
+    "builds": {
+      "customer": "PASS",
+      "admin": "PASS",
+      "staff": "PASS",
+      "includesTypeScript": true
+    },
+    "unchangedSuites": "Auth/backendPortal/Staff/frontend regression from prior acceptance retained, NOT rerun"
+  }
+}

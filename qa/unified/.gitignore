@@ -1,0 +1,12 @@
+.private/
+.env
+.env.*
+*-secret.json
+accounts*.json
+instance-attestation.json
+mysql/
+cache/
+temp/
+logs/
+reports/
+.auth-data/

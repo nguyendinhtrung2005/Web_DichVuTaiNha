@@ -97,7 +97,7 @@ for (const automationPresent of [false, true]) {
 test('fixture create and cleanup refuse writes without explicit target approval before touching the pool or registry', async () => {
   let calls = 0;
   const pool = { async execute() { calls++; throw Error('No SQL allowed'); }, async getConnection() { calls++; throw Error('No transaction allowed'); } };
-  await assert.rejects(createCustomerFixtures(pool, { env: {} }), /approval/);
-  await assert.rejects(cleanupCustomerFixtures(pool, 'must-not-read-private-registry', { env: {} }), /approval/);
+  await assert.rejects(createCustomerFixtures(pool, { env: {} }), /QA_FIXTURE_TARGET_NOT_VERIFIED/);
+  await assert.rejects(cleanupCustomerFixtures(pool, 'must-not-read-private-registry', { env: {} }), /QA_FIXTURE_TARGET_NOT_VERIFIED/);
   assert.equal(calls, 0);
 });

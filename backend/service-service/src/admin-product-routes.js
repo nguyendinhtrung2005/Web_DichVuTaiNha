@@ -27,9 +27,9 @@ function asyncRoute(handler) {
   return (req, res, next) => Promise.resolve(handler(req, res, next)).catch(next)
 }
 
-function createAdminProductRouter({ pool, repository = createProductRepository(pool), authOptions }) {
+function createAdminProductRouter({ pool, repository = createProductRepository(pool), authOptions, authenticate }) {
   const router = express.Router()
-  const requireAdmin = createAdminAuth({ pool, ...authOptions })
+  const requireAdmin = authenticate ?? createAdminAuth({ pool, ...authOptions })
 
   router.use(express.json({ limit: "256kb" }))
   router.use(requireAdmin)
