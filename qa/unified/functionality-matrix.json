@@ -1,5 +1,5 @@
 {
-  "updated": "2026-11-24",
+  "updated": "2026-11-26",
   "scope": "Customer + Admin + Staff in Unified Integration; never reuse historical REAL_PASS as proof of this runtime",
   "statuses": [
     "PASS",
@@ -13,10 +13,10 @@
     "PARTIAL"
   ],
   "runtime": {
-    "database": "REAL_PASS",
-    "browser": "REAL_PASS",
+    "database": "API_REAL_PASS",
+    "browser": "BROWSER_REAL_PASS",
     "productionBuild": "PASS",
-    "reason": "C measured above8GiB; Webpack builds and real Chrome executed with E cache/temp/log and0.5GiB drop watchdog. These are QA bundles, not production business enablement.",
+    "reason": "Read-only follow-up calendar acceptance completed. MySQL3309 and owned frontend/browser/backend stopped normally. No migrations, fixtures or business writes.",
     "plannedMysql": {
       "host": "127.0.0.1",
       "port": 3309,
@@ -33,20 +33,27 @@
       "port": 3309,
       "database": "cleanhome_unified_qa_20261123",
       "storage": "E:/CleanHome_Unified_QA",
-      "applicationTables": 42,
+      "applicationTables": 48,
       "qaTables": 1,
-      "migrations": "schema +001..007;007 only on new QA",
+      "migrations": "schema+001..008;008 APPLIED previously, not rerun",
       "automation006": false,
       "staffingQa": true,
       "staffingProduction": false,
-      "frontendsRunning": true,
+      "frontendsRunning": false,
       "frontendUrls": {
         "customer": "http://localhost:3401",
         "staff": "http://localhost:3402",
         "admin": "http://localhost:3403"
-      }
+      },
+      "cancellationQaEnabled": false,
+      "foreignKeys": 72,
+      "checks": 29,
+      "legacyRows": 337,
+      "rescheduleQaEnabled": true,
+      "paymentV2Enabled": false
     },
-    "browserScope": "Core staffing workflow and read-only smoke of three production bundles"
+    "browserScope": "107fresh checks on latest3Webpack bundles; no mutation fixture",
+    "currentStatus": "ACCEPTANCE_COMPLETE_QA_STOPPED"
   },
   "modules": [
     {
@@ -79,7 +86,7 @@
         "backend/order-service/src/app.js",
         "backend/order-service/src/repository.portal.js"
       ],
-      "remaining": "Cash payment is existing simulation only; storagePENDING maps toDTOunpaid with paid_atNULL. No actual payment/payout or pricing policy change."
+      "remaining": "Historical booking write acceptance retained. Current turn reads only; new write fixture requires approval. Cash full E2E accepted separately; paymentV2 remainsOFF by default."
     },
     {
       "module": "Admin service orders/dispatch/reports",
@@ -89,7 +96,7 @@
         "backend/order-service/src/repository.portal.js",
         "frontend/packages/ui/src/components/admin/admin-booking-queue.tsx"
       ],
-      "remaining": "Staffing UI works on actual APIs. Legacy change actions disabled on frozen plans. Reports not comprehensively reconciled; replacement/cancel/reschedule contract pending."
+      "remaining": "Before-start replacement and reschedule API/UI REAL_PASS on isolated3309. Cancellation/financial integration remains guarded; reports not comprehensively reconciled."
     },
     {
       "module": "Order-Staff journal GET/PUT/ACK/pending",
@@ -121,16 +128,22 @@
         "backend/order-service/src/domain.js",
         "backend/staff-service/src/job-service.js"
       ],
-      "remaining": "QA opt-in only. Legacy409 retained. Frozen-plan replacement/reschedule/cancellation policy and stress/DB-crash tests still pending; production staffing OFF."
+      "remaining": "QA opt-in. Before-start replacement/reschedule REAL_PASS; after-start replacement/count changes, cancellation/financial integration and stress/DB-crash remain guarded. Production staffing OFF."
     },
     {
       "module": "Admin reschedule/cancellation/replacement",
       "implementation": "PARTIAL",
-      "evidence": "Existing legacy unit regressions; immutable staffing-plan guard",
+      "evidence": "Replacement/reschedule REAL_PASS; service-cancellation-browser.json31REAL+3MOCK+1DEMO, verification21REAL. Post-fix Chrome blocked by resource stop.",
       "files": [
-        "backend/order-service/src/repository.portal.js"
+        "backend/order-service/src/repository.portal.js",
+        "backend/order-service/src/staffing-changes.js",
+        "frontend/packages/ui/src/components/admin/admin-staffing-replacement.tsx",
+        "backend/order-service/src/staffing-reschedule.js",
+        "frontend/packages/ui/src/components/admin/admin-staffing-reschedule.tsx",
+        "backend/order-service/src/service-cancellation.js",
+        "frontend/packages/ui/src/components/shared/service-cancellation-card.tsx"
       ],
-      "remaining": "Legacy workflow retained; a frozen staffing plan refuses all legacy Admin mutations. New replacement/schedule/cancel contract not implemented."
+      "remaining": "After-start changes and financial cancellation remain guarded. QA cancellation returnedOFF until final post-fix Chrome can complete; productionOFF."
     },
     {
       "module": "Catalog Admin product management",
@@ -163,13 +176,13 @@
     },
     {
       "module": "Payment",
-      "implementation": "DEMO_ONLY",
-      "evidence": "Source review + existing unit/HTTP repository doubles; no live unified DB verification",
+      "implementation": "PARTIAL",
+      "evidence": "Retained CASH_FULL_E2E_REAL_PASS40API/MySQL+5restart+21Chrome; current readonly ledger/capabilities PASS; migration008alreadyAPPLIED",
       "files": [
         "backend/payment-service/src/app.js",
         "backend/payment-service/src/repository.js"
       ],
-      "remaining": "Cash/transfer simulation UNPAID/PENDING; no actual payment provider, settlement, refund or payout."
+      "remaining": "Cash accepted on QA. PaymentV2OFF; Bank Transfer awaits approved config/fixture. VNPay deferredNOT_CONFIGURED. Financial refund/payout guarded."
     },
     {
       "module": "Customer reviews",
@@ -273,7 +286,7 @@
         "frontend/packages/ui/src/components/admin/admin-review-service.ts",
         "frontend/packages/ui/src/components/admin/admin-payments.tsx"
       ],
-      "remaining": "Several UI modules use AppState/local demo adapters; inventory each API-backed action before claiming completion."
+      "remaining": "Dashboard/reports, payments reads and service calendar use real API. Accounts/services/reviews still local orpartial. Product navigation repaired previously; fulfillment/financial guards retained."
     },
     {
       "module": "Schema/migrations/deployment",
@@ -285,6 +298,19 @@
         "docker-compose.yml"
       ],
       "remaining": "Isolation and currentQA verified; productionmigration/deployment, external services/policies and operational acceptance still incomplete."
+    },
+    {
+      "module": "Admin service calendar and full team roster",
+      "implementation": "REAL_PASS",
+      "evidence": "53API/MySQL REAL_PASS;27Chrome REAL_PASS;37newcalendar doubles within170frontend PASS. HTTP503 browser injection is1MOCK_PASS separately. qa/unified/ADMIN_CALENDAR_ACCEPTANCE_20261126.txt",
+      "files": [
+        "frontend/packages/ui/src/components/admin/admin-calendar.tsx",
+        "frontend/packages/ui/src/components/admin/admin-calendar-model.ts",
+        "frontend/packages/ui/src/components/admin/admin-calendar-api.ts",
+        "frontend/packages/ui/src/components/admin/admin-calendar-remote.tsx",
+        "frontend/tests/admin-calendar.unit.test.mjs"
+      ],
+      "remaining": "Read-only existing API; no business writes. Calendar count0 is shown only after real successful empty data; failures retain retry instead of local demo fallback."
     }
   ],
   "baselineTests": {
@@ -316,11 +342,10 @@
     ]
   },
   "next": [
-    "Secure read-only Order context endpoints + provider/client regression",
-    "Reject protected DBs in fixture guards; isolated 3309 attestation and manifest",
-    "Explicit staffing snapshot/schema/API with fail-closed legacy path",
-    "Live Customer -> Admin -> Staff E2E after safe isolated DB/runtime startup",
-    "Product fulfillment contract and remaining module API wiring"
+    "Complete post-fix cancellation Chrome after safe resource recovery",
+    "Product fulfillment/cancellation contract and isolated MySQL acceptance",
+    "Portal session restart persistence/renewal without extending TTL or enabling unapproved refresh",
+    "Remaining frontend/API wiring and total acceptance"
   ],
   "currentTests": {
     "backendPortal": {
@@ -393,5 +418,294 @@
       "includesTypeScript": true
     },
     "unchangedSuites": "Auth/backendPortal/Staff/frontend regression from prior acceptance retained, NOT rerun"
+  },
+  "productIncrement20261124": {
+    "baselineMergeCommit": "9476482699e81e0e517a9b2edbd683e97813acf0",
+    "replacement": "REAL_PASS on isolated3309 for one-worker replacement and cross-service start race; team2+ replacement remains SQL-double verified",
+    "reschedule": "REAL_PASS_QA_ONLY: API76 and fresh fixture25 prepare16REAL+3MOCK, Chrome53REAL+3MOCK, verify11REAL. Default/productionOFF; cancelled guard synthetic fixture24; no crash test.",
+    "cancel": "NOT_IMPLEMENTED for frozen plan; payment/rollback safeguards require separate contract",
+    "productionStaffing": false,
+    "automation006": false,
+    "authUnchanged": true,
+    "resources": "QA stopped by watchdog; no new baseline/start until C>=8GiB and stability/cause checks pass"
+  },
+  "rescheduleAcceptance20261124": {
+    "status": "REAL_PASS_QA_ONLY",
+    "productionEnabled": false,
+    "unitPass": 166,
+    "frontendBuilds": {
+      "customer": "PASS",
+      "admin": "PASS",
+      "staff": "PASS"
+    },
+    "runtimeFingerprint": "082596f8c09c107d28d04c1c006ab5f5260a56f8f5103356aba65b426b7e32b9",
+    "reports": [
+      "staffing-reschedule-api.json",
+      "staffing-reschedule-browser.json",
+      "reschedule-acceptance-prepare.json",
+      "reschedule-acceptance-verify.json",
+      "reschedule-acceptance-restart.json",
+      "staffing-reschedule-terminal.json"
+    ],
+    "financialPolicyChanged": false
+  },
+  "cancellationAcceptance": {
+    "status": "PARTIAL_RESOURCE_BLOCKED",
+    "backendPass": 66,
+    "frontendPass": 63,
+    "resourcePass": 14,
+    "browser": {
+      "REAL_PASS": 31,
+      "DEMO_PASS": 1,
+      "MOCK_PASS": 3
+    },
+    "postRestart": {
+      "REAL_PASS": 21
+    },
+    "qaEnabled": false,
+    "productionEnabled": false
+  },
+  "productTransactionSafety": {
+    "status": "REAL_MYSQL_POOL_PASS_CONTROLLED_FAULTS",
+    "regression": {
+      "tests": 102,
+      "pass": 102,
+      "fail": 0,
+      "skip": 0
+    },
+    "files": [
+      "backend/service-service/src/repository.js",
+      "backend/order-service/src/repository.portal.js",
+      "backend/tests/product-transaction-safety.test.js",
+      "qa/unified/product-transaction.mysql.mjs"
+    ],
+    "mysql": {
+      "status": "PASS",
+      "REAL_PASS": 56,
+      "MOCK_PASS": 18,
+      "businessWrites": 0,
+      "scope": "Actual QA3309 transactions/rollback/pool, including a controlled close of the test connection only. Not a MySQL crash or full product lifecycle test.",
+      "evidence": "D:/CleanHome_Unified_QA_Tasks/reschedule-20261124-c9982eb1/logs/product-transaction-mysql-090d85bf-d8ed-47c2-9d2f-51214705c0bf.json"
+    },
+    "fulfillmentGuard": "409 PRODUCT_FULFILLMENT_POLICY_REQUIRED"
+  },
+  "qaRecovery20261125": {
+    "status": "BLOCKED_RESOURCE_MEMORY",
+    "fixedBaselineUnchanged": true,
+    "minimumCFreeGiBExclusive": 8.63,
+    "minimumRAMGiB": 3,
+    "maximumCDropGiB": 0.5,
+    "watchdogActualShutdown": "PASS: QA_MEMORY_LOW at 2026-11-24T17:03:06.663Z; RAM2.839GiB, MySQL normal shutdown and owned backend stopped",
+    "databaseReadVerification": "REAL_PASS: QA3309, exact UUID/E datadir;43tables/5users/2employees/20bookings/47assignments; no migration or seed",
+    "regressions": {
+      "backendMOCK_PASS": 76,
+      "frontendMOCK_PASS": 24,
+      "qaGuardAndBuildReusePASS": 17,
+      "FAIL": 0,
+      "SKIP": 0
+    },
+    "smoke": "BLOCKED_RESOURCE: ECONNREFUSED after watchdog shutdown, no actual HTTP checks completed",
+    "postFixRescheduleAndCancellationChrome": "NOT_RUN_RESOURCE_LIMIT",
+    "buildTypecheck": "NOT_RUN: no business/frontend source changes; existing identical frontend input manifest verified, production server not started",
+    "guardsPreserved": [
+      "Automation006OFF",
+      "RefreshOFF",
+      "WorkersOFF",
+      "CancellationQAOFF",
+      "ProductionStaffingOFF",
+      "PRODUCT_FULFILLMENT_POLICY_REQUIRED"
+    ],
+    "report": "D:/CleanHome_Unified_QA_Tasks/reschedule-20261124-c9982eb1/logs/qa-resume-20261124-5899a39ac6/qa-recovery-result.json"
+  },
+  "ramOptimization20261125": {
+    "status": "BLOCKED_DISK_BELOW_8_63_GIB",
+    "baselineUnchanged": true,
+    "serviceProfiles": {
+      "full": 11,
+      "portal": 8,
+      "staff": 3
+    },
+    "defaultProfile": "full",
+    "serviceStartup": "Sequential; resource observations before/after each service; owned services close on failure",
+    "browser": "One selected frontend/role and one isolated context/page at a time; context disposal on success/failure",
+    "newServiceRuntimeAcceptance": "NOT_RUN_RESOURCE_LIMIT",
+    "measuredRAMSaving": "NOT_RUN: do not infer savedMiB from listener/page counts or heap ceilings",
+    "guardAndOrchestrationTests": {
+      "PASS": 35,
+      "FAIL": 0,
+      "SKIP": 0,
+      "classification": "MOCK_PASS for startup/CDP doubles; resource/config unit PASS, not database/browser acceptance"
+    },
+    "buildSourceValidation": {
+      "status": "PASS_STATIC",
+      "publicFrontendInputs": 587,
+      "knownGeneratedDifference": "frontend/apps/customer/next-env.d.ts dev/types vs types, exact standard template only",
+      "generatedOutputsChanged": false,
+      "actualFrontendServer": "NOT_RUN_RESOURCE_LIMIT"
+    },
+    "backendBusinessSourceChanged": false,
+    "mysqlSettingsChanged": false,
+    "scryptOrSecuritySettingsChanged": false,
+    "newDatabaseHTTPChromeREAL_PASS": 0,
+    "historicalEvidenceNotRerun": {
+      "productPoolREAL_PASS": 56,
+      "productFaultInjectionMOCK_PASS": 18,
+      "backendRegressionMOCK_PASS": 76,
+      "frontendRegressionMOCK_PASS": 24
+    },
+    "remaining": [
+      "Recover C above8.63GiB without changing the fixed baseline or deleting unapproved data",
+      "Measure actual MySQL/profile/frontend/Chrome memory sequentially with watchdog",
+      "Complete fresh reschedule/cancellation Chrome, F5/privacy/identity and restart acceptance",
+      "Validate product lifecycle/fulfillment/stock and refund/payout policies before unlocking",
+      "Complete session persistence and full-system build/E2E on safe resources"
+    ],
+    "report": "D:/CleanHome_Unified_QA_Tasks/reschedule-20261124-c9982eb1/logs/ram-profile-20261125-d32233e87c/ram-optimization-result.json"
+  },
+  "priorRuntimeSnapshot20261125": {
+    "updated": "2026-11-25",
+    "runtime": {
+      "database": "REAL_PASS",
+      "browser": "REAL_PASS",
+      "productionBuild": "PASS",
+      "reason": "Current low-memory attempt did not start QA: C below8.63GiB. Historical REAL_PASS is retained separately. Baseline unchanged; no automatic restart.",
+      "plannedMysql": {
+        "host": "127.0.0.1",
+        "port": 3309,
+        "database": "cleanhome_unified_qa_20261123",
+        "storage": "E:/CleanHome_Unified_QA"
+      },
+      "protectedPorts": [
+        3306,
+        3307,
+        3308
+      ],
+      "actual": {
+        "host": "127.0.0.1",
+        "port": 3309,
+        "database": "cleanhome_unified_qa_20261123",
+        "storage": "E:/CleanHome_Unified_QA",
+        "applicationTables": 42,
+        "qaTables": 1,
+        "migrations": "schema +001..007;007 only on new QA",
+        "automation006": false,
+        "staffingQa": true,
+        "staffingProduction": false,
+        "frontendsRunning": false,
+        "frontendUrls": {
+          "customer": "http://localhost:3401",
+          "staff": "http://localhost:3402",
+          "admin": "http://localhost:3403"
+        },
+        "cancellationQaEnabled": false
+      },
+      "browserScope": "Core staffing workflow and read-only smoke of three production bundles",
+      "currentStatus": "BLOCKED_DISK_BELOW_8_63_GIB"
+    }
+  },
+  "currentAcceptanceFile": "qa/unified/demo-acceptance-20261126.json",
+  "followUpCalendarAcceptance": {
+    "date": "2026-11-26",
+    "timezone": "Asia/Saigon",
+    "evidenceId": "admin-calendar-acceptance-20261126-25f87c66",
+    "status": "ADMIN_CALENDAR_READONLY_REAL_PASS",
+    "scope": "GET-only service calendar from existing Admin APIs; no new backend contract, no writes or fixtures",
+    "fresh": {
+      "frontendCommon": {
+        "pass": 170,
+        "fail": 0,
+        "skip": 0,
+        "classification": "MOCK_PASS",
+        "newCalendarCases": 37
+      },
+      "apiMysql": {
+        "pass": 53,
+        "fail": 0,
+        "classification": "API_REAL_PASS"
+      },
+      "chrome": {
+        "pass": 27,
+        "mockFaultInjection": 1,
+        "fail": 0,
+        "breakpoints": [
+          375,
+          390,
+          768,
+          1024,
+          1440
+        ],
+        "timezoneOverride": "Pacific/Honolulu"
+      },
+      "typecheck": {
+        "customer": "PASS",
+        "admin": "PASS",
+        "staff": "PASS"
+      },
+      "webpack": {
+        "customer": "PASS",
+        "admin": "PASS",
+        "staff": "PASS"
+      }
+    },
+    "sourceBuildFingerprint": "427d32dd808b3abe8f86832c0dc2e4580f5c00f25870e937e1befa8a414356bf",
+    "retainedEvidence": {
+      "backendMock": 660,
+      "staffFrontendMock": 146,
+      "qaConfig": 59,
+      "prior3RoleBrowser": 107,
+      "cash": "CASH_FULL_E2E_REAL_PASS",
+      "note": "These retained results were not rerun or added to fresh counts; related source unchanged."
+    },
+    "database": {
+      "status": "LEGACY_337_AND_SCHEMA_UNCHANGED",
+      "rows": 337,
+      "tables": 49,
+      "foreignKeys": 72,
+      "checks": 29,
+      "schemaSHA256": "26dbb208bc9603b336a9ca9536898f14e4dd79f9f1851f903f530bca41e6c63e",
+      "dataSHA256": "874dda7bc06c178c2cbb24cf32a3c1187cb12358941a0b65b1908a2a70a703fa",
+      "businessWrites": 0,
+      "newFixtures": 0,
+      "protectedSchemas": [
+        {
+          "schema": "cleanhome_payment008_restorecheck_20261125_008028d6",
+          "status": "PASS"
+        },
+        {
+          "schema": "cleanhome_payment008_ddlcheck_20261125",
+          "status": "PASS"
+        }
+      ],
+      "backupUnchanged": true,
+      "settingsUnchanged": true,
+      "qaFlags": {
+        "paymentV2": false,
+        "cancellation": false,
+        "reschedule": true,
+        "staffing": true,
+        "vnpay": false
+      }
+    },
+    "approvedFlagsChanged": false,
+    "guardrails": "Same fixed resource baseline; C>8.63GiB, RAM>=3GiB, stop for0.5GiB C drop. TEMP/log/Chrome onD; source/deps/MySQL onE. QA stopped normally.",
+    "remaining": [
+      "Fresh cross-role mutation fixture approval pending; no new DB rows created",
+      "Accounts/service editing/review moderation still local or incomplete",
+      "Product fulfillment/cancel/restock/refund/payout guarded pending policy/implementation",
+      "Unified Staff income policy missing; official area/count filter contract missing",
+      "Refresh/session restart and deployment acceptance incomplete; refresh OFF"
+    ],
+    "nextFixtureProposal": "D:/CleanHome_Unified_QA_Tasks/system-acceptance-20261126-56d981cb/fresh-core-fixture-approval-proposal.json",
+    "changedFiles": [
+      "frontend/packages/ui/src/components/admin/admin-calendar.tsx",
+      "frontend/packages/ui/src/components/admin/admin-calendar-model.ts",
+      "frontend/packages/ui/src/components/admin/admin-calendar-api.ts",
+      "frontend/packages/ui/src/components/admin/admin-calendar-remote.tsx",
+      "frontend/tests/admin-calendar.unit.test.mjs",
+      "qa/unified/functionality-matrix.json",
+      "qa/unified/demo-acceptance-20261126.json",
+      "qa/unified/DEMO_ACCEPTANCE_20261126.txt",
+      "qa/unified/ADMIN_CALENDAR_ACCEPTANCE_20261126.txt"
+    ]
   }
 }

@@ -6,7 +6,7 @@ import { AreaLink as Link } from "@/components/shared/area-routes"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent } from "@/components/ui/card"
 import { StaffEmpty, StaffLoading, StaffPageHeader } from "./staff-shared"
-import { StaffBranchMap } from "./staff-branch-map"
+import { StaffMapProvider as StaffBranchMap } from "./staff-map-provider"
 import { StaffAvailabilityInteractions } from "./staff-availability-interactions"
 import type { StaffMapsConfig } from "./staff-maps-model"
 import {

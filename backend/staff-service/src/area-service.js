@@ -1,7 +1,7 @@
+import { requireVerifiedStaff } from './staff-eligibility.js'
 import { HttpError } from './errors.js'
 import { availabilityDto, branchDto } from './mapping.js'
 
-const inactive = () => new HttpError(403, 'STAFF_INACTIVE', 'Tài khoản hoặc hồ sơ nhân viên không còn hoạt động.')
 const branchMissing = () => new HttpError(404, 'BRANCH_NOT_FOUND', 'Chưa tìm thấy chi nhánh được gán cho hồ sơ nhân viên.')
 
 /**
@@ -15,7 +15,7 @@ export class StaffAreaService {
 
   async employee(actor) {
     const employee = await this.repository.findEmployeeByUserId(actor.userId)
-    if (!employee || employee.status !== 'ACTIVE' || employee.userStatus !== 'ACTIVE' || !['EMPLOYEE', 'STAFF'].includes(employee.userRole)) throw inactive()
+    requireVerifiedStaff(employee)
     return employee
   }
 

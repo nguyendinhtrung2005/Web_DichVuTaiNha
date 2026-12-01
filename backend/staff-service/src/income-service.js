@@ -1,3 +1,4 @@
+import { requireVerifiedStaff } from './staff-eligibility.js'
 import { HttpError } from './errors.js'
 import { incomeAssignmentDto } from './mapping.js'
 import { DEMO_INCOME_POLICY, calculateIncomeLine, summarizeIncomeLines, incomeDemoEnabled } from './income-policy.js'
@@ -6,7 +7,6 @@ import { DEMO_INCOME_POLICY, calculateIncomeLine, summarizeIncomeLines, incomeDe
 export const INCOME_POLICY = DEMO_INCOME_POLICY
 export const INCOME_MAX_ASSIGNMENTS = 500
 
-const inactive = () => new HttpError(403, 'STAFF_INACTIVE', 'Tài khoản hoặc hồ sơ nhân viên không còn hoạt động.')
 const tooLarge = () => new HttpError(409, 'INCOME_RANGE_TOO_LARGE', 'Kỳ này có quá nhiều phân công để tính tiền công dự kiến; vui lòng chọn kỳ khác.')
 
 /**
@@ -22,7 +22,7 @@ export class StaffIncomeService {
 
   async employee(actor) {
     const employee = await this.repository.findEmployeeByUserId(actor.userId)
-    if (!employee || employee.status !== 'ACTIVE' || employee.userStatus !== 'ACTIVE' || !['EMPLOYEE', 'STAFF'].includes(employee.userRole)) throw inactive()
+    requireVerifiedStaff(employee)
     return employee
   }
 

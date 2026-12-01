@@ -25,7 +25,7 @@ function iso(value) {
   return time.toISOString()
 }
 export class OrderTransitionService {
-  constructor(repository, {staffingEnabled=false}={}) { this.repository = repository; this.staffingEnabled = staffingEnabled === true }
+  constructor(repository, {staffingEnabled=false,workloadRequired=false}={}) { this.repository = repository; this.staffingEnabled = staffingEnabled === true; this.workloadRequired = workloadRequired === true }
   async lookup(operation) {
     return this.repository.transactOperation(operation, async tx => {
       const recorded = existing(tx, operation)
@@ -39,6 +39,10 @@ export class OrderTransitionService {
       const recorded = existing(tx, operation)
       if (recorded) return recorded.ack
       const decision = transitionDecision({ booking: tx.booking, assignments: tx.assignments, records: tx.historyRows.map(decodeJournal).filter(Boolean) }, operation)
+      if (operation.toStatus === 'IN_PROGRESS') {
+        if (this.workloadRequired && typeof tx.assertEmployeeAvailable !== 'function') throw new OrderError(503,'EMPLOYEE_WORKLOAD_PROTOCOL_NOT_READY','Chưa xác minh được điều phối công việc.');
+        if (typeof tx.assertEmployeeAvailable === 'function') await tx.assertEmployeeAvailable();
+      }
       // Historical receipts are replayed above; new commands still need authoritative staffing policy.
       try {
         if (cancellationPending(tx.historyRows)) throw new OrderError(409,'CANCELLATION_PENDING','Đơn đang có yêu cầu hủy chờ xử lý.');

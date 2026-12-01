@@ -53,7 +53,7 @@ export function createRepository(pool) {
     },
     async employee(userId) {
       const [rows] = await pool.execute(
-        "SELECT id FROM employees WHERE user_id = ? AND status = 'ACTIVE' LIMIT 1",
+        "SELECT id FROM employees WHERE user_id = ? AND status = 'ACTIVE' AND verification_status='VERIFIED' AND EXISTS (SELECT 1 FROM users WHERE users.id=employees.user_id AND users.status='ACTIVE' AND users.role='EMPLOYEE') LIMIT 1",
         [userId],
       );
       return rows[0] ? { employeeId: String(rows[0].id) } : null;
@@ -64,7 +64,7 @@ export function createRepository(pool) {
                 e.user_id AS userId
          FROM assignments a
          JOIN employees e ON e.id = a.employee_id
-         WHERE e.user_id = ? AND e.status = 'ACTIVE' AND a.booking_id = ?
+         WHERE e.user_id = ? AND e.status = 'ACTIVE' AND e.verification_status='VERIFIED' AND EXISTS (SELECT 1 FROM users WHERE users.id=e.user_id AND users.status='ACTIVE' AND users.role='EMPLOYEE') AND a.booking_id = ?
            AND a.status NOT IN ('CANCELLED', 'REJECTED')
          ORDER BY a.assigned_at DESC, a.id DESC LIMIT 1`,
         [userId, bookingId],
@@ -86,7 +86,7 @@ export function createRepository(pool) {
         await connection.beginTransaction();
         transaction = true;
         const [employees] = await connection.execute(
-          "SELECT id FROM employees WHERE user_id = ? AND status = 'ACTIVE' FOR UPDATE",
+          "SELECT id FROM employees WHERE user_id = ? AND status = 'ACTIVE' AND verification_status='VERIFIED' AND EXISTS (SELECT 1 FROM users WHERE users.id=employees.user_id AND users.status='ACTIVE' AND users.role='EMPLOYEE') FOR UPDATE",
           [userId],
         );
         if (!employees[0]) throw new HttpError(404, 'STAFF_ASSIGNMENT_NOT_FOUND', 'Không tìm thấy công việc được phân công.');

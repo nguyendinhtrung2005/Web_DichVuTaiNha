@@ -14,7 +14,7 @@ function load(file, dependencies = {}) {
   const module = { exports: {} };
   vm.runInNewContext(compiled, {
     module, exports: module.exports, crypto: webcrypto, structuredClone,
-    require(name) { if (Object.hasOwn(dependencies, name)) return dependencies[name]; throw new Error('Unexpected dependency: ' + name); },
+    require(name) { if(name==='./product-cart-recovery')return load('core/src/product-cart-recovery.ts',dependencies); if(name==='./product-fulfillment')return load('core/src/product-fulfillment.ts',{}); if(name.endsWith('/payment-ledger')||name==='./payment-ledger')return {initiatePayment(){throw new Error('Legacy checkout must not invoke ledger')}}; if (Object.hasOwn(dependencies, name)) return dependencies[name]; throw new Error('Unexpected dependency: ' + name); },
   }, { filename: file });
   return module.exports;
 }

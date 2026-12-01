@@ -9,9 +9,9 @@ import { StaffIncomeService } from './income-service.js'
 import { OrderClient } from './order-client.js'
 import { StaffJobService } from './job-service.js'
 
-export function runtime(env = process.env) {
+export function runtime(env = process.env, { poolFactory = createPool } = {}) {
   const config = loadConfig(env)
-  const pool = createPool(config.db)
+  const pool = poolFactory(config.db)
   const repository = new MysqlStaffRepository(pool)
   const notifications = new MysqlNotificationRepository(pool)
   const orderClient = new OrderClient(config.order)

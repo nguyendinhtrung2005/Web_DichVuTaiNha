@@ -16,7 +16,10 @@ function fixture(respond = () => ({ ok: true, status: 200, body: { data: { items
   const core = moduleAt('../packages/core/src/api-client.ts', { './env': { API_URL: 'http://qa.invalid/api/v1' } }, {
     async fetch(url, init) { requests.push({ url, init }); const response = respond(); return { ok: response.ok, status: response.status, async json() { return response.body; } }; },
   });
-  const products = moduleAt('../packages/ui/src/components/admin/admin-products-api.ts', { '@cleanhome/core': core });
+  const catalogCommand = moduleAt('../packages/ui/src/components/admin/admin-catalog-command.tsx', {
+    '@cleanhome/core': core, react: {}, 'react/jsx-runtime': {}, '../ui/button': {},
+  });
+  const products = moduleAt('../packages/ui/src/components/admin/admin-products-api.ts', { '@cleanhome/core': core, './admin-catalog-command': catalogCommand });
   const orders = moduleAt('../packages/ui/src/components/admin/admin-product-orders-api.ts', { '@cleanhome/core': core });
   const bookings = moduleAt('../packages/ui/src/components/admin/admin-bookings-api.ts', { '@cleanhome/core': core });
   return { requests, products, orders, bookings };

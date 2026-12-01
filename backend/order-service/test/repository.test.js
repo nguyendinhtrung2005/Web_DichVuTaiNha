@@ -132,10 +132,13 @@ test('failed write compare-and-set rolls back instead of returning success', asy
   assert.ok(f.log.some(row => row.kind === 'rollback')); assert.equal(f.log.some(row => row.kind === 'commit'), false)
 })
 
-test('uncertain commit returns sanitized unavailable and allows retry with same operation', async () => {
+test('uncertain commit is sanitized and requires receipt lookup on a new safe connection', async () => {
   const f = fixture({ commitError: new Error('private database user or password') })
   await assert.rejects(f.repository.transactOperation(operation, async () => true), error => error.status === 503 && error.code === 'ORDER_UNAVAILABLE' && !error.message.includes('password') && !error.cause)
-  assert.ok(f.log.some(row => row.kind === 'rollback'))
+  // COMMIT may already be durable. ROLLBACK cannot prove it did not happen.
+  assert.equal(f.log.some(row => row.kind === 'rollback' || row.kind === 'release'), false)
+  assert.equal(f.log.filter(row => row.kind === 'destroy').length, 1)
+  assert.equal(f.log.filter(row => row.kind === 'commit').length, 1)
   assert.equal(f.log.filter(row => row.sql?.includes('GET_LOCK')).length, 1)
 })
 

@@ -1,0 +1,38 @@
+ADMIN CRUD / REVIEW PROPOSAL009 — RECOVERY AND DDL CLONE PLAN
+2026-11-27. PREPARED ONLY; no DDL/fixture/DB write executed.
+SQL SHA-256: 4ba9e92f9c1ba53f59bcd3707a3ab2863c6514a6704ce7a31329cab00b5a4c09
+Previous draft SHA-256:a979d53dca3a86753ca7753bf712132a8db987ab14915d2d73962910c6b92881.
+The009 prefix is a proposal identifier, not an approved or automatic migration. Do not discover/apply this folder on service startup.
+
+SQL / ORDER / COMPATIBILITY
+Exactly two statements: CREATE admin_change_receipts, then CREATE review_moderation. Both InnoDB. Four FKs: receipt actor->users.id; moderation review->reviews.id, actor->users.id, decision operation->receipts.operation_id. Parent users/reviews IDs are signed BIGINT in the attested QA schema. UUID parent/child CHAR(36) ascii/ascii_bin match. decision_operation_id nullable only for PENDING; unique nonnull operation prevents reuse across current moderation rows. No circular FK: receipts does not FK its polymorphic resource_id to moderation.
+Six CHECKs: receipt resource kind/state/committed result; moderation state/revision/decision metadata. Approved/rejected need actor, nonempty reason and exact decision operation; pending needs null actor/reason/operation. API Unicode reason validation matches the minimum CHECK. Timestamp ON UPDATE is metadata on the NEW table, not an UPDATE of legacy data.
+No ALTER of users/employees/reviews, no UNIQUE booking_id, no backfill, schema override, financial write, DROP/TRUNCATE or changes to008. Current Staff status columns already exist as VARCHAR(20); no invented enum/migration for Staff activation.
+From attested source49 InnoDB tables/72FK/29CHECK/337rows, full apply expects51/76/35; both new tables initially empty and337legacy ID/content hashes identical.
+
+GO/NO-GO BEFORE REQUESTING DB WRITE
+Current readiness is READY_FOR_CONTRACT_AND_DDL_CLONE_REVIEW:131backend+186StaffNative+74frontend MOCK_PASS. Source apply/fixture authority still requires real clone evidence and separate approval. MySQL/Chrome/build remain OFF; typecheck/build new-source checks are NOT_RUN. Baseline109/68 is historical.
+Once resources permit, keep fixed watchdog C>8.63GiB, RAM>=3GiB and C drop<0.5GiB from the unchanged baseline, plus observed task headroom. No build/MySQL/Chrome concurrency or user-app termination.
+Future read-only instance preflight must verify host127.0.0.1,port3309, DATABASE cleanhome_unified_qa_20261123, recorded QA UUID c5610523-e758-11f1-8b0c-94bb4374c668, E datadir, MySQL version with enforced CHECK, session/transaction isolation not READ UNCOMMITTED, all parent keys/types/engines and008APPLIED.
+Recheck337 legacy exact PK/content checksums,49/72/29 objects and existing payment CASH/PENDING values; detect source drift. Review duplicates per booking are diagnostics, never permission to delete/deduplicate legacy. Detect pending Staff journal actors not VERIFIED/ACTIVE; block automatic recovery/activation and preserve evidence.
+inspectAdminSchema SELECT-only: NOT_APPLIED only when both new tables absent; PARTIAL for missing/wrong table/type/nullability/PK/FK/ASCII collation/unique decision index/CHECK definition or enforcement; APPLIED only when all match. APPLIED/PARTIAL never authorizes rerun.
+
+BACKUP / CLONE REHEARSAL — SEPARATE APPROVAL REQUIRED
+Proposed NEW clone target only:cleanhome_admincrud_ddlcheck_20261127_b640a2d9 on127.0.0.1:3309, E datadir. This name has NOT been checked against a running server and is not created. If it exists, STOP; never overwrite, drop or recycle it.
+Before clone: obtain consistent source backup on D using verified MySQL tooling and read-only single-transaction snapshot of InnoDB tables; no concurrent source writers. Capture SHOW CREATE, constraints/indexes, row counts and exact PK/content hashes. Verify backup SHA, readability, no USE/CREATE DATABASE/schema-qualified source writes. Preserve prior Payment008 backups/restore/clone; obtain new backup if source has drifted.
+Restore only to the explicitly approved new clone. Compare schema/data hashes to the source snapshot. Verify NOT_APPLIED before exact SQL SHA; apply the two statements once, record each DDL result/error/time. No retry after failure, no FK/CHECK disable or auto restore.
+After apply: verify51/76/35, new tables empty,337 legacy unchanged, all definitions/indexes/FKs/CHECKs and APPLIED inspector. Test malformed decision metadata, wrong/missing actor/review/operation, duplicate decision operation, and valid pending/approved/rejected cases using only approved isolated clone fixtures, transaction rollback and exact ID cleanup.
+Source QA apply is a later SEPARATE approval after DDL_CLONE_REAL_PASS; clone success is not source permission. WRITE_E2E fixture approval is separate again.
+
+PARTIAL FAILURE / RECOVERY
+MySQL DDL auto-commits; the whole script cannot be transactionally rolled back. First-table success plus second-table failure is PARTIAL. Keep all objects and evidence, stop writers/QA normally, do not drop/reset/retry/restore over source. Prepare a targeted forward-repair proposal or restore verified backup into another NEW separately approved recovery schema; cutover/source repair requires owner decision.
+Keep strict public review policy during recovery. Never restore old fallback code that exposes unmoderated legacy reviews. Missing schema blocks new Customer reviews; partial schema fails closed. Turning writers OFF does not make rejected/pending/legacy reviews public.
+Business DML (accounts/services/review+moderation/verification) is rollbackable only before commit. Successful activation/moderation creates durable security/audit state; client timeout is not rollback. Reconcile the SAME operation ID through its receipt. Do not manually reset verification/read status/history or password hashes. Exact owned fixture deletion may be proposed after safe FK ownership checks; no legacy compensation SQL.
+
+DELIVERABLES
+Source contract:backend/docs/admin-crud-contract-20261127.md.
+Full SQL + delta from the prior draft + task-only code diff and hashes are on D in admin-contract-20261127-b640a2d9. Review fixtures require review_moderation deletion BEFORE referenced decision receipts; retain immutable old receipts in normal business operation. No cleanup of backup/clone/restore is authorized.
+
+CLONE CONSTRAINT-FIXTURE ADDENDUM (SEPARATE, NOT EXECUTED)
+Propose at most2temporary reviews +1receipt +2moderation rows in the NEW approved clone only, all in a transaction/savepoints with final rollback. Read cloned existing eligible booking/employee/Admin parents after restore; if two valid parent pairs do not exist, STOP and request expanded parent-fixture scope, do not write source/legacy rows. Numeric fixture PKs and operation UUID are captured only after approval.
+Test FK missing/wrong parent, decision metadata CHECK, duplicate decision_operation_id and receipt-reference delete restriction; expected errors are assertions, not DDL retries. Clone copied337 rows must still match their PK/content hashes afterwards. Auto-increment movement after rolled-back fixture inserts is recorded and never reset manually. This is SQL constraint evidence, not an Admin RBAC/API/browser E2E. No persistent clone fixture cleanup or source writes are implied.

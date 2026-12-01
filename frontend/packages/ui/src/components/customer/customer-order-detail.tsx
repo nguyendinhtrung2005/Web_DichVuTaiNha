@@ -1,4 +1,6 @@
 "use client"
+import {PaymentLedgerPanel} from './payment-ledger-panel'
+import {getPaymentCapabilities} from '@/lib/payment-ledger'
 
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react"
 import { CustomerImage as Image } from "./customer-image"
@@ -24,6 +26,8 @@ import { Card, CardContent, CardHeader } from "@/components/ui/card"
 import { Skeleton } from "@/components/ui/skeleton"
 import { Textarea } from "@/components/ui/textarea"
 import { HOUSE_TYPE_LABEL, JOB_STATUS_LABEL, PAYMENT_METHOD_LABEL } from "@/lib/config"
+import { PORTAL_API_ENABLED } from "@/lib/env"
+import { customerAssigneeLabel } from "./customer-assignment"
 import { canRequestCancel, paymentOf, reviewOf } from "@/lib/logic"
 import type { PaymentMethod } from "@/lib/types"
 import { Field, Modal, money, useData } from "../../common"
@@ -32,6 +36,7 @@ import { requestCustomerCancellation, saveCustomerPayment, saveCustomerReview } 
 import { CustomerOrderError, CustomerOrderStatus } from "./customer-orders"
 import { refreshCustomerOrder } from '@/lib/customer-api-store'
 import { OrderProgress } from "./order-progress"
+import { ServiceCancellationCard } from "../shared/service-cancellation-card"
 import { customerBookingHref } from "./booking-routing"
 
 type DialogKind = "cancel" | "pay" | "review"
@@ -49,7 +54,10 @@ function customerHistoryLabel(label: string) {
 
 export function CustomerOrderDetail({ id }: { id: string }) {
   const { s, user, role } = useData()
+  const [ledgerEnabled,setLedgerEnabled]=useState<boolean|null>(null)
+  useEffect(()=>{const c=new AbortController();setLedgerEnabled(null);getPaymentCapabilities(false,c.signal).then(v=>{if(!c.signal.aborted)setLedgerEnabled(v.enabled||v.schemaReady)}).catch(()=>{});return()=>c.abort()},[id,user?.id])
   const [dialog, setDialog] = useState<DialogKind | null>(null)
+  const [cancellationAvailable, setCancellationAvailable] = useState<boolean | null>(null)
   const [reason, setReason] = useState("")
   const [reasonError, setReasonError] = useState("")
   const [submitError, setSubmitError] = useState("")
@@ -94,10 +102,9 @@ export function CustomerOrderDetail({ id }: { id: string }) {
     || s.payments.some((item) => !item) || s.reviews.some((item) => !item)) return <CustomerOrderError />
 
   const service = s.services.find((item) => item.id === order.serviceId)
-  const employee = s.users.find((item) => item.id === order.staffId)
   const payment = paymentOf(s, order.id)
   const review = reviewOf(s, order.id)
-  const cancelAllowed = canRequestCancel(order)
+  const cancelAllowed = cancellationAvailable === false && canRequestCancel(order)
   const paymentLabel = payment?.status === "paid" ? "Đã thanh toán" : payment?.status === "pending" ? "Chưa xác nhận thanh toán" : "Chưa thanh toán"
 
   const restoreDialogFocus = () => {
@@ -202,7 +209,7 @@ export function CustomerOrderDetail({ id }: { id: string }) {
               <dl className="m-0 grid gap-5 border-t border-border pt-6 sm:grid-cols-2">
                 <DetailItem label="Lịch thực hiện"><span className="flex min-w-0 items-start gap-2"><CalendarDaysIcon aria-hidden="true" className="mt-1.5 size-4 shrink-0 text-primary" /><span className="min-w-0">{date(order.scheduledAt)}</span></span></DetailItem>
                 <DetailItem label="Thời lượng dự kiến"><span className="flex items-center gap-2"><Clock3Icon aria-hidden="true" className="size-4 shrink-0 text-primary" />{order.durationMinutes} phút</span></DetailItem>
-                <DetailItem label="Nhân viên thực hiện" wide>{order.staffId ? <span className="flex flex-wrap items-center gap-3"><span className="flex items-center gap-2 font-medium"><UserRoundIcon aria-hidden="true" className="size-4 shrink-0 text-primary" />{employee?.name || `Nhân viên #${order.staffId}`}</span>{order.jobStatus && <Badge variant="secondary" className="px-2.5 py-1.5">{JOB_STATUS_LABEL[order.jobStatus]}</Badge>}</span> : "Chưa có nhân viên được phân công."}</DetailItem>
+                <DetailItem label="Nhân viên thực hiện" wide>{order.staffId ? <span className="flex flex-wrap items-center gap-3"><span className="flex items-center gap-2 font-medium"><UserRoundIcon aria-hidden="true" className="size-4 shrink-0 text-primary" />{customerAssigneeLabel(order.staffId, s.users, PORTAL_API_ENABLED)}</span>{order.jobStatus && <Badge variant="secondary" className="px-2.5 py-1.5">{JOB_STATUS_LABEL[order.jobStatus]}</Badge>}</span> : "Chưa có nhân viên được phân công."}</DetailItem>
               </dl>
               {service && service.scope.length > 0 && <section className="border-t border-border pt-6"><h3 className="m-0 mb-4 text-sm font-semibold">Phạm vi dịch vụ</h3><ul className="m-0 grid list-none gap-3 p-0">{service.scope.map((item, index) => <li key={`${index}-${item}`} className="flex min-w-0 items-start gap-2.5 text-sm leading-7 text-muted-foreground"><CheckIcon aria-hidden="true" className="mt-1.5 size-4 shrink-0 text-primary" /><span className="min-w-0 break-words">{item}</span></li>)}</ul></section>}
               {(cancelAllowed || order.status === "completed") && <div className="flex flex-col gap-3 border-t border-border pt-6 sm:flex-row sm:flex-wrap">
@@ -226,7 +233,9 @@ export function CustomerOrderDetail({ id }: { id: string }) {
             </dl></CardContent>
           </Card>
 
-          {order.cancelRequest && <Card className={`min-w-0 overflow-visible rounded-2xl shadow-none [--card-spacing:--spacing(6)] ${order.cancelRequest.status === "pending" ? "bg-amber-50/50 ring-amber-200" : "ring-border"}`}>
+          <ServiceCancellationCard key={`${user.id}:${order.id}`} bookingId={order.id} role="customer" revision={`${order.status}:${order.scheduledAt}:${order.cancelRequest?.status ?? ""}`} onSaved={() => refreshCustomerOrder(order.id)} onAvailability={setCancellationAvailable} />
+
+          {order.cancelRequest && (cancellationAvailable !== true || order.cancelRequest.status !== "pending") && <Card className={`min-w-0 overflow-visible rounded-2xl shadow-none [--card-spacing:--spacing(6)] ${order.cancelRequest.status === "pending" ? "bg-amber-50/50 ring-amber-200" : "ring-border"}`}>
             <CardHeader><h2 className="m-0 text-lg font-semibold">Yêu cầu hủy</h2></CardHeader>
             <CardContent className="space-y-4"><Badge variant="outline" className="px-2.5 py-1.5">{({ pending: "Chờ xét duyệt", approved: "Đã duyệt hủy", rejected: "Đã từ chối" })[order.cancelRequest.status]}</Badge><p className="m-0 break-words text-sm leading-7 whitespace-pre-wrap">{order.cancelRequest.reason}</p><p className="m-0 text-xs leading-6 text-muted-foreground">Gửi ngày {date(order.cancelRequest.requestedAt)}</p>{order.cancelRequest.status === "pending" && <p className="m-0 text-sm leading-7 text-muted-foreground">Hệ thống đã ghi nhận yêu cầu. Trạng thái đơn giữ nguyên trong khi chờ duyệt.</p>}{order.cancelRequest.adminNote && <p className="m-0 rounded-xl bg-white p-4 text-sm leading-7 text-muted-foreground"><span className="font-medium text-foreground">Phản hồi: </span>{order.cancelRequest.adminNote}</p>}</CardContent>
           </Card>}
@@ -240,10 +249,10 @@ export function CustomerOrderDetail({ id }: { id: string }) {
         <aside aria-label="Chi phí, thanh toán và đánh giá" className="min-w-0 space-y-6 lg:sticky lg:top-28">
           <Card className="min-w-0 overflow-visible rounded-2xl shadow-sm shadow-slate-900/5 ring-blue-100 [--card-spacing:--spacing(6)]">
             <CardHeader><div className="flex items-center gap-2.5"><ReceiptTextIcon aria-hidden="true" className="size-5 text-primary" /><h2 className="m-0 text-lg font-semibold">Chi phí và thanh toán</h2></div></CardHeader>
-            <CardContent className="space-y-5"><div><p className="m-0 text-sm text-muted-foreground">Tổng dự kiến</p><p className="m-0 mt-2 break-words text-3xl font-bold tracking-tight text-primary tabular-nums">{money(order.price)}</p><p className="m-0 mt-2 text-xs leading-6 text-muted-foreground">{order.pricingModeKnown === false ? "Giá tham khảo; cách tính chưa được cấu hình đầy đủ khi đặt." : order.pricingMode === "fixed" ? "Giá được chốt theo đơn giá cố định lúc đặt." : order.pricingMode === "survey" ? "Giá tham khảo lúc đặt; giá cuối cùng cần khảo sát và xác nhận." : "Giá tham khảo được hệ thống tính khi đặt dịch vụ; cần xác nhận trước khi thực hiện."}</p></div><div className="space-y-3 border-t border-border pt-5"><Badge variant="outline" className={`px-2.5 py-1.5 whitespace-normal ${payment?.status === "paid" ? "border-emerald-200 bg-emerald-50 text-emerald-800" : "border-slate-200 bg-slate-50 text-slate-600"}`}>{paymentLabel}</Badge><p className="m-0 text-sm text-muted-foreground">{payment ? PAYMENT_METHOD_LABEL[payment.method] : "Chưa chọn phương thức thanh toán"}</p>{payment?.confirmedAt && <p className="m-0 text-xs leading-6 text-muted-foreground">Ghi nhận ngày {date(payment.confirmedAt)}</p>}{payment?.refundRequired && <p className="m-0 rounded-xl bg-amber-50 p-3 text-sm leading-6 text-amber-900">Khoản thanh toán cần được xem xét hoàn lại.</p>}</div>{order.status !== "cancelled" && payment?.status !== "paid" && <Button className="w-full" variant="outline" disabled={busy} onClick={(event) => openDialog("pay", event.currentTarget)}>Chọn / cập nhật thanh toán</Button>}<p className="m-0 text-xs leading-6 text-muted-foreground">Thao tác mô phỏng được lưu qua API; chưa tích hợp cổng thanh toán thật.</p></CardContent>
+            <CardContent className="space-y-5">{ledgerEnabled===true?<PaymentLedgerPanel kind="booking" id={order.id}/>:ledgerEnabled===null?<p role="status">Chưa xác minh được thanh toán. Vui lòng tải lại.</p>:<><div><p className="m-0 text-sm text-muted-foreground">Tổng dự kiến</p><p className="m-0 mt-2 break-words text-3xl font-bold tracking-tight text-primary tabular-nums">{money(order.price)}</p><p className="m-0 mt-2 text-xs leading-6 text-muted-foreground">{order.pricingModeKnown === false ? "Giá tham khảo; cách tính chưa được cấu hình đầy đủ khi đặt." : order.pricingMode === "fixed" ? "Giá được chốt theo đơn giá cố định lúc đặt." : order.pricingMode === "survey" ? "Giá tham khảo lúc đặt; giá cuối cùng cần khảo sát và xác nhận." : "Giá tham khảo được hệ thống tính khi đặt dịch vụ; cần xác nhận trước khi thực hiện."}</p></div><div className="space-y-3 border-t border-border pt-5"><Badge variant="outline" className={`px-2.5 py-1.5 whitespace-normal ${payment?.status === "paid" ? "border-emerald-200 bg-emerald-50 text-emerald-800" : "border-slate-200 bg-slate-50 text-slate-600"}`}>{paymentLabel}</Badge><p className="m-0 text-sm text-muted-foreground">{payment ? PAYMENT_METHOD_LABEL[payment.method] : "Chưa chọn phương thức thanh toán"}</p>{payment?.confirmedAt && <p className="m-0 text-xs leading-6 text-muted-foreground">Ghi nhận ngày {date(payment.confirmedAt)}</p>}{payment?.refundRequired && <p className="m-0 rounded-xl bg-amber-50 p-3 text-sm leading-6 text-amber-900">Khoản thanh toán cần được xem xét hoàn lại.</p>}</div>{order.status !== "cancelled" && payment?.status !== "paid" && <Button className="w-full" variant="outline" disabled={busy} onClick={(event) => openDialog("pay", event.currentTarget)}>Chọn / cập nhật thanh toán</Button>}<p className="m-0 text-xs leading-6 text-muted-foreground">Thao tác mô phỏng được lưu qua API; chưa tích hợp cổng thanh toán thật.</p></>}</CardContent>
           </Card>
 
-          {order.status === "completed" && <Card className="min-w-0 overflow-visible rounded-2xl shadow-none ring-border [--card-spacing:--spacing(6)]"><CardHeader><h2 className="m-0 text-lg font-semibold">Đánh giá dịch vụ</h2></CardHeader><CardContent>{review ? <div className="space-y-4"><div className="flex flex-wrap items-center gap-2"><div className="flex gap-1 text-amber-500" aria-label={`Điểm đánh giá: ${review.serviceRating} trên 5 sao`}>{[1, 2, 3, 4, 5].map((star) => <StarIcon key={star} aria-hidden="true" className={`size-4 ${star <= review.serviceRating ? "fill-current" : "text-slate-200"}`} />)}</div><span className="text-sm font-medium">{review.serviceRating}/5</span></div><p className="m-0 break-words text-sm leading-7 whitespace-pre-wrap">{review.comment}</p><p className="m-0 text-xs leading-6 text-muted-foreground">{date(review.createdAt)}</p></div> : <div className="space-y-4"><p className="m-0 text-sm leading-7 text-muted-foreground">{order.staffId ? "Chia sẻ trải nghiệm về dịch vụ đã hoàn thành." : "Chưa có thông tin nhân viên được phân công để ghi nhận đánh giá. Vui lòng liên hệ hỗ trợ."}</p><Button className="w-full" variant="outline" disabled={busy || !order.staffId} onClick={(event) => openDialog("review", event.currentTarget)}>Viết đánh giá</Button></div>}</CardContent></Card>}
+          {order.status === "completed" && <Card className="min-w-0 overflow-visible rounded-2xl shadow-none ring-border [--card-spacing:--spacing(6)]"><CardHeader><h2 className="m-0 text-lg font-semibold">Đánh giá dịch vụ</h2></CardHeader><CardContent>{review ? <div className="space-y-4"><div className="flex flex-wrap items-center gap-2"><div className="flex gap-1 text-amber-500" aria-label={`Điểm đánh giá: ${review.serviceRating} trên 5 sao`}>{[1, 2, 3, 4, 5].map((star) => <StarIcon key={star} aria-hidden="true" className={`size-4 ${star <= review.serviceRating ? "fill-current" : "text-slate-200"}`} />)}</div><span className="text-sm font-medium">{review.serviceRating}/5</span></div><p className="m-0 break-words text-sm leading-7 whitespace-pre-wrap">{review.comment}</p>{(review.moderationState || review.legacyUnmoderated) && <p role="status" className="text-sm text-muted-foreground">{review.legacyUnmoderated ? "Đánh giá cũ đang chờ quản trị viên duyệt trước khi hiển thị công khai." : review.moderationState === "PENDING" ? "Đánh giá đang chờ duyệt." : review.moderationState === "REJECTED" ? "Đánh giá chưa được duyệt hiển thị công khai." : "Đánh giá đã được duyệt."}</p>}<p className="m-0 text-xs leading-6 text-muted-foreground">{date(review.createdAt)}</p></div> : <div className="space-y-4"><p className="m-0 text-sm leading-7 text-muted-foreground">{order.staffId ? "Chia sẻ trải nghiệm về dịch vụ đã hoàn thành." : "Chưa có thông tin nhân viên được phân công để ghi nhận đánh giá. Vui lòng liên hệ hỗ trợ."}</p><Button className="w-full" variant="outline" disabled={busy || !order.staffId} onClick={(event) => openDialog("review", event.currentTarget)}>Viết đánh giá</Button></div>}</CardContent></Card>}
         </aside>
       </div>
 

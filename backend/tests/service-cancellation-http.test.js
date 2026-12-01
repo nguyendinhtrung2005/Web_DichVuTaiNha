@@ -1,0 +1,36 @@
+// Real local HTTP with Auth/repository doubles. No MySQL, external provider or real credentials.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { createApp } from '../order-service/src/app.js';
+import { createConfig } from '../shared/config.js';
+import { createSigningKeys, issueToken, verifyToken } from '../shared/auth-tokens.js';
+import { HttpError, listen, closeServer } from '../shared/http.js';
+const requestInput = () => ({ operationId: 'b0ac4462-8127-4d37-a465-000000000002', expectedScheduledAt: '2027-01-01T02:00:00.000Z', reason: 'Synthetic Customer request' });
+const decisionInput = () => ({ operationId: 'b0ac4462-8127-4d37-a465-000000000003', action: 'approve', expectedStatus: 'CONFIRMED', expectedPlanId: 'b0ac4462-8127-4d37-a465-000000000001', requestId: requestInput().operationId, reason: 'Synthetic public Admin reply' });
+async function fixture(t) { const config = createConfig({}, { generateLocalSecrets: true }); config.serviceCancellationEnabled = true; const keys = createSigningKeys(config), calls = []; let failure; const auth = await listen(async (req, res) => { let data; if (req.url === '/api/v1/auth/jwks')
+    data = keys.jwks;
+else {
+    let body = '';
+    for await (const part of req)
+        body += part;
+    const claims = verifyToken(JSON.parse(body).token, keys.jwks, config, ['ADMIN', 'CUSTOMER', 'EMPLOYEE']);
+    data = { sub: claims.sub, role: claims.role };
+} res.writeHead(200, { 'Content-Type': 'application/json' }); res.end(JSON.stringify({ data })); }, 0); t.after(() => closeServer(auth)); config.urls.auth = 'http://127.0.0.1:' + auth.address().port; const repository = { async getCancellationContext(id, actor, role) { calls.push({ kind: 'context', id, actor, role }); if (failure)
+        throw failure; return { bookingId: id, bookingStatus: 'CONFIRMED', canRequest: role === 'CUSTOMER' }; }, async requestServiceCancellation(id, actor, input) { calls.push({ kind: 'request', id, actor, input }); if (failure)
+        throw failure; return { bookingId: id, operationId: input.operationId, kind: 'REQUESTED' }; }, async decideServiceCancellation(id, actor, input) { calls.push({ kind: 'decision', id, actor, input }); if (failure)
+        throw failure; return { bookingId: id, operationId: input.operationId, kind: 'CANCELLED' }; } }; const app = await listen(createApp({ config, repository }), 0); t.after(() => closeServer(app)); const request = async (path, { method = 'POST', role = 'CUSTOMER', origin, body = requestInput(), cookie = true } = {}) => { const token = issueToken(keys, config, role === 'ADMIN' ? '7' : '2', 'synthetic-session', undefined, role), r = await fetch('http://127.0.0.1:' + app.address().port + '/api/v1' + path, { method, headers: { Origin: origin ?? (role === 'ADMIN' ? config.origins.admin : config.origins.customer), ...(cookie ? { Cookie: config.cookieName + '=' + token } : {}), ...(method === 'GET' ? {} : { 'Content-Type': 'application/json' }) }, ...(method === 'GET' ? {} : { body: JSON.stringify(body) }) }); return { http: r.status, body: await r.json() }; }; return { config, calls, request, setFailure(v) { failure = v; } }; }
+test('Customer request and Admin decision derive actors from authenticated sessions and validate exact payloads', async (t) => { const f = await fixture(t), a = requestInput(), b = decisionInput(); assert.equal((await f.request('/orders/1/cancellations', { body: a })).http, 201); assert.deepEqual(f.calls[0], { kind: 'request', id: '1', actor: '2', input: a }); assert.equal((await f.request('/admin/orders/1/cancellation-decisions', { role: 'ADMIN', body: b })).http, 200); assert.deepEqual(f.calls[1], { kind: 'decision', id: '1', actor: '7', input: b }); });
+test('context routes bind owner identity/role and expose only an actual enabled capability', async (t) => { const f = await fixture(t), r = await f.request('/orders/1/cancellation', { method: 'GET' }); assert.equal(r.http, 200); assert.equal(r.body.data.enabled, true); assert.deepEqual(f.calls[0], { kind: 'context', id: '1', actor: '2', role: 'CUSTOMER' }); await f.request('/admin/orders/1/cancellation', { method: 'GET', role: 'ADMIN' }); assert.equal(f.calls[1].role, 'ADMIN'); });
+test('Admin endpoints deny Customer, Staff, missing session and wrong Origin before any repository call', async (t) => { const f = await fixture(t), p = '/admin/orders/1/cancellation-decisions'; for (const options of [{ role: 'CUSTOMER' }, { role: 'EMPLOYEE' }, { role: 'ADMIN', cookie: false }, { role: 'ADMIN', origin: f.config.origins.customer }])
+    assert.equal((await f.request(p, { ...options, body: decisionInput() })).http, options.cookie === false ? 401 : 403); assert.equal(f.calls.length, 0); });
+test('Customer endpoint denies other roles, missing session and actor/worker/time spoofing', async (t) => { const f = await fixture(t), p = '/orders/1/cancellations'; for (const role of ['ADMIN', 'EMPLOYEE'])
+    assert.equal((await f.request(p, { role, origin: f.config.origins.customer })).http, 403); assert.equal((await f.request(p, { cookie: false })).http, 401); for (const extra of [{ actorUserId: '7' }, { employeeIds: ['11'] }, { expectedScheduledAt: '2026-02-31T02:00:00Z' }, { role: 'ADMIN' }])
+    assert.equal((await f.request(p, { body: { ...requestInput(), ...extra } })).http, 400); assert.equal(f.calls.length, 0); });
+test('default-off/schema/policy errors remain explicit failures rather than fabricated cancellation success', async (t) => { const f = await fixture(t); f.config.serviceCancellationEnabled = false; let r = await f.request('/orders/1/cancellations'); assert.equal(r.http, 503); assert.equal(r.body.error.code, 'SERVICE_CANCELLATION_DISABLED'); assert.equal(f.calls.length, 0); f.config.serviceCancellationEnabled = true; for (const [status, code] of [[503, 'CANCELLATION_SCHEMA_NOT_READY'], [409, 'CANCELLATION_PAYMENT_POLICY_REQUIRED'], [409, 'STAFFING_ACK_PENDING'], [409, 'CANCELLATION_NOT_ALLOWED']]) {
+    f.setFailure(new HttpError(status, code, 'Synthetic refusal'));
+    r = await f.request('/admin/orders/1/cancellation-decisions', { role: 'ADMIN', body: decisionInput() });
+    assert.equal(r.http, status);
+    assert.equal(r.body.error.code, code);
+} });
+
+test('cancellation requires both QA opt-ins and stays disabled even with flags in production',()=>{const flag={STAFFING_V1_ENABLED:'true',SERVICE_CANCELLATION_V1_ENABLED:'true'};assert.equal(createConfig({},{generateLocalSecrets:true}).serviceCancellationEnabled,false);assert.equal(createConfig({SERVICE_CANCELLATION_V1_ENABLED:'true'},{generateLocalSecrets:true}).serviceCancellationEnabled,false);assert.equal(createConfig({...flag,NODE_ENV:'test'},{generateLocalSecrets:true}).serviceCancellationEnabled,true);const tokens=Object.fromEntries(['auth','user','catalog','order','staff','payment','review','gateway'].map(name=>['INTERNAL_'+name.toUpperCase()+'_TOKEN','synthetic-unit-only-'.repeat(3)]));assert.equal(createConfig({...tokens,...flag,NODE_ENV:'production'}).serviceCancellationEnabled,false)});

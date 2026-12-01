@@ -1,4 +1,6 @@
-export type StaffMapsConfig = { tileUrl: string; maxZoom: number; providerName: string | null; providerUrl: string | null }
+import type { GoogleMapsConfig } from "@/lib/google-maps"
+export type StaffMapsConfig = StaffTileMapsConfig | GoogleMapsConfig
+export type StaffTileMapsConfig = { tileUrl: string; maxZoom: number; providerName: string | null; providerUrl: string | null }
 export type MapPoint = { lat: number; lng: number }
 export type ServicePolygon = { type: "Polygon"; coordinates: number[][][] } | { type: "MultiPolygon"; coordinates: number[][][][] }
 export function branchPoint(latitude: unknown, longitude: unknown): MapPoint | null {

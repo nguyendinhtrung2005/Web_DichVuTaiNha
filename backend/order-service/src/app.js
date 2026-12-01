@@ -1,8 +1,16 @@
+import {createProductFulfillmentCoordinator} from './product-fulfillment-coordinator.js';
+import {createProductDeliveryRepository} from './product-delivery-repository.js';
+import {createProductDeliveryRoutes} from './product-delivery-routes.js';
+import {createProductDeliveryStaffAuthenticator} from './product-delivery-auth.js';
+import {operationId as fulfillmentOperationId} from '../../payment-service/src/payment-v2-domain.js';
 import { createApp as createStaffApp } from "./app.staff.js";
 import { createHttpApp, HttpError, reply } from '../../shared/http.js';
 import { enumValue, id, invalid, number, object, pagination, phone, text } from '../../shared/validation.js';
 import { createAuthenticator, createInternalClient } from '../../shared/service-client.js';
 import { customerOrderQuery } from './customer-order-query.js';
+import { replacementInput } from './staffing-changes.js';
+import { rescheduleInput } from './staffing-reschedule.js';
+import { cancellationRequestInput, cancellationDecisionInput } from './service-cancellation.js';
 
 function confirmedPrice(value, field) {
   const price = number(value, field, 0, 9999999999.99);
@@ -190,7 +198,7 @@ function adminMutationInput(body) {
 }
 
 export function createProductInput(body) {
-  object(body, ['requestKey', 'items', 'contact'], ['paymentMethod']);
+  object(body, ['requestKey', 'items', 'contact'], ['paymentMethod', 'paymentFlow']);
   const requestKey = text(body.requestKey, 'requestKey', 36, 36).toLowerCase();
   if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(requestKey)) {
     throw invalid('requestKey', 'Mã yêu cầu không hợp lệ.');
@@ -213,7 +221,8 @@ export function createProductInput(body) {
     ...(body.contact.address === undefined ? {} : { address: text(body.contact.address, 'contact.address', 5, 2000) }),
     ...(body.contact.note === undefined ? {} : { note: text(body.contact.note, 'contact.note', 0, 1000) }),
   };
-  return { requestKey, items, contact, ...(body.paymentMethod === undefined ? {} : { paymentMethod: enumValue(body.paymentMethod, 'paymentMethod', ['cash', 'transfer']) }) };
+  if(body.paymentFlow!==undefined&&body.paymentFlow!=='ledger_v2')throw invalid('paymentFlow','Luồng thanh toán không hợp lệ.');
+  return { requestKey, items, contact, ...(body.paymentMethod === undefined ? {} : { paymentMethod: enumValue(body.paymentMethod, 'paymentMethod', body.paymentFlow==='ledger_v2'?['cash','transfer','vnpay']:['cash','transfer']) }),...(body.paymentFlow?{paymentFlow:body.paymentFlow}:{}) };
 }
 
 export async function reconcileProductPurchase({ order, repository, request, operationConnection }) {
@@ -241,6 +250,7 @@ export async function reconcileProductPurchase({ order, repository, request, ope
   const unavailable = (error) => error instanceof HttpError ? error
     : new HttpError(503, 'PRODUCT_ORDER_UNCONFIRMED', 'Chưa thể xác minh kết quả đơn sản phẩm. Vui lòng kiểm tra lại cùng mã đơn.');
   const recover = async (error) => {
+    if(operationConnection && error?.code==='PRODUCT_ORDER_OUTCOME_UNKNOWN')throw error;
     let current;
     try { current = await repository.getProductOrder(order.customerId, order.id, operationConnection); }
     catch { throw unavailable(error); }
@@ -299,9 +309,15 @@ export async function reconcileProductPurchase({ order, repository, request, ope
   }
 }
 
-function createPortalApp({ repository, config }) {
+function createPortalApp({ repository, config, productDelivery = repository.productDelivery, authenticateProductDeliveryStaff }) {
   const request = createInternalClient(config, 'order');
-  const authenticate = createAuthenticator(config, 'order');
+  const facadeAuthenticate = createAuthenticator(config, 'order');
+  const nativeDeliveryAuthenticate = authenticateProductDeliveryStaff ?? createProductDeliveryStaffAuthenticator();
+  const authenticate = (req, role) => role === 'native-staff' ? nativeDeliveryAuthenticate(req) : facadeAuthenticate(req, role);
+  const delivery = productDelivery ?? createProductDeliveryRepository(null);
+  const fulfillment = createProductFulfillmentCoordinator({store:repository.productFulfillment,request,enabled:config.productFulfillmentEnabled === true,holdAfterPrepare:config.productFulfillmentHoldAfterPrepare === true});
+  const withFulfillment = async (order,admin=false) => { if(order&&repository.productDelivery)order={...order,delivery:await repository.productDelivery.customerProjection(order.id)}; if(!order || !config.productFulfillmentEnabled)return order; if(!repository.productFulfillment)throw new HttpError(503,'PRODUCT_FULFILLMENT_SCHEMA_NOT_READY','Fulfillment chưa sẵn sàng.');const projection=await repository.productFulfillment.read(order.id,{admin});return{...order,fulfillment:projection,...(admin?{capabilities:{...order.capabilities,statusMutation:Boolean(projection?.capabilities?.deliver||projection?.capabilities?.cancel),reason:!projection?'Đơn chưa có hồ sơ giao hàng được xác minh; cần quản trị viên kiểm tra.':projection.recoveryPending?'Đơn có thao tác đang chờ đối chiếu; tiếp tục cùng mã.':projection.status!=='pending'?'Giao hàng đã kết thúc. Không tạo thêm thao tác giao/hủy.':!projection.capabilities?.deliver&&!projection.capabilities?.cancel?'Cần khoản thu hợp lệ để giao hoặc chứng minh chưa thu tiền để hủy.':undefined}}:{})};};
+  const staffingReply = data => reply({ ...data, capabilities: { reschedule: config.staffingRescheduleEnabled === true } });
   const enrich = async (order, { forceAssignment = false } = {}) => {
     if (!order || (order.status === 'pending' && !forceAssignment) || order.status === 'cancelled') return order;
     const assignment = await request('staff', `/internal/v1/bookings/${order.id}/assignment`);
@@ -314,10 +330,11 @@ function createPortalApp({ repository, config }) {
     if (!order) throw new HttpError(404, 'ORDER_NOT_FOUND', 'Không tìm thấy đơn dịch vụ.');
     return enrich(order, options);
   };
-  const reconcileProductOrder = (order) => reconcileProductPurchase({ order, repository, request });
+  const reconcileProductOrder = async (order) => {const result=await reconcileProductPurchase({ order, repository, request });return reply(await withFulfillment(result.data),result.status);};
   return createHttpApp({
     name: 'order', config, authenticate,
     routes: [
+      ...createProductDeliveryRoutes(delivery),
       { method: 'GET', path: '/api/v1/admin/product-orders', auth: 'admin', handler: async ({ url }) => {
         const allowed = ['page', 'pageSize', 'search', 'status'];
         for (const name of url.searchParams.keys()) if (!allowed.includes(name) || url.searchParams.getAll(name).length !== 1) throw invalid(name, 'Tham số không hợp lệ.');
@@ -329,21 +346,38 @@ function createPortalApp({ repository, config }) {
         };
         const status = url.searchParams.get('status');
         if (status) enumValue(status, 'status', ['PROCESSING', 'PENDING', 'FAILED']);
-        return reply(await repository.listAdminProductOrders({ page: integer('page', 1, 100000), pageSize: integer('pageSize', 12, 50), search: text(url.searchParams.get('search') ?? '', 'search', 0, 100), status: status || undefined }));
+        const page=await repository.listAdminProductOrders({ page: integer('page', 1, 100000), pageSize: integer('pageSize', 12, 50), search: text(url.searchParams.get('search') ?? '', 'search', 0, 100), status: status || undefined });
+        return reply({...page,items:await Promise.all(page.items.map(order=>withFulfillment(order,true)))});
       } },
       { method: 'GET', path: '/api/v1/admin/product-orders/:id', auth: 'admin', handler: async ({ params }) => {
         const order = await repository.getAdminProductOrder(id(params.id));
         if (!order) throw new HttpError(404, 'ORDER_NOT_FOUND', 'Không tìm thấy đơn mua sản phẩm.');
-        return reply(order);
+        return reply(await withFulfillment(order,true));
       } },
-      { method: 'PATCH', path: '/api/v1/admin/product-orders/:id/status', auth: 'admin', handler: async ({ params, body }) => {
-        id(params.id); object(body, ['status']);
-        enumValue(body.status, 'status', ['COMPLETED', 'CANCELLED']);
-        throw new HttpError(409, 'PRODUCT_FULFILLMENT_POLICY_REQUIRED', 'Chưa có contract hoàn tất/hủy tương thích. Không thay đổi đơn, thanh toán hoặc tồn kho.');
+      { method:'PATCH',path:'/api/v1/admin/product-orders/:id/status',auth:'admin',handler:async({principal,params,body})=>{const r=await fulfillment.execute(id(params.id),principal.sub,body);return reply(r,r.state==='PENDING'?202:200)} },
+      { method:'GET',path:'/api/v1/admin/product-orders/:id/fulfillment-operations/:operationId',auth:'admin',handler:async({principal,params})=>reply(await fulfillment.inspect(id(params.id),principal.sub,fulfillmentOperationId(params.operationId))) },
+      { method:'POST',path:'/api/v1/admin/product-orders/:id/fulfillment-operations/:operationId/recover',auth:'admin',handler:async({principal,params,body})=>{object(body);const r=await fulfillment.recover(id(params.id),principal.sub,fulfillmentOperationId(params.operationId));return reply(r,r.state==='PENDING'?202:200)} },
+      { method:'GET',path:'/internal/v1/product-orders/:id/stock-release-context',auth:'internal',callers:['catalog'],handler:async({params})=>{if(!repository.productFulfillment)throw new HttpError(503,'PRODUCT_FULFILLMENT_SCHEMA_NOT_READY','Chưa xác minh được quyền giải phóng hàng.');return reply(await repository.productFulfillment.legacyReleaseContext(id(params.id)));} },
+      { method:'GET',path:'/internal/v1/product-orders/:id/fulfillment-context/:operationId',auth:'internal',callers:['catalog'],handler:async({params})=>{if(!config.productFulfillmentEnabled||!repository.productFulfillment)throw new HttpError(409,'PRODUCT_FULFILLMENT_POLICY_REQUIRED','Fulfillment chưa được bật.');return reply(await repository.productFulfillment.trustedContext(id(params.id),fulfillmentOperationId(params.operationId)));} },
+      { method: 'GET', path: '/api/v1/orders/:id/cancellation', auth: 'customer', handler: async ({principal,params}) => {
+        if (!config.serviceCancellationEnabled) throw new HttpError(503, 'SERVICE_CANCELLATION_DISABLED', 'Quy trình hủy mới chưa được bật ở môi trường này.');
+        return reply({...await repository.getCancellationContext(id(params.id), principal.sub, 'CUSTOMER'), enabled:true});
+      } },
+      { method: 'POST', path: '/api/v1/orders/:id/cancellations', auth: 'customer', handler: async ({principal,params,body}) => {
+        if (!config.serviceCancellationEnabled) throw new HttpError(503, 'SERVICE_CANCELLATION_DISABLED', 'Quy trình hủy mới chưa được bật ở môi trường này.');
+        return reply(await repository.requestServiceCancellation(id(params.id), principal.sub, cancellationRequestInput(body)), 201);
+      } },
+      { method: 'GET', path: '/api/v1/admin/orders/:id/cancellation', auth: 'admin', handler: async ({principal,params}) => {
+        if (!config.serviceCancellationEnabled) throw new HttpError(503, 'SERVICE_CANCELLATION_DISABLED', 'Quy trình hủy mới chưa được bật ở môi trường này.');
+        return reply({...await repository.getCancellationContext(id(params.id), principal.sub, 'ADMIN'), enabled:true});
+      } },
+      { method: 'POST', path: '/api/v1/admin/orders/:id/cancellation-decisions', auth: 'admin', handler: async ({principal,params,body}) => {
+        if (!config.serviceCancellationEnabled) throw new HttpError(503, 'SERVICE_CANCELLATION_DISABLED', 'Quy trình hủy mới chưa được bật ở môi trường này.');
+        return reply(await repository.decideServiceCancellation(id(params.id), principal.sub, cancellationDecisionInput(body)));
       } },
       { method: 'GET', path: '/api/v1/admin/orders/:id/staffing', auth: 'admin', handler: async ({params}) => {
         if (!config.staffingV1Enabled) throw new HttpError(503, 'STAFFING_FEATURE_DISABLED', 'Chức năng chốt đội thực hiện chưa được bật.');
-        const data = await repository.getStaffingPlan(id(params.id)); if (!data) throw new HttpError(404, 'ORDER_NOT_FOUND', 'Không tìm thấy đơn.'); return reply(data);
+        const data = await repository.getStaffingPlan(id(params.id)); if (!data) throw new HttpError(404, 'ORDER_NOT_FOUND', 'Không tìm thấy đơn.'); return staffingReply(data);
       } },
       { method: 'PUT', path: '/api/v1/admin/orders/:id/staffing', auth: 'admin', handler: async ({principal,params,body}) => {
         if (!config.staffingV1Enabled) throw new HttpError(503, 'STAFFING_FEATURE_DISABLED', 'Chức năng chốt đội thực hiện chưa được bật.');
@@ -351,7 +385,16 @@ function createPortalApp({ repository, config }) {
         if (!Number.isSafeInteger(body.requiredStaffCount) || body.requiredStaffCount<1 || body.requiredStaffCount>20 || !Array.isArray(body.employeeIds) || body.employeeIds.length!==body.requiredStaffCount) throw invalid('employeeIds', 'Cần chọn đúng số nhân viên bắt buộc (1–20).');
         const employeeIds=body.employeeIds.map(value=>id(value,'employeeIds')); if (new Set(employeeIds).size!==employeeIds.length) throw invalid('employeeIds', 'Không chọn trùng nhân viên.');
         const operationId=text(body.operationId,'operationId',36,36).toLowerCase(); if (!/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/.test(operationId)) throw invalid('operationId','Mã yêu cầu không hợp lệ.');
-        return reply(await repository.putStaffingPlan(id(params.id),principal.sub,{requiredStaffCount:body.requiredStaffCount,employeeIds,operationId,reason:text(body.reason,'reason',3,1000)}));
+        return staffingReply(await repository.putStaffingPlan(id(params.id),principal.sub,{requiredStaffCount:body.requiredStaffCount,employeeIds,operationId,reason:text(body.reason,'reason',3,1000)}));
+      } },
+      { method: 'POST', path: '/api/v1/admin/orders/:id/staffing/replacements', auth: 'admin', handler: async ({principal,params,body}) => {
+        if (!config.staffingV1Enabled) throw new HttpError(503, 'STAFFING_FEATURE_DISABLED', 'Chức năng thay nhân viên chưa được bật.');
+        return staffingReply(await repository.replaceStaffingWorker(id(params.id), principal.sub, replacementInput(body)));
+      } },
+      { method: 'POST', path: '/api/v1/admin/orders/:id/staffing/reschedule', auth: 'admin', handler: async ({principal,params,body}) => {
+        if (!config.staffingV1Enabled || !config.staffingRescheduleEnabled) throw new HttpError(503, 'STAFFING_RESCHEDULE_DISABLED', 'Chức năng đổi lịch chưa được bật ở môi trường này.');
+        const input = rescheduleInput(body); validateCustomerStart(input.scheduledAt);
+        return staffingReply(await repository.rescheduleStaffing(id(params.id), principal.sub, input));
       } },
       { method: 'GET', path: '/api/v1/admin/orders', auth: 'admin', handler: async ({ url }) =>
         reply(await repository.listAdmin(adminBookingQuery(url))) },
@@ -480,23 +523,28 @@ function createPortalApp({ repository, config }) {
         const saved = await repository.requestCancellation(principal.sub, bookingId, reason);
         return reply({ ...saved, ...(current.staffId ? { staffId: current.staffId, jobStatus: current.jobStatus } : {}) }, 201);
       } },
+      {method:'GET',path:'/api/v1/product-order-requests/:requestKey',auth:'customer',handler:async({principal,params,url})=>{
+        if(url.search||!/^[a-f0-9]{8}-[a-f0-9]{4}-[1-8][a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/.test(params.requestKey))throw invalid('requestKey','Mã yêu cầu không hợp lệ.');
+        const order=await repository.getProductOrderRequest(principal.sub,params.requestKey);if(!order)throw new HttpError(404,'PRODUCT_REQUEST_NOT_FOUND','Chưa tìm thấy kết quả. Không tạo mã mới khi yêu cầu trước chưa được xác minh.');return reply({requestKey:params.requestKey,order:await withFulfillment(order)});
+      }},
       { method: 'GET', path: '/api/v1/product-orders', auth: 'customer', handler: async ({ principal, url }) =>
-        reply(await repository.listProductOrders(principal.sub, pagination(url))) },
+        {const page=await repository.listProductOrders(principal.sub,pagination(url));return reply({...page,items:await Promise.all(page.items.map(order=>withFulfillment(order)))});} },
       { method: 'POST', path: '/api/v1/product-orders', auth: 'customer', handler: async ({ principal, body }) => {
         const input = createProductInput(body);
+        if(input.paymentFlow==='ledger_v2'){if(!config.paymentLedgerEnabled)throw new HttpError(503,'PAYMENT_FEATURE_DISABLED','Thanh toán mới chưa được bật.');const cap=await request('payment','/internal/v1/payment-ledger/capabilities');if(!cap.enabled||!cap.schemaReady||!cap.methods?.[input.paymentMethod]?.enabled)throw new HttpError(503,'PAYMENT_NOT_CONFIGURED','Phương thức thanh toán chưa sẵn sàng.');}
         const order = await repository.createProductOrder(principal.sub, input);
-        if (order.status !== 'processing') return reply(order);
+        if (order.status !== 'processing') return reply(await withFulfillment(order));
         return reconcileProductOrder(order);
       } },
       { method: 'GET', path: '/api/v1/product-orders/:id', auth: 'customer', handler: async ({ principal, params }) => {
         const order = await repository.getProductOrder(principal.sub, id(params.id));
         if (!order) throw new HttpError(404, 'PRODUCT_ORDER_NOT_FOUND', 'Không tìm thấy đơn mua sản phẩm.');
-        return reply(order);
+        return reply(await withFulfillment(order));
       } },
       { method: 'POST', path: '/api/v1/product-orders/:id/retry', auth: 'customer', handler: async ({ principal, params, body }) => {
         object(body);
         const order = await repository.retryProductOrder(principal.sub, id(params.id));
-        return order.status === 'processing' ? reconcileProductOrder(order) : reply(order);
+        return order.status === 'processing' ? reconcileProductOrder(order) : reply(await withFulfillment(order));
       } },
       { method: 'GET', path: '/internal/v1/customers/:id/orders', auth: 'internal', callers: ['payment', 'review'], handler: async ({ params, url }) =>
         reply(await repository.list(id(params.id, 'customerId'), pagination(url))) },

@@ -66,7 +66,7 @@ const render = props => renderToStaticMarkup(React.createElement(panel.StaffInco
 test('potential repeated booking allocation is warned without merging, deducting or changing DEMO_V2 amounts', async () => {
   const rows = [done(), done({ id: '2' })], before = JSON.stringify(rows)
   const service = new StaffIncomeService({ env: { NODE_ENV: 'development', STAFF_INCOME_DEMO_ENABLED: 'true' }, repository: {
-    async findEmployeeByUserId() { return { id: '10', status: 'ACTIVE', userStatus: 'ACTIVE', userRole: 'EMPLOYEE' } },
+    async findEmployeeByUserId() { return { id: '10', status: 'ACTIVE', userStatus: 'ACTIVE', userRole: 'EMPLOYEE', verificationStatus: 'VERIFIED' } },
     async findIncomeAssignments(employeeId) { assert.equal(employeeId, '10'); return rows },
   } })
   const response = await service.estimate({ userId: '100' }, incomeQuery({ month: '2026-11' }))

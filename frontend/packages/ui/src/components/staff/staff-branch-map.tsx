@@ -4,13 +4,13 @@ import { useEffect, useId, useRef, useState } from "react"
 import "leaflet/dist/leaflet.css"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent } from "@/components/ui/card"
-import { branchPoint, servicePolygon, type StaffMapsConfig } from "./staff-maps-model"
+import { branchPoint, servicePolygon, type StaffTileMapsConfig } from "./staff-maps-model"
 import { loadStaffMaps } from "./staff-maps-loader"
 import type { Map as LeafletMap } from "leaflet"
 
 /** Read-only branch geometry. No geocoding, booking data or device location. */
 export function StaffBranchMap({ config = null, latitude, longitude, serviceArea, branchName, branchAddress = null }: {
-  config?: StaffMapsConfig | null; latitude: string | null; longitude: string | null
+  config?: StaffTileMapsConfig | null; latitude: string | null; longitude: string | null
   serviceArea: unknown; branchName: string | null; branchAddress?: string | null
 }) {
   const point = branchPoint(latitude, longitude), polygon = servicePolygon(serviceArea)

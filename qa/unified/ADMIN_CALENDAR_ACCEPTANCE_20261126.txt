@@ -1,0 +1,46 @@
+CLEANHOME — NGHIỆM THU LỊCH ADMIN, 26/11/2026 (Asia/Saigon)
+
+Kết quả: ADMIN_CALENDAR_READONLY_REAL_PASS. Toàn bộ website vẫn PARTIAL; không coi kết quả này là nghiệm thu CRUD/production.
+
+Lỗi P1 đã sửa
+Lịch Admin từng đọc s.orders và s.users từ AppState local. Trong API mode, lịch hiện đọc GET /api/v1/admin/orders theo ngày bắt đầu dịch vụ và GET /api/v1/admin/orders/:id để lấy toàn bộ assignments. Implementation local cũ giữ nguyên khi PORTAL_API_ENABLED=false. Không thêm endpoint, sửa schema, quyền, booking/assignment FSM hoặc công thức tiền.
+- Dùng employeeId và employeeName của assignments; không ghép nhân viên bằng userId.
+- Hiển thị riêng trạng thái booking và từng assignment. DONE của một người không làm booking trở thành COMPLETED trên giao diện.
+- Lọc ngày/tuần/tháng/danh sách tuần, trạng thái booking và nhân viên; ngày/giờ Việt Nam, kể cả trình duyệt ở Honolulu.
+- Lấy đủ trang, kiểm tra dữ liệu, giới hạn500 đơn/khoảng và2 request chi tiết đồng thời. Dữ liệu thiếu/sai/đổi ngoài khoảng báo retry; không giả lịch rỗng hoặc dùng demo.
+- Abort và bỏ kết quả cũ khi đổi kỳ, bộ lọc, tài khoản hoặc đăng xuất. Đổi kỳ xóa bộ lọc nhân viên cũ.
+- Cảnh báo trùng giờ chỉ trong lịch đang xem, không thay kiểm tra khả dụng khi phân công. Thao tác ghi vẫn ở chi tiết đơn và giữ nguyên guard.
+
+Bằng chứng mới
+-37 test lịch MOCK_PASS: source wrapper đỏ trước sửa vì API_MODE_READ_LOCAL_DEMO; xanh sau sửa.170 test frontend chung PASS, gồm133 test đã có+37 test mới.
+-Typecheck Customer/Admin/Staff PASS; Webpack production build từng ứng dụng PASS, không chạy song song.
+-53 API/MySQL REAL_PASS: roster/ID/tên/trạng thái từng assignment và ngày Việt Nam đối chiếu SQL thật; Customer403, anonymous401, origin lạ403;0 business writes.
+-27 Chrome BROWSER_REAL_PASS: real login, full multi-staff roster, lọc employeeId khác userId, trạng thái, ngày, dữ liệu rỗng, F5, retry với API thật, link chi tiết đơn, logout, HttpOnly,375/390/768/1024/1440px.0 JavaScript exception,0 asset lỗi,0 request ghi ngoài ý muốn.
+-1 MOCK_PASS riêng trong Chrome: giả lập HTTP 503 để xác nhận error state che số liệu cũ; không gọi đây là lỗi backend thật.
+-337 bản ghi legacy khớp ID/nội dung,49 InnoDB / 72 FK / 29 CHECK giữ nguyên. Migration 008 đã APPLIED từ trước, không chạy lại. Backup/clone/restore và settings/flags giữ nguyên. Reschedule QA đã true trước lượt này; không thay flag và không ghi đổi lịch. PaymentV2/cancellation/VNPay/Google vẫn OFF.
+-Cash FULL_E2E_REAL_PASS,107 Chrome ba vai trò và660 Backend MOCK_PASS trước đó được giữ làm bằng chứng riêng; không cộng lặp vào kết quả mới. Không chạy lại Auth/Backend khi code không thay đổi.
+
+File thay đổi
+- frontend/packages/ui/src/components/admin/admin-calendar.tsx
+- frontend/packages/ui/src/components/admin/admin-calendar-model.ts
+- frontend/packages/ui/src/components/admin/admin-calendar-api.ts
+- frontend/packages/ui/src/components/admin/admin-calendar-remote.tsx
+- frontend/tests/admin-calendar.unit.test.mjs
+- qa/unified/functionality-matrix.json
+- qa/unified/demo-acceptance-20261126.json
+- qa/unified/DEMO_ACCEPTANCE_20261126.txt
+- qa/unified/ADMIN_CALENDAR_ACCEPTANCE_20261126.txt
+
+Giới hạn và việc tiếp
+1. Phạm vi fixture Customer mới→booking mới→Admin 2 người→Staff→COMPLETED đã trình xin duyệt riêng; chưa tạo fixture hoặc sửa legacy.
+2. Admin tài khoản/dịch vụ/moderation vẫn chưa kết nối đầy đủ API; không coi local-save là thành công server.
+3. Product fulfillment/cancel/restock/refund/payout còn guard, cần policy và fixture riêng.
+4. Unified Staff income 503INCOME_POLICY_NOT_AVAILABLE; area/headcount filter field chưa chính thức. Không tự tạo mức tiền.
+5. Refresh/session restart và deployment cần nghiệm thu; không tự bật refresh, 30 ngày hoặc production.
+Google Maps REAL E2E và VNPay Sandbox đã tạm hoãn theo quyết định chủ dự án. Leaflet default và code Google chuẩn bị trước được giữ nguyên. Không tạo key/secret/bank account hay bật billing.
+
+Bằng chứng cục bộ: D:\CleanHome_Unified_QA_Tasks\admin-calendar-acceptance-20261126-25f87c66
+Không commit/push/stage, không reset/clean, không sửa backend/database hoặc worktree khác. QA đã shutdown bình thường.
+
+Bảo toàn cuối: HEAD 9476482, branch fix/cleanhome-unified-integration; 70 modified + 87 untracked, 0 staged/unmerged. 151 WIP ban đầu giữ đủ:148 file khớp checksum,3 tài liệu cập nhật có kiểm soát.15 worktree bảo vệ và10 ERD khớp baseline; không có secret QA trong WIP được kiểm tra.605 input frontend khớp snapshot build;295 input backend không đổi.
+Tài nguyên sau shutdown (GiB): cFree=13.718, dFree=103.592, eFree=15.552, freeMemory=5.119. C thay đổi -0.035GiB trong lượt này; không đổi baseline/ngưỡng và không kích hoạt watchdog.

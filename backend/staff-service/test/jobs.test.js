@@ -20,7 +20,7 @@ function dependencies() {
   const locks = new Map()
   const repository = {
     async assertSchema() {},
-    async findEmployeeByUserId(userId) { return { id: userId === '100' ? '10' : '20', userId, status: inactive ? 'INACTIVE' : 'ACTIVE', userStatus: 'ACTIVE', userRole: 'EMPLOYEE' } },
+    async findEmployeeByUserId(userId) { return { id: userId === '100' ? '10' : '20', userId, status: inactive ? 'INACTIVE' : 'ACTIVE', verificationStatus: 'VERIFIED', userStatus: 'ACTIVE', userRole: 'EMPLOYEE' } },
     async findJobs(employeeId, query) {
       let list = [...rows.values()].filter(row => row.employeeId === employeeId && (!query.status || row.status === query.status))
       if (query.fromUtc) list = list.filter(row => row.scheduledStart < query.toUtc && row.scheduledEnd > query.fromUtc)
@@ -239,7 +239,7 @@ test('finishing one assignment preserves the Order acknowledgement for a multi-e
 })
 
 test('fresh database role/user/employee state denies access before any Order request', async () => {
-  for (const state of [null, { status: 'INACTIVE', userStatus: 'ACTIVE', userRole: 'EMPLOYEE' }, { status: 'ACTIVE', userStatus: 'LOCKED', userRole: 'EMPLOYEE' }, { status: 'ACTIVE', userStatus: 'ACTIVE', userRole: 'CUSTOMER' }]) {
+  for (const state of [null, { status: 'INACTIVE', verificationStatus: 'VERIFIED', userStatus: 'ACTIVE', userRole: 'EMPLOYEE' }, { status: 'ACTIVE', userStatus: 'LOCKED', userRole: 'EMPLOYEE' }, { status: 'ACTIVE', verificationStatus: 'VERIFIED', userStatus: 'ACTIVE', userRole: 'CUSTOMER' }]) {
     const mock = dependencies(), service = new StaffJobService(mock)
     mock.repository.findEmployeeByUserId = async () => state && { id: '10', ...state }
     await assert.rejects(service.list({ userId: '100' }, listQuery({})), { status: 403 })

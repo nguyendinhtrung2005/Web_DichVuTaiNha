@@ -1,4 +1,4 @@
-import { ApiError, apiRequest } from "@cleanhome/core"
+import { isProductFulfillment, isProductFulfillmentResult, productOperationId, type ProductFulfillment, type ProductFulfillmentCommand, type ProductFulfillmentResult, ApiError, apiRequest } from "@cleanhome/core"
 
 export type ProductOrderStatus = "PROCESSING" | "PENDING" | "FAILED" | "COMPLETED" | "CANCELLED"
 
@@ -13,6 +13,7 @@ export interface ProductOrderItem {
 }
 
 export interface ProductOrder {
+  fulfillment?: ProductFulfillment | null
   id: string
   customerId: string
   customerName: string
@@ -64,12 +65,20 @@ export async function listProductOrders(filters: { search: string; status: strin
 }
 
 export async function getProductOrder(id: string) {
-  return request<ProductOrder>(`/admin/product-orders/${encodeURIComponent(id)}`)
+  const order=await request<ProductOrder>(`/admin/product-orders/${encodeURIComponent(id)}`)
+  if(order.fulfillment!=null&&!isProductFulfillment(order.fulfillment,true))throw new ProductOrderApiError('Dữ liệu giao hàng chưa hợp lệ.',502,'INVALID_RESPONSE')
+  return order
 }
 
-export async function updateProductOrderStatus(id: string, status: ProductOrderStatus) {
-  return request<ProductOrder>(`/admin/product-orders/${encodeURIComponent(id)}/status`, {
-    method: "PATCH",
-    body: JSON.stringify({ status }),
-  })
+function checkedCommandResult(value:unknown,operationId:string,expected?:Pick<ProductFulfillmentCommand,'status'|'expectedRevision'>):ProductFulfillmentResult {
+ if(!isProductFulfillmentResult(value)||value.operationId!==operationId
+  ||expected&&(value.fulfillment.revision!==(value.state==='COMMITTED'?expected.expectedRevision+1:expected.expectedRevision)
+    ||value.state==='COMMITTED'&&value.fulfillment.status!==expected.status.toLowerCase()))
+  throw new ProductOrderApiError('Kết quả giao hàng chưa được xác minh. Giữ nguyên mã thao tác.',502,'INVALID_FULFILLMENT_RESPONSE');
+ return value
 }
+export async function updateProductOrderStatus(id:string,status:'COMPLETED'|'CANCELLED',command:Omit<ProductFulfillmentCommand,'status'>){
+ return checkedCommandResult(await request<unknown>('/admin/product-orders/'+encodeURIComponent(id)+'/status',{method:'PATCH',body:JSON.stringify({...command,status})}),command.operationId,{...command,status})
+}
+export async function readProductFulfillmentOperation(id:string,op:string){if(!productOperationId(op))throw new ProductOrderApiError('Mã thao tác không hợp lệ.',400,'INVALID_OPERATION_ID');return checkedCommandResult(await request<unknown>('/admin/product-orders/'+encodeURIComponent(id)+'/fulfillment-operations/'+encodeURIComponent(op)),op)}
+export async function recoverProductFulfillmentOperation(id:string,op:string){if(!productOperationId(op))throw new ProductOrderApiError('Mã thao tác không hợp lệ.',400,'INVALID_OPERATION_ID');return checkedCommandResult(await request<unknown>('/admin/product-orders/'+encodeURIComponent(id)+'/fulfillment-operations/'+encodeURIComponent(op)+'/recover',{method:'POST',body:'{}'}),op)}

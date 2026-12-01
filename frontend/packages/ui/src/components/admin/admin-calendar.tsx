@@ -1,5 +1,8 @@
 "use client"
 
+import { PORTAL_API_ENABLED } from "@/lib/env"
+import { AdminCalendarRemote } from "./admin-calendar-remote"
+
 import { useState } from "react"
 import { AreaLink as Link } from "@/components/shared/area-routes"
 import { AlertTriangleIcon, CalendarDaysIcon, ChevronLeftIcon, ChevronRightIcon, Clock3Icon, MapPinIcon, UserRoundIcon } from "lucide-react"
@@ -81,6 +84,10 @@ function CalendarEvent({ order, serviceName, staffName, conflicts, compact = fal
 }
 
 export function AdminCalendar() {
+  return PORTAL_API_ENABLED ? <AdminCalendarRemote /> : <LegacyAdminCalendar />
+}
+
+function LegacyAdminCalendar() {
   const { s, user, role } = useData()
   const [anchor, setAnchor] = useState(() => localDateKey(new Date()))
   const [view, setView] = useState<CalendarView>("week")

@@ -1,5 +1,6 @@
 // Copy public source only into a versioned E runtime; do not change Git or installed dependencies.
 import fs from 'node:fs/promises';
+import {applyQaTaskEnvironment} from './task-storage.mjs';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {execFileSync} from 'node:child_process';
@@ -8,6 +9,7 @@ const sourceRoot=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'../.
 const git=(...args)=>execFileSync('git',['-c','safe.directory='+sourceRoot,'-C',sourceRoot,...args],{env:{...process.env,GIT_OPTIONAL_LOCKS:'0'},stdio:['ignore','pipe','pipe'],encoding:'utf8',maxBuffer:32*1024*1024});
 if(git('branch','--show-current').trim()!=='fix/cleanhome-unified-integration'||git('ls-files','-u').trim())throw Error('QA_SOURCE_BRANCH_OR_CONFLICT_INVALID');
 const settings=JSON.parse(await fs.readFile(qa+'/config/settings.json','utf8'));if(settings.purpose!=='cleanhome-unified-disposable-qa')throw Error('QA_STORAGE_INVALID');
+await applyQaTaskEnvironment(settings);
 const excluded=/(^|\/)(?:node_modules|\.next|dist|\.private|secrets?|credentials|\.test-artifacts)(\/|$)|(?:^|\/)\.env(?:$|\.(?!example$|sample$|template$))|\.(?:key|pem|p12|pfx|log|dump)$/i;
 const files=[...new Set([...git('ls-files','-z').split('\0'),...git('ls-files','--others','--exclude-standard','-z').split('\0')].filter(Boolean))].filter(p=>!excluded.test(p)).sort();
 const manifest=[];

@@ -21,13 +21,13 @@ function fixture(answers = []) {
   }
   return { repository: new MysqlStaffRepository({ async getConnection() { return connection } }), log }
 }
-const employee = { id: '10', userId: '100', branchId: '20', status: 'ACTIVE', userStatus: 'ACTIVE', userRole: 'EMPLOYEE' }
+const employee = { id: '10', userId: '100', branchId: '20', status: 'ACTIVE', verificationStatus: 'VERIFIED', userStatus: 'ACTIVE', userRole: 'EMPLOYEE' }
 const actor = Object.freeze({ userId: '100', role: 'staff' })
 const branchRow = { id: '20', name: 'Chi nhánh Quận 1', addressText: '12 Lê Lợi, Quận 1', serviceArea: { districts: ['Quận 1', 'Quận 3'] }, latitude: '10.7769000', longitude: '106.7009000', status: 'ACTIVE' }
 const availabilityRow = { id: '31', startsAt: '2026-11-04 01:00:00', endsAt: '2026-11-04 05:00:00', status: 'AVAILABLE' }
 
 test('employee lookup carries the branch id used by the area endpoints', async () => {
-  const f = fixture([[{ id: '10', userId: '100', branchId: '20', status: 'ACTIVE', userRole: 'EMPLOYEE', userStatus: 'ACTIVE' }]])
+  const f = fixture([[{ id: '10', userId: '100', branchId: '20', status: 'ACTIVE', userRole: 'EMPLOYEE', verificationStatus: 'VERIFIED', userStatus: 'ACTIVE' }]])
   const result = await f.repository.findEmployeeByUserId('100')
   assert.equal(result.branchId, '20')
   const command = f.log.find(item => item.kind === 'execute')

@@ -1,3 +1,4 @@
+import {writeQaArtifact} from './task-storage.mjs';
 // Read-only context contract against the actual native Order and attested MySQL QA.
 import fs from 'node:fs/promises';import {createMysqlPool} from '../../backend/shared/mysql-pool.js';import {assertFixtureTarget} from '../../backend/scripts/customer-fixtures.js';import {loadQaEnvironment,readQaJson,qaRoot} from './runtime-config.mjs';
 const {env,settings}=await loadQaEnvironment(),pool=createMysqlPool(env),accounts=(await readQaJson('config/accounts.json')).accounts,report={at:new Date().toISOString(),status:'NOT_RUN',checks:[]};
@@ -12,4 +13,4 @@ try{await assertFixtureTarget(pool,env);const a=accounts.find(x=>x.label==='Staf
  r=await request('/internal/v1/bookings/'+ids[0]+'/staff-context',{actor:String(a.userId),origin:env.ADMIN_ORIGIN});check('Browser Origin cannot access internal context',r.http===403,r.http);
  for(const body of [{actorUserId:String(a.userId),bookingIds:[ids[0],ids[0]]},{actorUserId:String(a.userId),bookingIds:Array.from({length:101},(_,i)=>String(i+1))},{actorUserId:String(a.userId),bookingIds:[ids[0]],employeeId:a.employeeId}]){r=await request('/internal/v1/bookings/staff-context/batch',{method:'POST',actor:String(a.userId),body});check('Duplicate/oversized/extra-field batch rejected400 before data access',r.http===400,r.http);}
  report.status='PASS';
-}catch(error){report.status='FAIL';report.code=error.code||(/^[A-Z0-9_]+$/.test(error.message)?error.message:'QA_CONTEXT_HTTP_FAILED');process.exitCode=1;}finally{await pool.end();await fs.writeFile(qaRoot+'/reports/context-smoke.json',JSON.stringify(report,null,2));console.log(JSON.stringify(report));}
+}catch(error){report.status='FAIL';report.code=error.code||(/^[A-Z0-9_]+$/.test(error.message)?error.message:'QA_CONTEXT_HTTP_FAILED');process.exitCode=1;}finally{await pool.end();await writeQaArtifact('context-smoke.json',JSON.stringify(report,null,2));console.log(JSON.stringify(report));}

@@ -1,3 +1,4 @@
+import {writeQaArtifact} from './task-storage.mjs';
 // Read-only module smoke through actual Native Staff HTTP and MySQL; no notification/booking mutations.
 import fs from 'node:fs/promises';
 import {loadQaEnvironment,qaRoot,readQaJson} from './runtime-config.mjs';
@@ -13,4 +14,4 @@ try{
  }
  report.status=report.checks.some(c=>c.status==='FAIL')?'FAIL':report.checks.some(c=>c.status==='BLOCKED')?'PARTIAL':'PASS';
 }catch(error){report.status='FAIL';report.code=error.code||(/^[A-Z0-9_]+$/.test(error.message)?error.message:'QA_MODULE_READ_FAILED');}
-await fs.writeFile(qaRoot+'/reports/staff-read-modules.json',JSON.stringify(report,null,2));console.log(JSON.stringify(report));if(report.status==='FAIL')process.exitCode=1;
+await writeQaArtifact('staff-read-modules.json',JSON.stringify(report,null,2));console.log(JSON.stringify(report));if(report.status==='FAIL')process.exitCode=1;

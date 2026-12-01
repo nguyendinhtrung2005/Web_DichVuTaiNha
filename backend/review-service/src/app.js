@@ -1,6 +1,8 @@
+import {adminMutationRoutes} from '../../shared/admin-routes.js';
 import { createHttpApp, HttpError, reply } from '../../shared/http.js';
 import { id, invalid, number, object, pagination, text } from '../../shared/validation.js';
 import { createAuthenticator, createInternalClient } from '../../shared/service-client.js';
+import { adminListFilters } from '../../shared/admin-list.js';
 import { serviceReviewSummary } from './service-summary.js';
 
 async function ownedOrders(request, customerId) {
@@ -23,6 +25,8 @@ export function createApp({ repository, config }) {
   return createHttpApp({
     name: 'review', config, authenticate: createAuthenticator(config, 'review'),
     routes: [
+      ...adminMutationRoutes('reviews',repository),
+      { method: 'GET', path: '/api/v1/admin/reviews', auth: 'admin', handler: async ({ url }) => reply(await repository.listAdmin(adminListFilters(url, 'reviews'))) },
       { method: 'GET', path: '/api/v1/reviews/service-summary', handler: async ({ url }) =>
         reply(await serviceReviewSummary(request, repository, id(url.searchParams.get('serviceId'), 'serviceId'))) },
       { method: 'GET', path: '/api/v1/reviews', auth: 'customer', handler: async ({ principal, url }) =>

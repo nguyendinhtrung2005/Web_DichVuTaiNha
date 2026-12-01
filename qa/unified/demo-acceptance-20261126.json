@@ -1,0 +1,436 @@
+{
+  "date": "2026-11-26",
+  "timezone": "Asia/Saigon",
+  "status": "PARTIAL_DEMO_ACCEPTANCE",
+  "head": "9476482699e81e0e517a9b2edbd683e97813acf0",
+  "branch": "fix/cleanhome-unified-integration",
+  "sourceBuildFingerprint": "4f2f62232eb674ee9207dd69b2cbff4bf60d3000af0366f6ac589256080d9473",
+  "scope": "New read-only production-browser acceptance and verified P1 repairs; no business DB writes",
+  "localEvidence": "D:\\CleanHome_Unified_QA_Tasks\\system-acceptance-20261126-56d981cb",
+  "decisions": {
+    "leafletDefault": true,
+    "googleRealE2E": "DEFERRED",
+    "vnpayRealE2E": "DEFERRED_NOT_CONFIGURED",
+    "productionEnabled": false,
+    "newFixtureWritesAuthorized": false
+  },
+  "tests": {
+    "backendMockPass": 660,
+    "backendDefaultSkips": 9,
+    "frontendMockPass": 279,
+    "qaPureOrDoublePass": 59,
+    "totalLightPass": 998,
+    "apiReadonlyRealChecks": 80,
+    "adminSqlRealLeafCases": 2,
+    "freshProductionChrome": {
+      "customer": 32,
+      "admin": 38,
+      "staff": 37,
+      "total": 107
+    },
+    "typecheck": {
+      "customer": "PASS",
+      "admin": "PASS",
+      "staff": "PASS"
+    },
+    "webpackBuild": {
+      "customer": "PASS",
+      "admin": "PASS",
+      "staff": "PASS"
+    },
+    "remainingFailures": 0,
+    "notes": "Do not sum old failed test harness attempts, repeated runs, TAP parents or retained historical results into fresh pass counts. One of9default skips was independently covered by the2read-only SQL cases."
+  },
+  "database": {
+    "status": "SOURCE_AND_LEGACY_READONLY_PASS",
+    "tables": 49,
+    "legacyRows": 337,
+    "schemaSHA256": "26dbb208bc9603b336a9ca9536898f14e4dd79f9f1851f903f530bca41e6c63e",
+    "dataSHA256": "874dda7bc06c178c2cbb24cf32a3c1187cb12358941a0b65b1908a2a70a703fa",
+    "foreignKeys": 72,
+    "checks": 29,
+    "allConstraintsValid": true,
+    "settingsSHA256": "7ebef348ca1eed19346353a6430b59a3ef372b75c2d91b9ab14584a2eddc7bc9",
+    "paymentConfigExists": false,
+    "qaFlags": {
+      "staffing": true,
+      "reschedule": true,
+      "cancellation": false,
+      "paymentV2": false,
+      "vnpay": false
+    },
+    "writes": 0,
+    "backup": {
+      "file": "D:/CleanHome_Unified_QA_Tasks/admin-payment-fix-20261126-7f2c81e4/post008-before-cash.sql",
+      "bytes": 207106,
+      "sha256": "392237686615b0f7a4d49ea485e091d8073d085ed17cf4d418b5817bf4ed67c5"
+    },
+    "protectedSchemas": [
+      {
+        "name": "cleanhome_payment008_restorecheck_20261125_008028d6",
+        "schemaSHA256": "19d36798372867d645f15f97b2adea38609d42de98f14a52c7b6b82ef7d7a534",
+        "dataSHA256": "be28d37ec07ea1600dcbab536ec5e7a8d5548205a8e8dbf8f8fd34827ac8cd4a",
+        "tables": 43,
+        "rows": 337
+      },
+      {
+        "name": "cleanhome_payment008_ddlcheck_20261125",
+        "schemaSHA256": "0edf937be7aca1318744678936b14bbde0f03256f8d8a96a3f82f962d043ef20",
+        "dataSHA256": "874dda7bc06c178c2cbb24cf32a3c1187cb12358941a0b65b1908a2a70a703fa",
+        "tables": 49,
+        "rows": 337
+      }
+    ],
+    "untrustedOrigin": {
+      "http": 403,
+      "code": "ORIGIN_FORBIDDEN"
+    }
+  },
+  "qaEndState": "STOPPED_NORMALLY",
+  "currentQaRescheduleFlag": "true before and after this turn; settings checksum unchanged; no reschedule write run",
+  "modules": [
+    {
+      "role": "All",
+      "feature": "Login, RBAC, F5, HttpOnly, logout",
+      "current": [
+        "API_REAL_PASS",
+        "BROWSER_REAL_PASS"
+      ],
+      "scope": "Actual synthetic QA accounts; no password/hash changes",
+      "remaining": "Refresh/30-day sessions OFF. Portal sessions are in-memory and do not survive Auth restart."
+    },
+    {
+      "role": "Customer",
+      "feature": "Catalog, profile, booking history/detail, product list, payment history",
+      "current": [
+        "API_REAL_PASS",
+        "BROWSER_REAL_PASS"
+      ],
+      "scope": "Read-only actual APIs; private pages at390/1440px",
+      "remaining": "New registration, profile/address writes, booking creation and review submission NOT_RUN in this turn; need fresh approved fixture."
+    },
+    {
+      "role": "Admin",
+      "feature": "Overview and reports",
+      "current": [
+        "MOCK_PASS",
+        "API_REAL_PASS",
+        "BROWSER_REAL_PASS"
+      ],
+      "scope": "Fixed local-demo counts/revenue fallback; exact real booking total, date filtering, CSV, loading/error/empty",
+      "remaining": "Revenue/financial reporting beyond the existing ledger is not implemented here."
+    },
+    {
+      "role": "Admin",
+      "feature": "Service booking, options, dispatch and staffing snapshot reads",
+      "current": [
+        "API_REAL_PASS",
+        "BROWSER_REAL_PASS"
+      ],
+      "scope": "Read-only current QA; no staffing/booking updates",
+      "remaining": "Current-turn dispatch/replacement/reschedule writes NOT_RUN. Historical team workflow evidence is retained separately."
+    },
+    {
+      "role": "Admin",
+      "feature": "Products and product-order navigation",
+      "current": [
+        "MOCK_PASS",
+        "API_REAL_PASS",
+        "BROWSER_REAL_PASS"
+      ],
+      "scope": "Fixed missing /san-pham and /don-mua[/id] router wiring; real empty lists",
+      "remaining": "QA has0products and0product_orders. Product CRUD/purchase/fulfillment fresh E2E NOT_RUN; fixture approval required."
+    },
+    {
+      "role": "Admin",
+      "feature": "Accounts, service catalog editing and moderation",
+      "current": [
+        "PARTIAL",
+        "MOCK_PASS",
+        "API_REAL_PASS"
+      ],
+      "scope": "Server-only authorized read lists/search/filter/sort/page for accounts/services/reviews; 4 accounts,1 service,0reviews on QA3309. Local implementation retained only when API explicitly disabled.",
+      "remaining": "Account/service writes and review moderation remain locked pending write contracts/schema and separately approved fixtures. New Admin build/browser NOT_RUN due RAM headroom; old browser results do not validate new UI.",
+      "followUp": "qa/unified/admin-directory-acceptance-20261126.json"
+    },
+    {
+      "role": "Staff",
+      "feature": "Jobs/detail, team, schedule, notifications reads and profile",
+      "current": [
+        "API_REAL_PASS",
+        "BROWSER_REAL_PASS"
+      ],
+      "scope": "Actual Native Auth -> BFF -> Staff -> MySQL; A/B assignment isolation and restricted roster",
+      "remaining": "Notification writes/persistence and profile/password/shift writes are not retested here; no legacy mutations allowed."
+    },
+    {
+      "role": "Staff",
+      "feature": "Leaflet branch/service-area map",
+      "current": [
+        "MOCK_PASS",
+        "API_REAL_PASS",
+        "BROWSER_REAL_PASS"
+      ],
+      "scope": "Leaflet default, real branch geometry marker,4successful OSM tile responses, Google calls0",
+      "remaining": "Branch data is synthetic QA, not approved production geography. No employee tracking/GPS added."
+    },
+    {
+      "role": "Staff",
+      "feature": "Area/required headcount filters",
+      "current": [
+        "BLOCKED"
+      ],
+      "scope": "Official filters API says areaSupported=false, requiredStaffCountSupported=false",
+      "remaining": "Order/catalog need explicit area_m2/requiredStaffCount contract. Do not derive from quantity."
+    },
+    {
+      "role": "Staff",
+      "feature": "Income",
+      "current": [
+        "BLOCKED"
+      ],
+      "scope": "Actual HTTP503 INCOME_POLICY_NOT_AVAILABLE; UI unavailable state",
+      "remaining": "Approved isolated policy configuration is needed. DEMO_V2 is an estimate, never actual settlement or payout."
+    },
+    {
+      "role": "Order/Staff",
+      "feature": "Context, journal, team lifecycle and recovery",
+      "current": [
+        "MOCK_PASS",
+        "API_REAL_PASS"
+      ],
+      "scope": "Order98unit cases in backend group; current actual context/pending GET and unauthorized GET/PUT/ACK/pending checks",
+      "remaining": "No authenticated transitions/ACK writes against the337legacy rows. Historical real multi-staff completion retained; fresh mutation/concurrency restart run needs new fixture scope."
+    },
+    {
+      "role": "Payment",
+      "feature": "Payment008 and legacy compatibility",
+      "current": [
+        "API_REAL_PASS"
+      ],
+      "scope": "49InnoDB,72FK,29CHECK,337legacy rows identical by IDs/content; old backup+clone+restore unchanged",
+      "remaining": "No migration run. Ledger remains empty after prior fixture cleanup."
+    },
+    {
+      "role": "Payment",
+      "feature": "Cash",
+      "current": [
+        "API_REAL_PASS",
+        "BROWSER_REAL_PASS"
+      ],
+      "scope": "Read-only Admin ledger/capabilities current; actual cash writes are retained historical evidence, not rerun",
+      "retainedEvidence": {
+        "status": "CASH_FULL_E2E_REAL_PASS",
+        "apiMysql": 40,
+        "restart": 5,
+        "chrome": 21,
+        "evidenceId": "admin-payment-fix-20261126-7f2c81e4"
+      },
+      "remaining": "Payment V2 stays OFF outside an explicitly approved isolated test process."
+    },
+    {
+      "role": "Payment",
+      "feature": "Bank Transfer",
+      "current": [
+        "MOCK_PASS",
+        "BLOCKED"
+      ],
+      "scope": "Preflight retained; no approved receiving bank configuration and no write fixture approval",
+      "remaining": "Need BANK_TRANSFER_BANK_CODE, BANK_TRANSFER_ACCOUNT_NUMBER, BANK_TRANSFER_ACCOUNT_NAME via approved local file; no synthetic account number has been generated."
+    },
+    {
+      "role": "External",
+      "feature": "Google Maps and VNPay Sandbox",
+      "current": [
+        "NOT_RUN"
+      ],
+      "scope": "Owner deferred real acceptance; prepared adapters and code retained",
+      "remaining": "Leaflet is default. VNPay NOT_CONFIGURED/OFF. No key, merchant, bank, billing or public IPN created."
+    },
+    {
+      "role": "Order/Payment",
+      "feature": "Product fulfillment, cancellation, stock return, refund/payout",
+      "current": [
+        "BLOCKED"
+      ],
+      "scope": "PRODUCT_FULFILLMENT_POLICY_REQUIRED and financial guards remain",
+      "remaining": "Need explicit fulfillment/cancel/refund policy plus implementation and isolated fixture tests. No money movement invented."
+    },
+    {
+      "role": "Staff",
+      "feature": "Support/reviews/KPI/shift approval",
+      "current": [
+        "PARTIAL"
+      ],
+      "scope": "FAQ and safe unavailable states retained; no reuse of another environment Groq key",
+      "remaining": "Unified Groq is OFF; reviews/KPI/shift approval and profile writes need supported contracts."
+    },
+    {
+      "role": "Admin",
+      "feature": "Actual service calendar and full team roster",
+      "current": [
+        "MOCK_PASS",
+        "API_REAL_PASS",
+        "BROWSER_REAL_PASS"
+      ],
+      "scope": "Existing GET /admin/orders + GET /admin/orders/:id, Vietnam week/day/month/list, exact employeeId, status/employee filtering, overlaps within displayed window, empty/error/retry/F5 and5breakpoints",
+      "remaining": "Read-only; link to existing Admin order detail for mutations. Max500bookings per window,2concurrent detail reads; narrow to day when needed. Fresh mutation fixture not yet approved."
+    }
+  ],
+  "p0": "No new P0 found in executed scope; this is not production sign-off",
+  "p1": [
+    "Admin accounts/services/reviews still use local/demo data",
+    "Fresh write E2E requires a separately approved fixture; read-only acceptance does not certify untested mutation paths",
+    "Product fulfillment/cancel/refund policy and implementation missing",
+    "Staff income policy missing in Unified QA",
+    "Persistent refresh/session restart acceptance incomplete; refresh remains OFF"
+  ],
+  "p2": [
+    "Official area/headcount filter fields missing",
+    "Production branch/address geography not approved",
+    "Google/VNPay external acceptance intentionally deferred"
+  ],
+  "top5Next": [
+    "Approve a fresh Customer registration -> new booking -> Admin2-person snapshot -> Staff accept/start/done fixture with exact-ID cleanup; never reuse legacy337 for writes",
+    "Connect Admin accounts/service management/moderation to real APIs; clearly separate remaining local demos",
+    "Define and implement product fulfillment/cancel/restock and refund boundaries with synthetic product fixtures",
+    "Approve Unified QA Staff income policy/official filter fields and notification-write fixture acceptance",
+    "Complete Auth refresh/restart session acceptance and deployment/security checklist without auto-enabling production"
+  ],
+  "changedFiles": [
+    "qa/unified/frontend-config.mjs",
+    "qa/unified/frontend-config.test.mjs",
+    "qa/unified/qa.ps1",
+    "qa/unified/mysql-readiness.mjs",
+    "qa/unified/mysql-readiness.test.mjs",
+    "frontend/packages/ui/src/components/admin/admin-dashboard.tsx",
+    "frontend/packages/ui/src/components/admin/admin-reports.tsx",
+    "frontend/packages/ui/src/components/admin/admin-api-overview.tsx",
+    "frontend/tests/admin-api-overview.unit.test.mjs",
+    "frontend/packages/ui/src/portal.tsx",
+    "frontend/tests/admin-product-routing.unit.test.mjs",
+    "frontend/docs/GOOGLE_MAPS_ROADMAP_20261126.txt",
+    "qa/unified/google-maps-roadmap.json",
+    "qa/unified/functionality-matrix.json",
+    "qa/unified/demo-acceptance-20261126.json",
+    "qa/unified/DEMO_ACCEPTANCE_20261126.txt"
+  ],
+  "followUpCalendarAcceptance": {
+    "date": "2026-11-26",
+    "timezone": "Asia/Saigon",
+    "evidenceId": "admin-calendar-acceptance-20261126-25f87c66",
+    "status": "ADMIN_CALENDAR_READONLY_REAL_PASS",
+    "scope": "GET-only service calendar from existing Admin APIs; no new backend contract, no writes or fixtures",
+    "fresh": {
+      "frontendCommon": {
+        "pass": 170,
+        "fail": 0,
+        "skip": 0,
+        "classification": "MOCK_PASS",
+        "newCalendarCases": 37
+      },
+      "apiMysql": {
+        "pass": 53,
+        "fail": 0,
+        "classification": "API_REAL_PASS"
+      },
+      "chrome": {
+        "pass": 27,
+        "mockFaultInjection": 1,
+        "fail": 0,
+        "breakpoints": [
+          375,
+          390,
+          768,
+          1024,
+          1440
+        ],
+        "timezoneOverride": "Pacific/Honolulu"
+      },
+      "typecheck": {
+        "customer": "PASS",
+        "admin": "PASS",
+        "staff": "PASS"
+      },
+      "webpack": {
+        "customer": "PASS",
+        "admin": "PASS",
+        "staff": "PASS"
+      }
+    },
+    "sourceBuildFingerprint": "427d32dd808b3abe8f86832c0dc2e4580f5c00f25870e937e1befa8a414356bf",
+    "retainedEvidence": {
+      "backendMock": 660,
+      "staffFrontendMock": 146,
+      "qaConfig": 59,
+      "prior3RoleBrowser": 107,
+      "cash": "CASH_FULL_E2E_REAL_PASS",
+      "note": "These retained results were not rerun or added to fresh counts; related source unchanged."
+    },
+    "database": {
+      "status": "LEGACY_337_AND_SCHEMA_UNCHANGED",
+      "rows": 337,
+      "tables": 49,
+      "foreignKeys": 72,
+      "checks": 29,
+      "schemaSHA256": "26dbb208bc9603b336a9ca9536898f14e4dd79f9f1851f903f530bca41e6c63e",
+      "dataSHA256": "874dda7bc06c178c2cbb24cf32a3c1187cb12358941a0b65b1908a2a70a703fa",
+      "businessWrites": 0,
+      "newFixtures": 0,
+      "protectedSchemas": [
+        {
+          "schema": "cleanhome_payment008_restorecheck_20261125_008028d6",
+          "status": "PASS"
+        },
+        {
+          "schema": "cleanhome_payment008_ddlcheck_20261125",
+          "status": "PASS"
+        }
+      ],
+      "backupUnchanged": true,
+      "settingsUnchanged": true,
+      "qaFlags": {
+        "paymentV2": false,
+        "cancellation": false,
+        "reschedule": true,
+        "staffing": true,
+        "vnpay": false
+      }
+    },
+    "approvedFlagsChanged": false,
+    "guardrails": "Same fixed resource baseline; C>8.63GiB, RAM>=3GiB, stop for0.5GiB C drop. TEMP/log/Chrome onD; source/deps/MySQL onE. QA stopped normally.",
+    "remaining": [
+      "Fresh cross-role mutation fixture approval pending; no new DB rows created",
+      "Accounts/service editing/review moderation still local or incomplete",
+      "Product fulfillment/cancel/restock/refund/payout guarded pending policy/implementation",
+      "Unified Staff income policy missing; official area/count filter contract missing",
+      "Refresh/session restart and deployment acceptance incomplete; refresh OFF"
+    ],
+    "nextFixtureProposal": "D:/CleanHome_Unified_QA_Tasks/system-acceptance-20261126-56d981cb/fresh-core-fixture-approval-proposal.json",
+    "changedFiles": [
+      "frontend/packages/ui/src/components/admin/admin-calendar.tsx",
+      "frontend/packages/ui/src/components/admin/admin-calendar-model.ts",
+      "frontend/packages/ui/src/components/admin/admin-calendar-api.ts",
+      "frontend/packages/ui/src/components/admin/admin-calendar-remote.tsx",
+      "frontend/tests/admin-calendar.unit.test.mjs",
+      "qa/unified/functionality-matrix.json",
+      "qa/unified/demo-acceptance-20261126.json",
+      "qa/unified/DEMO_ACCEPTANCE_20261126.txt",
+      "qa/unified/ADMIN_CALENDAR_ACCEPTANCE_20261126.txt"
+    ]
+  },
+  "followUpAcceptance": {
+    "adminDirectory": "qa/unified/admin-directory-acceptance-20261126.json",
+    "fullflowRetained": "D:/CleanHome_Unified_QA_Tasks/fullflow-e2e-20261126-6c4ce949/live-resume-20261126-2213-0b85d7/FULLFLOW_ACCEPTANCE_20261126.json",
+    "historicalBuildAndTestTotalsAboveAreNotFreshCounts": true,
+    "newTests": {
+      "backendMockPass": 53,
+      "frontendMockPass": 41,
+      "qaDiagnosticPurePass": 4,
+      "apiMysqlRealPass": 39,
+      "helperTransportBrowser": "REAL_PASS",
+      "adminBuild": "NOT_RUN",
+      "adminUiBrowser": "NOT_RUN"
+    }
+  }
+}

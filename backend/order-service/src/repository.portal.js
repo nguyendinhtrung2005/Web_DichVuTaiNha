@@ -1,4 +1,10 @@
+import { initializeDeliveryMarker } from './product-delivery-fence.js';
+import {createProductFulfillmentRepository} from './product-fulfillment-repository.js';
+import {assertPaymentSchema} from '../../payment-service/src/payment-v2-schema.js';
 import { createStaffingPlanner } from './staffing-planner.js';
+import { createStaffingChanges } from './staffing-changes.js';
+import { createStaffingRescheduler } from './staffing-reschedule.js';
+import { createServiceCancellations, requireUnpaidServiceCancellation } from './service-cancellation.js';
 import { requireStaffingPolicy } from '../../shared/staffing-policy.js';
 import { createProductOrderAdminReader, currentProductOrderSchema } from './admin-product-order-reader.js';
 import { createHash } from 'node:crypto';
@@ -79,8 +85,8 @@ function orderDto(row, itemRows, historyRows) {
     if (event?.type === 'STAFF_ASSIGNMENT_TRANSITION') {
       label = {ACCEPTED:'Nhân viên đã tiếp nhận',IN_PROGRESS:'Nhân viên bắt đầu thực hiện',DONE:'Nhân viên hoàn thành phần việc'}[event.toStatus] || statusLabels[entry.status];
       note = undefined;
-    } else if (event?.type === 'ADMIN_STAFFING_CONFIRMED' || event?.type === 'STAFF_TEAM_COMPLETED') {
-      label = event.type === 'ADMIN_STAFFING_CONFIRMED' ? 'Đội thực hiện đã được xác nhận' : 'Hoàn thành dịch vụ';
+    } else if (event?.type === 'ADMIN_STAFFING_CONFIRMED' || event?.type === 'ADMIN_STAFF_REPLACED' || event?.type === 'ADMIN_STAFF_RESCHEDULED' || event?.type === 'STAFF_TEAM_COMPLETED') {
+      label = event.type === 'ADMIN_STAFFING_CONFIRMED' ? 'Đội thực hiện đã được xác nhận' : event.type === 'ADMIN_STAFF_REPLACED' ? 'Đội thực hiện đã được cập nhật' : event.type === 'ADMIN_STAFF_RESCHEDULED' ? 'Lịch dịch vụ đã được cập nhật, chờ nhân viên xác nhận lại' : 'Hoàn thành dịch vụ';
       note = undefined;
     } else if (event?.type === 'CUSTOMER_ORDER_CREATED') {
       label = 'Khách hàng đặt dịch vụ';
@@ -95,6 +101,9 @@ function orderDto(row, itemRows, historyRows) {
     } else if (event?.type === 'ADMIN_BOOKING_DECISION') {
       label = 'Admin cập nhật đơn';
       note = event.reason;
+    } else if (event?.type === 'ADMIN_SERVICE_CANCELLATION_DECIDED') {
+      label = event.cancellationReceipt?.kind === 'REJECTED' ? 'Yêu cầu hủy bị từ chối' : 'Quản trị viên hủy dịch vụ';
+      note = typeof event.reason === 'string' ? event.reason : undefined;
     } else if (event?.type === 'CUSTOMER_CANCEL_REQUESTED') {
       if (typeof event.reason !== 'string') throw badData();
       label = 'Khách hàng gửi yêu cầu hủy';
@@ -107,7 +116,7 @@ function orderDto(row, itemRows, historyRows) {
       cancelRequest = { ...cancelRequest, status: event.status, adminNote: event.adminNote, resolvedAt: at };
     }
     return {
-      at, label, by: ['STAFF_ASSIGNMENT_TRANSITION','STAFF_TEAM_COMPLETED'].includes(event?.type) ? 'Đội thực hiện' : event?.type === 'ADMIN_STAFFING_CONFIRMED' ? 'Quản trị viên' : event?.type === 'AUTO_BOOKING_DECISION' ? 'Hệ thống'
+      at, label, by: ['STAFF_ASSIGNMENT_TRANSITION','STAFF_TEAM_COMPLETED'].includes(event?.type) ? 'Đội thực hiện' : ['ADMIN_STAFFING_CONFIRMED','ADMIN_STAFF_REPLACED','ADMIN_STAFF_RESCHEDULED','ADMIN_SERVICE_CANCELLATION_DECIDED'].includes(event?.type) ? 'Quản trị viên' : event?.type === 'AUTO_BOOKING_DECISION' ? 'Hệ thống'
         : event?.type === 'ADMIN_BOOKING_DECISION' ? `Admin #${event.actorId}`
           : String(entry.changed_by) === String(row.customer_id) ? 'Khách hàng' : `Tài khoản ${entry.changed_by}`,
       ...(note ? { note } : {}),
@@ -257,14 +266,25 @@ async function acquirePurchaseLock(connection, customerId, requestKey, state, sc
   state.locked = Number(acquired) === 1;
   if (!state.locked) throw new HttpError(503, 'PRODUCT_ORDER_BUSY', 'Đơn sản phẩm đang được xử lý. Vui lòng thử lại cùng mã yêu cầu.');
 }
+const discardedPurchaseConnections = new WeakSet();
+function discardPurchaseConnection(connection) {
+  if (discardedPurchaseConnections.has(connection)) return;
+  discardedPurchaseConnections.add(connection);
+  try { connection.destroy(); } catch { /* Never put an uncertain transaction back in the pool. */ }
+}
+async function rollbackProductTransaction(connection) {
+  try { await connection.rollback(); } catch { discardPurchaseConnection(connection); }
+}
 async function releasePurchaseConnection(connection, customerId, requestKey, state, scope = 'product-order') {
+  if (discardedPurchaseConnections.has(connection)) return;
+  if (state.uncertain) { discardPurchaseConnection(connection); return; }
   if (state.locked) {
     try {
       const [rows] = await connection.execute("SELECT RELEASE_LOCK(SHA2(CONCAT(DATABASE(), ':', ?, ':', ?, ':', ?), 256)) AS released", [scope, customerId, requestKey]);
       if (Number(rows[0]?.released) !== 1) state.uncertain = true;
     } catch { state.uncertain = true; }
   }
-  if (state.uncertain) connection.destroy();
+  if (state.uncertain) discardPurchaseConnection(connection);
   else connection.release();
 }
 
@@ -307,6 +327,7 @@ function productOrderDto(row, itemRows = []) {
   const total = row.total_amount === null ? null : Number(row.total_amount);
   const paymentMethod = row.payment_method == null ? null : { CASH: 'cash', TRANSFER: 'transfer' }[row.payment_method];
   if (row.payment_method != null && !paymentMethod) throw new HttpError(503, 'INVALID_ORDER_DATA', 'Phương thức thanh toán của đơn sản phẩm không hợp lệ.');
+  if(row.payment_choice!=null&&!['CASH','BANK_TRANSFER','VNPAY'].includes(row.payment_choice))throw new HttpError(503,'INVALID_ORDER_DATA','Lựa chọn thanh toán không hợp lệ.');
   const createdAt = iso(row.created_at), updatedAt = iso(row.updated_at);
   if (!createdAt || !updatedAt || (total !== null && (!Number.isFinite(total) || total < 0 || total > 9999999999.99))
     || (status === 'pending' && (total === null || Math.round(total * 100) !== items.reduce((sum, item) => sum + Math.round(item.unitPrice * 100) * item.quantity, 0)))) {
@@ -317,7 +338,8 @@ function productOrderDto(row, itemRows = []) {
     customerId: String(row.customer_id), status,
     items, contact,
     total, createdAt, updatedAt,
-    payment: paymentMethod ? { method: paymentMethod, status: status !== 'pending' ? 'not_started' : paymentMethod === 'cash' ? 'unpaid' : 'pending', simulated: true } : null,
+    ...(row.payment_choice?{paymentFlow:'ledger_v2',paymentChoice:{CASH:'cash',BANK_TRANSFER:'transfer',VNPAY:'vnpay'}[row.payment_choice]}:{}),
+    payment: !row.payment_choice&&paymentMethod ? { method: paymentMethod, status: status !== 'pending' ? 'not_started' : paymentMethod === 'cash' ? 'unpaid' : 'pending', simulated: true } : null,
     ...(row.error_code ? { errorCode: row.error_code } : {}),
   };
 }
@@ -337,13 +359,17 @@ async function loadProductOrder(client, customerId, orderId) {
   return productOrderDto(rows[0], items);
 }
 
-function productRequestHash(contact, items, paymentMethod) {
+function productRequestHash(contact, items, paymentMethod, paymentFlow) {
   const normalized = [...items].sort((a, b) => BigInt(a.productId) < BigInt(b.productId) ? -1 : 1);
-  return createHash('sha256').update(JSON.stringify({ contact, items: normalized, ...(paymentMethod === undefined ? {} : { paymentMethod }) })).digest('hex');
+  return createHash('sha256').update(JSON.stringify({ contact, items: normalized, ...(paymentMethod === undefined ? {} : { paymentMethod }),...(paymentFlow?{paymentFlow}:{}) })).digest('hex');
 }
 
-export function createRepository(pool) {
+export function createRepository(pool, options = {}) {
+  const productFulfillment = createProductFulfillmentRepository(pool, { enabled: options.productFulfillmentEnabled === true, productDelivery: options.productDeliveryRepository });
   const staffingPlanner = createStaffingPlanner(pool);
+  const staffingChanges = createStaffingChanges(pool);
+  const staffingRescheduler = createStaffingRescheduler(pool);
+  const serviceCancellations = createServiceCancellations(pool);
   let productSchemaReady;
   let paymentSchemaReady;
   let bookingAutomationSchemaReady;
@@ -414,8 +440,15 @@ export function createRepository(pool) {
   };
   const adminProductOrders = createProductOrderAdminReader(pool, productOrderDto, requireProductOrderSchema);
   return {
+    productFulfillment,
+    productDelivery: options.productDeliveryRepository,
     getStaffingPlan: bookingId => staffingPlanner.get(bookingId),
     putStaffingPlan: (bookingId, actorUserId, input) => staffingPlanner.put(bookingId, actorUserId, input),
+    replaceStaffingWorker: (bookingId, actorUserId, input) => staffingChanges.replace(bookingId, actorUserId, input),
+    rescheduleStaffing: (bookingId, actorUserId, input) => staffingRescheduler.reschedule(bookingId, actorUserId, input),
+    getCancellationContext: (bookingId, actorUserId, role) => serviceCancellations.context(bookingId, actorUserId, role),
+    requestServiceCancellation: (bookingId, actorUserId, input) => serviceCancellations.request(bookingId, actorUserId, input),
+    decideServiceCancellation: (bookingId, actorUserId, input) => serviceCancellations.decide(bookingId, actorUserId, input),
     listAdminProductOrders: filters => adminProductOrders.list(filters),
     getAdminProductOrder: id => adminProductOrders.get(id),
     async listStaffJobs(employeeId, { page, pageSize, status, fromUtc, toUtc, q = '', sort = 'schedule-asc' }) {
@@ -841,6 +874,9 @@ export function createRepository(pool) {
         if (['reject', 'cancel'].includes(input.action) || (input.action === 'resolve-cancellation' && input.approve)) {
           const [started] = await connection.execute("SELECT id FROM assignments WHERE booking_id = ? AND status IN ('IN_PROGRESS', 'COMPLETED', 'DONE') LIMIT 1 FOR UPDATE", [bookingId]);
           if (started.length) throw new HttpError(422, 'CANCELLATION_NOT_ALLOWED', 'Phân công đã bắt đầu hoặc hoàn thành, không thể hủy đơn.');
+          const [unknownAssignments] = await connection.execute('SELECT id FROM assignments WHERE booking_id = ? LIMIT 1', [bookingId]);
+          if (unknownAssignments.length) throw new HttpError(409, 'STAFFING_POLICY_REQUIRED', 'Phân công cũ cần kế hoạch đội đã xác minh trước khi hủy.');
+          await requireUnpaidServiceCancellation(connection, current);
         }
         let nextStatus = previousStatus;
         let nextDecision = current.decision_state;
@@ -869,8 +905,8 @@ export function createRepository(pool) {
             throw new HttpError(422, 'SERVICE_NOT_ENABLED', 'Chi nhánh chưa được xác nhận nhận dịch vụ này.');
           }
           const [employeeRows] = await connection.execute(
-            `SELECT id FROM employees
-             WHERE id = ? AND branch_id = ? AND status = 'ACTIVE' AND verification_status = 'VERIFIED'
+            `SELECT e.id FROM employees e JOIN users u ON u.id=e.user_id
+             WHERE e.id = ? AND e.branch_id = ? AND e.status = 'ACTIVE' AND e.verification_status = 'VERIFIED' AND u.status='ACTIVE' AND u.role='EMPLOYEE'
              FOR UPDATE`, [input.employeeId, targetBranchId],
           );
           if (!employeeRows[0]) throw new HttpError(422, 'EMPLOYEE_UNAVAILABLE', 'Nhân viên không active, chưa xác minh hoặc không thuộc chi nhánh.');
@@ -1227,12 +1263,14 @@ export function createRepository(pool) {
     async createProductOrder(customerId, input) {
       await requireProductOrderSchema();
       if (input.paymentMethod !== undefined) await requireProductPaymentSchema();
-      const requestHash = productRequestHash(input.contact, input.items, input.paymentMethod);
+      if(input.paymentFlow==='ledger_v2')await assertPaymentSchema(pool);
+      const requestHash = productRequestHash(input.contact, input.items, input.paymentMethod, input.paymentFlow);
       const connection = await pool.getConnection();
       const lock = { locked: false, uncertain: false };
-      let transaction = false;
+      let transaction = false, beginSent = false, commitSent = false;
       try {
         await acquirePurchaseLock(connection, customerId, input.requestKey, lock);
+        beginSent = true;
         await connection.beginTransaction();
         transaction = true;
         const [existing] = await connection.execute(
@@ -1245,26 +1283,29 @@ export function createRepository(pool) {
         if (existing[0]) {
           if (existing[0].request_hash !== requestHash) throw new HttpError(409, 'REQUEST_KEY_REUSED', 'Mã yêu cầu đã được dùng cho nội dung đơn khác.');
           const order = await loadProductOrder(connection, customerId, existing[0].id);
-          await connection.commit();
+          commitSent = true;
+        await connection.commit();
           transaction = false;
           return order;
         }
         if (input.items.some((item) => item.expectedUnitPrice === undefined)) {
           throw new HttpError(400, 'PRICE_CONFIRMATION_REQUIRED', 'Vui lòng xem đơn giá và xác nhận lại trước khi tạo đơn sản phẩm.');
         }
-        if (!['cash', 'transfer'].includes(input.paymentMethod)) throw new HttpError(400, 'PAYMENT_METHOD_REQUIRED', 'Chọn phương thức thanh toán trước khi tạo đơn sản phẩm.');
+        if (!(input.paymentFlow==='ledger_v2'?['cash','transfer','vnpay']:['cash','transfer']).includes(input.paymentMethod)) throw new HttpError(400, 'PAYMENT_METHOD_REQUIRED', 'Chọn phương thức thanh toán trước khi tạo đơn sản phẩm.');
         const [result] = await connection.execute(
-          `INSERT INTO product_orders (customer_id, request_key, request_hash, items_request, contact_snapshot, status, payment_method)
-           VALUES (?, ?, ?, ?, ?, 'PROCESSING', ?)`,
-          [customerId, input.requestKey, requestHash, JSON.stringify(input.items), JSON.stringify(input.contact), input.paymentMethod.toUpperCase()],
+          input.paymentFlow==='ledger_v2'?`INSERT INTO product_orders (customer_id, request_key, request_hash, items_request, contact_snapshot, status, payment_method,payment_choice) VALUES (?, ?, ?, ?, ?, 'PROCESSING', ?,?)`:`INSERT INTO product_orders (customer_id, request_key, request_hash, items_request, contact_snapshot, status, payment_method) VALUES (?, ?, ?, ?, ?, 'PROCESSING', ?)`,
+          [customerId, input.requestKey, requestHash, JSON.stringify(input.items), JSON.stringify(input.contact), input.paymentMethod==='vnpay'?null:input.paymentMethod.toUpperCase(),...(input.paymentFlow==='ledger_v2'?[{cash:'CASH',transfer:'BANK_TRANSFER',vnpay:'VNPAY'}[input.paymentMethod]]:[])],
         );
+        await initializeDeliveryMarker(connection,String(result.insertId),options.productDeliveryRepository);
         const order = await loadProductOrder(connection, customerId, result.insertId);
         if (!order) throw new HttpError(503, 'INVALID_ORDER_DATA', 'Không thể xác nhận đơn mua sản phẩm vừa tạo.');
+        commitSent = true;
         await connection.commit();
         transaction = false;
         return order;
       } catch (error) {
-        if (transaction) await connection.rollback().catch(() => {});
+        if(commitSent || beginSent && !transaction){discardPurchaseConnection(connection);throw new HttpError(503,'PRODUCT_ORDER_OUTCOME_UNKNOWN','Chưa xác nhận được kết quả đơn sản phẩm. Đọc lại cùng mã yêu cầu trước khi thử lại.');}
+        if (transaction) { try { await connection.rollback(); } catch { lock.uncertain = true; throw error; } }
         if (error?.code === 'ER_DUP_ENTRY') {
           // Reuse this connection after rollback. Acquiring another pool slot
           // while holding the advisory lock could wait forever with pool size 1.
@@ -1274,13 +1315,20 @@ export function createRepository(pool) {
           );
           if (rows[0]) {
             if (rows[0].request_hash !== requestHash) throw new HttpError(409, 'REQUEST_KEY_REUSED', 'Mã yêu cầu đã được dùng cho nội dung đơn khác.');
-            return loadProductOrder(connection, customerId, rows[0].id);
+            return await loadProductOrder(connection, customerId, rows[0].id);
           }
         }
         throw error;
       } finally {
         await releasePurchaseConnection(connection, customerId, input.requestKey, lock);
       }
+    },
+    async getProductOrderRequest(customerId,requestKey){
+      await requireProductOrderSchema();
+      if(!/^[1-9]\d{0,18}$/.test(String(customerId))||typeof requestKey!=='string'||!/^[a-f0-9]{8}-[a-f0-9]{4}-[1-8][a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/.test(requestKey))throw new HttpError(400,'INVALID_PRODUCT_REQUEST_KEY','Mã yêu cầu không hợp lệ.');
+      const connection=await pool.getConnection(),lock={locked:false,uncertain:false};
+      try{await acquirePurchaseLock(connection,customerId,requestKey,lock);const[rows]=await connection.execute('SELECT id FROM product_orders WHERE customer_id = ? AND request_key = ?',[customerId,requestKey]);if(rows.length>1)throw new HttpError(503,'INVALID_ORDER_DATA','Dữ liệu yêu cầu đơn không hợp lệ.');return rows[0]?await loadProductOrder(connection,customerId,rows[0].id):null}
+      finally{await releasePurchaseConnection(connection,customerId,requestKey,lock)}
     },
     async listProductOrders(customerId, { page, limit }) {
       await requireProductOrderSchema();
@@ -1325,8 +1373,9 @@ export function createRepository(pool) {
     async completeProductOrder(customerId, orderId, reservation, operationConnection) {
       await requireProductOrderSchema();
       const connection = operationConnection ?? await pool.getConnection();
-      let transaction = false;
+      let transaction = false, beginSent = false, commitSent = false;
       try {
+        beginSent = true;
         await connection.beginTransaction();
         transaction = true;
         const [rows] = await connection.execute(
@@ -1337,7 +1386,8 @@ export function createRepository(pool) {
         if (!rows[0]) throw new HttpError(404, 'PRODUCT_ORDER_NOT_FOUND', 'Không tìm thấy đơn mua sản phẩm.');
         if (rows[0].status === 'PENDING') {
           const current = await loadProductOrder(connection, customerId, orderId);
-          await connection.commit();
+          commitSent = true;
+        await connection.commit();
           transaction = false;
           return current;
         }
@@ -1381,22 +1431,26 @@ export function createRepository(pool) {
           `UPDATE product_orders SET status = 'PENDING', total_amount = ?, error_code = NULL WHERE id = ? AND customer_id = ? AND status = 'PROCESSING'`,
           [reservation.total.toFixed(2), orderId, customerId],
         );
+        if (rows[0].payment_choice != null) await productFulfillment.initialize(connection, orderId, reservation);
         const saved = await loadProductOrder(connection, customerId, orderId);
+        commitSent = true;
         await connection.commit();
         transaction = false;
         return saved;
       } catch (error) {
-        if (transaction) await connection.rollback().catch(() => {});
+        if(commitSent || beginSent && !transaction){discardPurchaseConnection(connection);throw new HttpError(503,'PRODUCT_ORDER_OUTCOME_UNKNOWN','Chưa xác nhận được kết quả đơn sản phẩm. Đọc lại cùng mã yêu cầu trước khi thử lại.');}
+        if (transaction) await rollbackProductTransaction(connection);
         throw error;
       } finally {
-        if (!operationConnection) connection.release();
+        if (!operationConnection && !discardedPurchaseConnections.has(connection)) connection.release();
       }
     },
     async failProductOrder(customerId, orderId, errorCode, operationConnection) {
       await requireProductOrderSchema();
       const connection = operationConnection ?? await pool.getConnection();
-      let transaction = false;
+      let transaction = false, beginSent = false, commitSent = false;
       try {
+        beginSent = true;
         await connection.beginTransaction();
         transaction = true;
         await connection.execute(
@@ -1406,21 +1460,24 @@ export function createRepository(pool) {
         );
         const saved = await loadProductOrder(connection, customerId, orderId);
         if (!saved) throw new HttpError(404, 'PRODUCT_ORDER_NOT_FOUND', 'Không tìm thấy đơn mua sản phẩm.');
+        commitSent = true;
         await connection.commit();
         transaction = false;
         return saved;
       } catch (error) {
-        if (transaction) await connection.rollback().catch(() => {});
+        if(commitSent || beginSent && !transaction){discardPurchaseConnection(connection);throw new HttpError(503,'PRODUCT_ORDER_OUTCOME_UNKNOWN','Chưa xác nhận được kết quả đơn sản phẩm. Đọc lại cùng mã yêu cầu trước khi thử lại.');}
+        if (transaction) await rollbackProductTransaction(connection);
         throw error;
       } finally {
-        if (!operationConnection) connection.release();
+        if (!operationConnection && !discardedPurchaseConnections.has(connection)) connection.release();
       }
     },
     async retryProductOrder(customerId, orderId) {
       await requireProductOrderSchema();
       const connection = await pool.getConnection();
-      let transaction = false;
+      let transaction = false, beginSent = false, commitSent = false;
       try {
+        beginSent = true;
         await connection.beginTransaction();
         transaction = true;
         const [rows] = await connection.execute(
@@ -1435,14 +1492,16 @@ export function createRepository(pool) {
           );
         }
         const saved = await loadProductOrder(connection, customerId, orderId);
+        commitSent = true;
         await connection.commit();
         transaction = false;
         return saved;
       } catch (error) {
-        if (transaction) await connection.rollback().catch(() => {});
+        if(commitSent || beginSent && !transaction){discardPurchaseConnection(connection);throw new HttpError(503,'PRODUCT_ORDER_OUTCOME_UNKNOWN','Chưa xác nhận được kết quả đơn sản phẩm. Đọc lại cùng mã yêu cầu trước khi thử lại.');}
+        if (transaction) await rollbackProductTransaction(connection);
         throw error;
       } finally {
-        connection.release();
+        if (!discardedPurchaseConnections.has(connection)) connection.release();
       }
     },
   };

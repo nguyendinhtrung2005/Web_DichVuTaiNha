@@ -1,5 +1,7 @@
 "use client"
 
+import {PORTAL_API_ENABLED} from '@/lib/env'
+import {AdminPaymentLedger} from './admin-payment-ledger'
 import { useEffect, useLayoutEffect, useRef, useState, type FormEvent, type ReactNode } from "react"
 import { AreaLink as Link } from "@/components/shared/area-routes"
 import { CheckIcon, CreditCardIcon, InfoIcon, RotateCcwIcon } from "lucide-react"
@@ -43,7 +45,8 @@ function PaymentDetail({ payment, state }: { payment: Payment; state: AppState }
   </div>
 }
 
-export function AdminPayments() {
+export function AdminPayments(){return PORTAL_API_ENABLED?<AdminPaymentLedger/>:<LegacyAdminPayments/>}
+function LegacyAdminPayments() {
   const context = useData()
   const { s, user, role } = context
   const [query, setQuery] = useState("")

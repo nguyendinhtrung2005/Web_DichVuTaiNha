@@ -1,6 +1,7 @@
 "use client"
 
-import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react"
+import {AdminCatalogPending} from "./admin-catalog-command"
+import { useCallback, useEffect, useRef, useState, type FormEvent } from "react"
 import { ImageIcon, PackageIcon, PencilIcon, PlusIcon, RotateCcwIcon, Trash2Icon } from "lucide-react"
 import { Field, money, useData } from "../../common"
 import { Button } from "../ui/button"
@@ -99,12 +100,12 @@ function stockLabel(product: AdminProduct) {
 }
 
 function ErrorNotice({ error, retry }: { error: AdminProductApiError; retry: () => void }) {
-  const authError = error.status === 401 || error.status === 403 || error.status === 503
+  const authError = error.status === 401 || error.status === 403
   return <section role="alert" className="flex min-w-0 flex-col gap-3 rounded-2xl border border-red-200 bg-white p-5 sm:flex-row sm:items-center sm:justify-between">
     <div className="min-w-0">
       <h2 className="m-0 text-base font-semibold">{authError ? "Chưa xác thực được quyền quản trị API" : "Chưa thể tải dữ liệu sản phẩm"}</h2>
       <p className="m-0 mt-2 break-words text-sm leading-6 text-muted-foreground">
-        {authError ? `${error.message} Đăng nhập demo trên giao diện chưa tạo phiên backend; cần phiên JWT hợp lệ do dịch vụ xác thực cấp.` : error.message}
+        {authError ? `${error.message} Vui lòng đăng nhập lại bằng tài khoản quản trị hợp lệ.` : error.message}
       </p>
     </div>
     <Button variant="outline" className="min-h-11 shrink-0" onClick={retry}><RotateCcwIcon aria-hidden="true" />Thử lại</Button>
@@ -130,36 +131,50 @@ export function AdminProducts() {
   const [categoryForm, setCategoryForm] = useState<CategoryDraft>({ name: "", description: "", isActive: true })
   const [saving, setSaving] = useState(false)
 
+  const scope = [role, user?.id ?? '', user?.role ?? '', user?.status ?? ''].join('|')
+  const canManage = !!user && role === 'admin' && user.role === 'admin' && user.status === 'active'
+  const currentScope = useRef(scope), mounted = useRef(false), productRequest = useRef(0), categoryRequest = useRef(0), mutationLock = useRef(false)
+  currentScope.current = scope
+  const isCurrent = useCallback((wanted: string) => mounted.current && currentScope.current === wanted, [])
+  useEffect(() => {
+    mounted.current = true
+    return () => { mounted.current = false; productRequest.current++; categoryRequest.current++ }
+  }, [scope])
+  useEffect(() => {
+    setCategories([]); setProducts([]); setTotal(0); setDialog(null)
+    setMutationError(''); setFeedback(''); setLoadError(null); setCategoryLoadError(null)
+  }, [scope])
+
   const loadCategories = useCallback(async () => {
-    const result = await listProductCategories()
-    setCategories(result)
-  }, [])
+    if (!canManage || !isCurrent(scope)) return
+    const request = ++categoryRequest.current
+    setCategoryLoadError(null)
+    try {
+      const result = await listProductCategories()
+      if (isCurrent(scope) && request === categoryRequest.current) setCategories(result)
+    } catch (error) {
+      if (isCurrent(scope) && request === categoryRequest.current) setCategoryLoadError(error instanceof AdminProductApiError ? error : new AdminProductApiError('Đã xảy ra lỗi khi tải danh mục.', 500, 'REQUEST_FAILED'))
+    }
+  }, [canManage, isCurrent, scope])
 
   const loadProducts = useCallback(async () => {
-    setLoading(true)
-    setLoadError(null)
+    if (!canManage || !isCurrent(scope)) return
+    const request = ++productRequest.current
+    setLoading(true); setLoadError(null)
     try {
       const result = await listAdminProducts({ search: query.trim(), categoryId, status, page, pageSize: PAGE_SIZE })
-      setProducts(result.items)
-      setTotal(result.total)
+      if (!isCurrent(scope) || request !== productRequest.current) return
+      setProducts(result.items); setTotal(result.total)
     } catch (error) {
-      setLoadError(error instanceof AdminProductApiError ? error : new AdminProductApiError("Đã xảy ra lỗi khi tải sản phẩm.", 500, "REQUEST_FAILED"))
+      if (isCurrent(scope) && request === productRequest.current) setLoadError(error instanceof AdminProductApiError ? error : new AdminProductApiError('Đã xảy ra lỗi khi tải sản phẩm.', 500, 'REQUEST_FAILED'))
     } finally {
-      setLoading(false)
+      if (isCurrent(scope) && request === productRequest.current) setLoading(false)
     }
-  }, [categoryId, page, query, status])
-
-  useEffect(() => {
-    if (!user || role !== "admin" || user.role !== "admin" || user.status !== "active") return
-    loadCategories().catch((error: unknown) => {
-      setCategoryLoadError(error instanceof AdminProductApiError ? error : new AdminProductApiError("Đã xảy ra lỗi khi tải danh mục.", 500, "REQUEST_FAILED"))
-    })
-  }, [loadCategories, role, user])
-
-  useEffect(() => {
-    if (!user || role !== "admin" || user.role !== "admin" || user.status !== "active") return
-    void loadProducts()
-  }, [loadProducts, role, user])
+  }, [canManage, categoryId, isCurrent, page, query, scope, status])
+  const reloadProducts = useRef(loadProducts)
+  reloadProducts.current = loadProducts
+  useEffect(() => { void loadCategories() }, [loadCategories])
+  useEffect(() => { void loadProducts() }, [loadProducts])
 
   const pageCount = Math.max(1, Math.ceil(total / PAGE_SIZE))
   const clearFilters = () => { setQuery(""); setCategoryId(""); setStatus(""); setPage(1) }
@@ -170,30 +185,43 @@ export function AdminProducts() {
   }
 
   async function mutate(action: () => Promise<unknown>, message: string, refreshCategories = false) {
-    if (saving) return
-    setSaving(true)
-    setMutationError("")
-    setFeedback("")
+    // A ref closes the same-render double-submit window; state alone cannot serialize writes.
+    if (mutationLock.current || !canManage || !isCurrent(scope)) return
+    mutationLock.current = true
+    setSaving(true); setMutationError(''); setFeedback('')
     try {
       await action()
+      if (!isCurrent(scope)) return
+      // The write is already acknowledged. A later read failure must not invite resubmitting the create form.
+      setDialog(null); setFeedback(message)
       if (refreshCategories) await loadCategories()
-      await loadProducts()
-      setDialog(null)
-      setFeedback(message)
+      if (isCurrent(scope)) await reloadProducts.current()
     } catch (error) {
-      setMutationError(error instanceof Error ? error.message : "Không thể lưu thay đổi.")
+      if (isCurrent(scope)) {
+        setMutationError(error instanceof Error ? error.message : 'Không thể lưu thay đổi.')
+        if (error instanceof AdminProductApiError && (error.status === 0 || error.status >= 500)) {
+          setMutationError(error.message + ' Thao tác chưa được xác nhận. Hãy kiểm tra danh sách trước khi thực hiện lại.')
+          // Reconcile through reads; an uncertain COMMIT must never invite another create submission.
+          setDialog(null)
+          if (refreshCategories) await loadCategories()
+          if (isCurrent(scope)) await reloadProducts.current()
+        }
+      }
     } finally {
-      setSaving(false)
+      mutationLock.current = false
+      if (mounted.current) setSaving(false)
     }
   }
 
   function openProduct(product?: AdminProduct) {
+    if (mutationLock.current) return
     setProductForm(productDraft(product))
     setMutationError("")
     setDialog({ kind: "product", product })
   }
 
   function openCategory(category?: ProductCategory) {
+    if (mutationLock.current) return
     setCategoryForm(category ? { name: category.name, description: category.description, isActive: category.isActive } : { name: "", description: "", isActive: true })
     setMutationError("")
     setDialog({ kind: "category", category })
@@ -204,10 +232,10 @@ export function AdminProducts() {
     if (!dialog) return
     if (dialog.kind === "product") {
       const input = productInput(productForm)
-      await mutate(() => saveAdminProduct(input, dialog.product?.id), dialog.product ? "Đã cập nhật sản phẩm." : "Đã tạo sản phẩm.")
+      await mutate(() => saveAdminProduct(input, dialog.product?.id,{actorId:user!.id,expectedVersion:dialog.product?.version??null}), dialog.product ? "Đã cập nhật sản phẩm." : "Đã tạo sản phẩm.")
     } else if (dialog.kind === "category") {
       await mutate(
-        () => saveProductCategory(categoryForm, dialog.category?.id),
+        () => saveProductCategory(categoryForm, dialog.category?.id,{actorId:user!.id,expectedVersion:dialog.category?.version??null}),
         dialog.category ? "Đã cập nhật danh mục." : "Đã tạo danh mục.",
         true,
       )
@@ -240,6 +268,7 @@ export function AdminProducts() {
       Sản phẩm được quản lý riêng, không thuộc 4 nhóm dịch vụ. Ảnh được khai báo bằng URL; chức năng tải ảnh lên chưa được cấu hình.
     </p>
     {feedback && <p role="status" aria-live="polite" className="m-0 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm leading-6 text-emerald-900">{feedback}</p>}
+    <AdminCatalogPending key={scope} actor={user.id} refreshKey={mutationError+feedback} onUpdated={async()=>{await loadCategories();await reloadProducts.current()}}/>
     {mutationError && !dialog && <p role="alert" className="m-0 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm leading-6 text-red-900">{mutationError}</p>}
 
     <section aria-labelledby="product-categories-heading" className="min-w-0 space-y-4">
@@ -265,7 +294,7 @@ export function AdminProducts() {
       {!loadError && <p role="status" aria-live="polite" className="m-0 mt-5 border-t border-border pt-4 text-sm text-muted-foreground"><strong className="text-foreground">{total}</strong> sản phẩm</p>}
     </section>
 
-    {loadError || categoryLoadError ? <ErrorNotice error={loadError || categoryLoadError!} retry={() => { setCategoryLoadError(null); void loadProducts(); void loadCategories().catch((error: unknown) => setCategoryLoadError(error instanceof AdminProductApiError ? error : new AdminProductApiError("Không thể tải danh mục.", 500, "REQUEST_FAILED"))) }} /> : loading
+    {loadError || categoryLoadError ? <ErrorNotice error={loadError || categoryLoadError!} retry={() => { void loadProducts(); void loadCategories() }} /> : loading
       ? <AdminLoading />
       : products.length === 0
         ? <AdminEmpty title={total ? "Không tìm thấy sản phẩm phù hợp" : "Chưa có sản phẩm"} description={total ? "Thử từ khóa hoặc bộ lọc khác." : "Tạo sản phẩm đầu tiên để bắt đầu quản lý giá, ảnh và tồn kho."} action={total ? <Button variant="outline" className="min-h-11" onClick={clearFilters}>Xóa bộ lọc</Button> : undefined} />
@@ -288,7 +317,7 @@ export function AdminProducts() {
               <div className="grid grid-cols-2 gap-2 border-t border-border pt-4">
                 <Button variant="outline" className="min-h-11" onClick={() => openProduct(product)}><PencilIcon aria-hidden="true" />Chỉnh sửa</Button>
                 <Button variant="outline" className="min-h-11" onClick={() => void mutate(
-                  () => updateAdminProductStatus(product.id, product.status === "INACTIVE" ? (product.inventory.availableQuantity > 0 ? "AVAILABLE" : "OUT_OF_STOCK") : "INACTIVE"),
+                  () => updateAdminProductStatus(product.id, product.status === "INACTIVE" ? (product.inventory.availableQuantity > 0 ? "AVAILABLE" : "OUT_OF_STOCK") : "INACTIVE",{actorId:user!.id,expectedVersion:product.version}),
                   product.status === "INACTIVE" ? "Đã mở bán sản phẩm." : "Đã ngừng bán sản phẩm.",
                 )}>{product.status === "INACTIVE" ? "Mở bán" : "Ngừng bán"}</Button>
                 <Button variant="ghost" className="col-span-2 min-h-11 text-destructive hover:text-destructive" onClick={() => { setMutationError(""); setDialog({ kind: "delete-product", product }) }}><Trash2Icon aria-hidden="true" />Xóa sản phẩm</Button>
@@ -307,8 +336,8 @@ export function AdminProducts() {
       title={dialogTitle}
       busy={saving}
       error={mutationError}
-      isBusy={() => saving}
-      close={() => { if (!saving) { setDialog(null); setMutationError("") } }}
+      isBusy={() => mutationLock.current}
+      close={() => { if (!mutationLock.current) { setDialog(null); setMutationError("") } }}
       submit={submit}
       submitLabel={dialogSubmit}
     >

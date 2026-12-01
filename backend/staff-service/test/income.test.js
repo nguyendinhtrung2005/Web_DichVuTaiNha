@@ -20,7 +20,7 @@ function fixture(answers = []) {
   }
   return { repository: new MysqlStaffRepository({ async getConnection() { return connection } }), log }
 }
-const employee = { id: '10', userId: '100', branchId: '20', status: 'ACTIVE', userStatus: 'ACTIVE', userRole: 'EMPLOYEE' }
+const employee = { id: '10', userId: '100', branchId: '20', status: 'ACTIVE', verificationStatus: 'VERIFIED', userStatus: 'ACTIVE', userRole: 'EMPLOYEE' }
 const actor = Object.freeze({ userId: '100', role: 'staff' })
 const period = { month: '2026-11', from: '2026-11-01', to: '2026-11-30', fromUtc: '2026-10-31 17:00:00.000', toUtc: '2026-11-30 17:00:00.000' }
 const row = (overrides = {}) => ({

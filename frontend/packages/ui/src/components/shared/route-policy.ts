@@ -9,6 +9,7 @@ export function validAreaPath(role: Role, path: string[]): boolean {
   if (["dang-nhap", "dang-ky", "ho-so"].includes(route)) return path.length === 1
   if (route === "don") return path.length === 2
   if (role === "customer") {
+    if(route === "thanh-toan")return path.length===1||(path.length===2&&path[1]==="ket-qua")
     if (["dich-vu", "dat-dich-vu"].includes(route)) return path.length <= 2
     if (route === "san-pham") return path.length <= 2
     if (["gio-hang", "thanh-toan-san-pham"].includes(route)) return path.length === 1

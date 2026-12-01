@@ -1,3 +1,4 @@
+import { requireVerifiedStaff } from './staff-eligibility.js'
 import { HttpError } from './errors.js'
 import { notificationDto } from './mapping.js'
 
@@ -12,9 +13,7 @@ export class StaffNotificationService {
   /** Same active-employee gate as jobs: suspended or unknown staff get no inbox. */
   async employee(actor) {
     const employee = await this.repository.findEmployeeByUserId(actor.userId)
-    if (!employee || employee.status !== 'ACTIVE' || employee.userStatus !== 'ACTIVE' || !['EMPLOYEE', 'STAFF'].includes(employee.userRole)) {
-      throw new HttpError(403, 'STAFF_INACTIVE', 'Tài khoản hoặc hồ sơ nhân viên không còn hoạt động.')
-    }
+    requireVerifiedStaff(employee)
     return employee
   }
 

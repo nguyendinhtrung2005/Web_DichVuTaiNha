@@ -1,3 +1,4 @@
+import {writeQaArtifact} from './task-storage.mjs';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { createRequire } from 'node:module';
@@ -68,7 +69,7 @@ try{
     const attestation={version:1,purpose:settings.purpose,host:'127.0.0.1',port:3309,database:settings.database,dataDirectory:actual.dataDirectory,serverUuid:actual.serverUuid,instanceId:secret.instanceId,allowFixtureWrites:true};
     await fs.writeFile(isolatedQaTarget.attestationFile,JSON.stringify(attestation,null,2),{flag:'wx',mode:0o600});
     const report={status:'PASS',database:settings.database,port:3309,tableCount:tables.length,applicationTables:tables.filter(t=>t.name!=='qa_migration_history').length,migrations:journal,automationEnabled:false,counts:counts[0],protectedInstancesContacted:false};
-    await fs.writeFile(root+'/reports/database-initialization.json',JSON.stringify(report,null,2),{flag:'wx'});console.log(JSON.stringify(report));
+    await writeQaArtifact('database-initialization.json',JSON.stringify(report,null,2),{flag:'wx'});console.log(JSON.stringify(report));
   }
 }catch(error){
   // Never echo SQL, driver messages, connection options, passwords or tokens.

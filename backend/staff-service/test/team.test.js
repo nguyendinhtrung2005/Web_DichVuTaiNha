@@ -7,7 +7,7 @@ import { createApp } from '../src/app.js'
 
 // Assignment/HTTP doubles only. No live MySQL, seed or business mutation.
 const own = { bookingId: '80', assignmentId: '12', employeeId: '9' }
-const row = (id = '12', employeeId = '9', status = 'ASSIGNED') => ({ id, bookingId: '80', employeeId, status, employeeStatus: 'ACTIVE', userStatus: 'ACTIVE', userRole: 'EMPLOYEE' })
+const row = (id = '12', employeeId = '9', status = 'ASSIGNED') => ({ id, bookingId: '80', employeeId, status, employeeStatus: 'ACTIVE', verificationStatus: 'VERIFIED', userStatus: 'ACTIVE', userRole: 'EMPLOYEE' })
 const summary = rows => staffTeamSummary(rows, own)
 
 test('single employee counts are real observations, never an inferred one-person requirement', () => {
@@ -71,7 +71,7 @@ test('team SQL rechecks own employee/assignment/booking together and has no writ
 function fixture() {
   const rows = [row(), row('13', '10')], calls = []
   const repository = {
-    async findEmployeeByUserId(userId) { return { id: userId === '100' ? '9' : '10', status: 'ACTIVE', userStatus: 'ACTIVE', userRole: 'EMPLOYEE' } },
+    async findEmployeeByUserId(userId) { return { id: userId === '100' ? '9' : '10', status: 'ACTIVE', verificationStatus: 'VERIFIED', userStatus: 'ACTIVE', userRole: 'EMPLOYEE' } },
     async findJob(employeeId, assignmentId) { const value = rows.find(r => r.id === assignmentId && r.employeeId === employeeId); return value ? { ...value, bookingStatus: 'CONFIRMED', checkInAt: null, checkOutAt: null, scheduledStart: null, scheduledEnd: null, assignedAt: null } : null },
     async getBookingItems() { return new Map() },
     async findTeamRoster(employeeId, assignmentId, bookingId) { calls.push([employeeId, assignmentId, bookingId]); return rows },
@@ -129,7 +129,7 @@ test('detail attaches only authoritative staffing count/policy while keeping mem
 test('Staff passes the freshly fetched Order context to the guarded client before starting, not a browser capability flag',async()=>{
  const context={id:'80',staffing:{version:'STAFFING_V1'}};let forwarded;
  const assignment={id:'12',bookingId:'80',status:'ACCEPTED',bookingStatus:'CONFIRMED',checkInAt:null,checkOutAt:null};
- const repository={async findEmployeeByUserId(){return{id:'9',status:'ACTIVE',userStatus:'ACTIVE',userRole:'EMPLOYEE'};},async withLockedAssignment(employeeId,assignmentId,callback){return callback({assignment,async updateStatus(status,at){return{...assignment,status,checkInAt:at};}});}};
+ const repository={async findEmployeeByUserId(){return{id:'9',status:'ACTIVE',verificationStatus:'VERIFIED',userStatus:'ACTIVE',userRole:'EMPLOYEE'};},async withLockedAssignment(employeeId,assignmentId,callback){return callback({assignment,async updateStatus(status,at){return{...assignment,status,checkInAt:at};}});}};
  const orderClient={async getAssignmentTransition(){return null;},async getBookingDetail(){return context;},async applyAssignmentTransition(op,options){forwarded=options.context;return{bookingId:'80',occurredAt:'2026-11-23T01:00:00.000Z',booking:{id:'80',status:'IN_PROGRESS'}};},async ackAssignmentTransition(){return true;}};
  const service=new StaffJobService({repository,orderClient,orderReadEnabled:true});const result=await service.performTransition({userId:'100'},'12','IN_PROGRESS','synthetic-start');
  assert.equal(forwarded,context);assert.equal(result.httpStatus,200);

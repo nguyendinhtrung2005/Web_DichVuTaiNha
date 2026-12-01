@@ -1,3 +1,5 @@
+> Bàn giao 01/12/2026: hướng dẫn cài mới và trạng thái hiện hành tại [SETUP_LOCAL](../docs/SETUP_LOCAL.md) và [PROJECT_STATUS](../docs/PROJECT_STATUS.md). Các tài khoản/cổng/kết quả cũ dưới đây là lịch sử; không phải credentials MySQL QA hiện hành.
+
 # CleanHome – ba website Customer, Staff và Admin
 
 > Bản tích hợp giữ luồng Customer làm mặc định và bổ sung chức năng Admin. Automation 006 mặc định OFF; chức năng Admin phụ thuộc schema mới chỉ khả dụng khi Backend xác nhận đủ schema và quyền truy cập, nếu thiếu phải được khóa hoặc báo lỗi rõ ràng. Kết quả unit không thay thế kiểm thử MySQL và E2E thực tế.

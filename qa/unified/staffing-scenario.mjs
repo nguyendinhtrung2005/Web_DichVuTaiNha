@@ -1,3 +1,4 @@
+import {writeQaArtifact} from './task-storage.mjs';
 // Actual localhost HTTP and isolated MySQL. Writes use Customer/Admin/Staff APIs only.
 import fs from 'node:fs/promises';
 import assert from 'node:assert/strict';
@@ -58,4 +59,4 @@ try{
  for(const [method,url]of [['GET',nativeOrder+'/internal/v1/assignment-transitions/pending?limit=20'],['PUT',nativeOrder+'/internal/v1/bookings/1/assignment-transitions/'+'0'.repeat(64)],['GET',nativeOrder+'/internal/v1/bookings/1/assignment-transitions/'+'0'.repeat(64)],['POST',nativeOrder+'/internal/v1/bookings/1/assignment-transitions/'+'0'.repeat(64)+'/acknowledgement']]){const r=await request(url,{method,...(method!=='GET'?{body:{}}:{})});check('Journal '+method+' rejects missing internal credential',r.status===401,r.status);}
  report.status='PASS';delete report.lastErrorCode;delete report.lastHttp;
 }catch(error){report.status='FAIL';report.stage=stage;report.failureCode=error.code||(/^[A-Z0-9_]+$/.test(error.message)?error.message:'QA_STAFFING_SCENARIO_FAILED');}
-finally{await pool.end();await fs.writeFile(qaRoot+'/reports/staffing-scenario.json',JSON.stringify(report,null,2));console.log(JSON.stringify(report));if(report.status!=='PASS')process.exitCode=1;}
+finally{await pool.end();await writeQaArtifact('staffing-scenario.json',JSON.stringify(report,null,2));console.log(JSON.stringify(report));if(report.status!=='PASS')process.exitCode=1;}

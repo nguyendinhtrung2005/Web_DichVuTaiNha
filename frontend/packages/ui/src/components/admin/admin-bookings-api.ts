@@ -149,7 +149,7 @@ export async function listAdminBookings(filters: AdminBookingFilters): Promise<B
     limit: String(filters.pageSize),
   })
   for (const [key, value] of Object.entries(filters)) {
-    if (key !== "page" && key !== "pageSize" && value) query.set(key, String(value))
+    if (key !== "page" && key !== "pageSize" && value) query.set(key, key === "status" ? String(value).toLowerCase() : String(value))
   }
   const result = await request<AdminOrderPage>(`/admin/orders?${query}`)
   return {

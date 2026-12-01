@@ -10,6 +10,7 @@ export const STAFF_NAVIGATION = [
 
 /** Extra desktop/Sheet destinations; the five mobile bottom-nav slots stay unchanged. */
 export const STAFF_SECONDARY_NAVIGATION = [
+  { href: "/giao-san-pham", label: "Giao sản phẩm", icon: ClipboardListIcon, group: "Công việc" },
   { href: "/thu-nhap", label: "Thu nhập", icon: WalletCardsIcon, group: "Cá nhân" },
   { href: "/khu-vuc", label: "Khu vực & ca làm", icon: MapPinIcon, group: "Cá nhân" },
   { href: "/thanh-tich", label: "Thành tích & đánh giá", icon: AwardIcon, group: "Cá nhân" },
@@ -21,7 +22,7 @@ export const STAFF_FOOTER_NAVIGATION = [
 ] as const
 
 export function staffSidebarNavigationActive(href: string, route: string): boolean {
-  return ["thu-nhap", "khu-vuc", "thanh-tich", "cai-dat"].includes(route) ? href === "/" + route : staffNavigationActive(href, route)
+  return ["giao-san-pham", "thu-nhap", "khu-vuc", "thanh-tich", "cai-dat"].includes(route) ? href === "/" + route : staffNavigationActive(href, route)
 }
 
 export function staffNavigationActive(href: string, route: string): boolean {

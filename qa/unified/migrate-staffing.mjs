@@ -1,3 +1,4 @@
+import {writeQaArtifact} from './task-storage.mjs';
 // Additive migration 007 ONLY on the attested, disposable Unified QA. Never imports/reinitializes a database.
 import fs from 'node:fs/promises';
 import path from 'node:path';
@@ -31,4 +32,4 @@ try{
   if(['users','bookings','assignments'].some(k=>report.after[k]!==report.before[k])||report.after.legacyBookings!==report.after.bookings)throw Error('QA_007_DATA_BASELINE_CHANGED');report.status='PASS';
  }
 }catch(error){report.status=report.appliedStatements?'PARTIAL':'BLOCKED';report.code=typeof error.code==='string'?error.code:typeof error.message==='string'&&/^[A-Z0-9_]+$/.test(error.message)?error.message:'QA_007_FAILED';process.exitCode=1;}
-finally{if(connection)await connection.end().catch(()=>{});await fs.writeFile(qaRoot+'/reports/staffing-migration-'+(process.argv[2]==='--apply-approved-007'?'apply':'preflight')+'.json',JSON.stringify(report,null,2),{flag:'wx'});console.log(JSON.stringify(report));}
+finally{if(connection)await connection.end().catch(()=>{});await writeQaArtifact('staffing-migration-'+(process.argv[2]==='--apply-approved-007'?'apply':'preflight')+'.json',JSON.stringify(report,null,2),{flag:'wx'});console.log(JSON.stringify(report));}

@@ -1,0 +1,124 @@
+{
+  "date": "2026-11-26",
+  "scope": "Admin accounts/services/reviews read-only integration",
+  "baselineMatrix": "qa/unified/demo-acceptance-20261126.json",
+  "acceptedBusinessBaseline": {
+    "cash": "CASH_FULL_E2E_REAL_PASS retained",
+    "fullflow36": "FULLFLOW_E2E_REAL_PASS retained; cleaned",
+    "legacyRows": 337,
+    "migration008": "APPLIED; no rerun"
+  },
+  "contract": "backend/docs/admin-directory-readonly-v1.md",
+  "evidenceRoot": "D:\\CleanHome_Unified_QA_Tasks\\admin-api-20261126-ae5d9b31",
+  "status": "PARTIAL",
+  "tests": {
+    "backendMockPass": 53,
+    "frontendMockPass": 41,
+    "adminTypecheck": "PASS",
+    "apiMySql": "API_REAL_PASS",
+    "adminBuild": "NOT_RUN",
+    "browser": "NOT_RUN_NO_FRESH_ADMIN_BUILD",
+    "qaDiagnosticsPurePass": 4,
+    "apiRealChecks": 39,
+    "actualRows": {
+      "accounts": 4,
+      "services": 1,
+      "reviews": 0
+    },
+    "legacyRowsVerified": 337,
+    "adminBuildReason": "BLOCKED_RAM_HEADROOM_FOR_BUILD",
+    "adminBuildThreeRamGiB": [
+      4.773,
+      4.81,
+      4.821
+    ],
+    "helperChromeTransport": "HELPER_BROWSER_TRANSPORT_REAL_PASS",
+    "freshFrontendWriteE2E": "NOT_RUN_REQUIRES_SEPARATE_FIXTURE_APPROVAL"
+  },
+  "functions": [
+    {
+      "feature": "Accounts",
+      "readPath": "/api/v1/admin/accounts",
+      "provider": "User",
+      "ui": "AdminDirectory in API mode; original demo only if API disabled",
+      "database": "users",
+      "authorization": "Admin JWT/introspection and Admin CORS origin",
+      "readStatus": [
+        "MOCK_PASS",
+        "API_REAL_PASS"
+      ],
+      "writeStatus": "BLOCKED_CONTRACT",
+      "remaining": "Credential/bootstrap, lock/invalidation/audit/version contract and approved fixtures",
+      "browserStatus": "NOT_RUN_NO_FRESH_ADMIN_BUILD"
+    },
+    {
+      "feature": "Services",
+      "readPath": "/api/v1/admin/services",
+      "provider": "Catalog",
+      "ui": "AdminDirectory in API mode; original demo only if API disabled",
+      "database": "services/service_categories",
+      "authorization": "Admin JWT/introspection and Admin CORS origin",
+      "readStatus": [
+        "MOCK_PASS",
+        "API_REAL_PASS"
+      ],
+      "writeStatus": "BLOCKED_CONTRACT",
+      "remaining": "Canonical write DTO and snapshot/version/idempotency audit; approved fixtures",
+      "browserStatus": "NOT_RUN_NO_FRESH_ADMIN_BUILD"
+    },
+    {
+      "feature": "Reviews",
+      "readPath": "/api/v1/admin/reviews",
+      "provider": "Review",
+      "ui": "AdminDirectory in API mode; original demo only if API disabled",
+      "database": "reviews",
+      "authorization": "Admin JWT/introspection and Admin CORS origin",
+      "readStatus": [
+        "MOCK_PASS",
+        "API_REAL_PASS"
+      ],
+      "writeStatus": "BLOCKED_CONTRACT_SCHEMA",
+      "remaining": "Moderation columns/audit and Customer exclusion contract; nonempty approved fixture",
+      "browserStatus": "NOT_RUN_NO_FRESH_ADMIN_BUILD",
+      "realScope": "Empty list and filters only; no nonempty/moderation real-case permission"
+    }
+  ],
+  "flagsChanged": false,
+  "newBusinessFixturesCreated": false,
+  "deferred": [
+    "Google provider credentials",
+    "Bank receiving config",
+    "VNPay Sandbox merchant/IPN credentials"
+  ],
+  "qaHelperOriginalFailure": {
+    "file": "phase-staff-lifecycle-live2213.json",
+    "path": "/thu-nhap",
+    "status": "FAIL retained",
+    "rootCause": "NOT_DETERMINED; original method/transport error were not recorded",
+    "businessFailureNotAssumed": true,
+    "diagnosticCode": -32602,
+    "reproducedMethod": "GET; Fetch.continueRequest after explicit abort",
+    "reproducerIsApplicationE2E": false,
+    "originalCauseStillUnknown": true,
+    "futureDiagnosticFields": [
+      "cdpMethod",
+      "cdpCode"
+    ],
+    "rawProtocolMessagesOrParamsLogged": false
+  },
+  "qaEndState": "QA_SHUTDOWN_REAL_PASS",
+  "database": {
+    "port": 3309,
+    "schema": "cleanhome_unified_qa_20261123",
+    "businessWrites": 0,
+    "newFixtureRows": 0,
+    "legacyRows": 337,
+    "legacyPkAndContentUnchanged": true,
+    "dataSHA256": "874dda7bc06c178c2cbb24cf32a3c1187cb12358941a0b65b1908a2a70a703fa",
+    "foreignKeys": 72,
+    "checks": 29,
+    "schemaUnchanged": true,
+    "migration008": "APPLIED retained"
+  },
+  "nextIteration": "qa/unified/admin-crud-acceptance-20261127.json"
+}

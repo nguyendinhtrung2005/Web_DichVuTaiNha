@@ -39,7 +39,10 @@ function encoded(metadata) {
 }
 
 export class MysqlOrderRepository {
-  constructor(pool) { this.pool = pool; this.pendingCursor = '0' }
+  constructor(pool, {employeeWorkload} = {}) {
+    this.pool = pool; this.pendingCursor = '0'; this.employeeWorkload = employeeWorkload;
+    if (employeeWorkload) { if (employeeWorkload.version !== 1 || typeof employeeWorkload.withLease !== 'function' || typeof employeeWorkload.assertAvailable !== 'function') throw new Error('EMPLOYEE_WORKLOAD_PROTOCOL_NOT_READY'); employeeWorkload.assertReady(); }
+  }
 
   async connection(callback) {
     let connection, discarded = false
@@ -105,10 +108,11 @@ export class MysqlOrderRepository {
 
   async transactOperation(operation, callback) {
     return this.connection(async (connection, discard) => {
+      const execute = async discardConnection => {
       // MySQL advisory lock names have a 64-character limit. Hash the namespace
       // together with operationId to serialize reuse across different bookings.
       const lockName = createHash('sha256').update('cleanhome-order\0' + operation.id).digest('hex')
-      let locked = false, lockResolved = false, began = false, destroy = false
+      let locked = false, lockResolved = false, began = false, beginSent = false, commitSent = false, destroy = false
       try {
         const [locks] = await connection.execute('SELECT GET_LOCK(?, 1) AS acquired', [lockName])
         lockResolved = true
@@ -116,7 +120,7 @@ export class MysqlOrderRepository {
         locked = true
         await connection.query('SET TRANSACTION ISOLATION LEVEL READ COMMITTED')
         await connection.query('SET SESSION innodb_lock_wait_timeout = 2')
-        await connection.beginTransaction(); began = true
+        beginSent = true; await connection.beginTransaction(); began = true
         // Staff holds its assignment row while waiting for this REST response.
         // Lock only the Order-owned booking; never FOR UPDATE its assignments.
         const [bookings] = await connection.execute('SELECT id, status'+(this.staffingAvailable?', required_staff_count AS requiredStaffCount, staffing_snapshot AS staffingSnapshot':'')+' FROM bookings WHERE id = ? FOR UPDATE', [operation.bookingId])
@@ -134,6 +138,7 @@ export class MysqlOrderRepository {
           assignments: assignments.map(assignmentRow),
           historyRows: historyRows.map(historyRow),
           matchingHistoryRows: matchingHistoryRows.map(historyRow),
+          ...(this.employeeWorkload ? { assertEmployeeAvailable: () => this.employeeWorkload.assertAvailable(connection, {employeeId: operation.employeeId, userId: operation.actorUserId, excludeBookingAssignmentId: operation.assignmentId}) } : {}),
           setBookingStatus: async status => {
             if (!booking) throw new OrderError(404, 'BOOKING_NOT_FOUND', 'Không tìm thấy đơn dịch vụ.')
             if (!['PENDING', 'CONFIRMED', 'IN_PROGRESS', 'COMPLETED', 'CANCELLED'].includes(status)) throw new OrderError(500, 'INVALID_JOURNAL', 'Trạng thái đơn không hợp lệ.')
@@ -158,9 +163,10 @@ export class MysqlOrderRepository {
           },
         }
         const result = await callback(tx)
-        await connection.commit(); began = false
+        commitSent = true; await connection.commit(); began = false
         return result
       } catch (error) {
+        if (commitSent || (beginSent && !began)) { destroy = true; throw unavailable() }
         if (began) {
           try { await connection.rollback() } catch { destroy = true }
         }
@@ -173,7 +179,14 @@ export class MysqlOrderRepository {
           } catch { destroy = true }
         }
         // A connection with an uncertain advisory lock must never re-enter pool.
-        if (destroy || !lockResolved) discard()
+        if (destroy || !lockResolved) discardConnection()
+      }
+      };
+      if (!this.employeeWorkload) return execute(discard);
+      try { return await this.employeeWorkload.withLease(connection, {actorUserId: operation.actorUserId}, lease => execute(lease.discard), {discard}); }
+      catch (error) {
+        if (!(error instanceof OrderError) && [409,503].includes(error?.status) && typeof error.code === 'string' && error.code.startsWith('EMPLOYEE_WORKLOAD_')) throw new OrderError(error.status,error.code,error.code);
+        throw error;
       }
     })
   }

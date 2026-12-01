@@ -43,6 +43,8 @@ export class OrderContextService {
           context.cancellationPending = false; label = event.status === 'approved' ? 'Yêu cầu hủy được duyệt' : 'Yêu cầu hủy bị từ chối';
         }
       }
+      if (event?.version === 1 && event.type === 'ADMIN_STAFF_REPLACED') label = 'Đội thực hiện đã được cập nhật';
+      if (event?.version === 1 && event.type === 'ADMIN_STAFF_RESCHEDULED') label = 'Lịch dịch vụ đã đổi, cần xác nhận lại';
       // Staff history does not expose raw notes, internal actor ids, customer PII or journal metadata.
       context.history.push({ at: at.toISOString(), label, by: 'CleanHome' });
     }

@@ -134,7 +134,7 @@ export function refreshCustomerData(force = false): Promise<void> {
         next.orders = orders.map(normalizeOrder)
         // The schema has no payment creation timestamp; an empty value is never a fabricated date.
         next.payments = payments.map((payment) => ({ ...payment, createdAt: payment.createdAt ?? '' }))
-        next.reviews = reviews.map((review) => ({ ...review, serviceRating: review.rating, staffRating: review.rating, hidden: false }))
+        next.reviews = reviews.map((review) => ({ ...review, serviceRating: review.rating, staffRating: review.rating, hidden: review.moderationState !== "APPROVED" }))
       }
       if (current !== generation || !isCustomerSessionCurrent(scope)) return
       state = next

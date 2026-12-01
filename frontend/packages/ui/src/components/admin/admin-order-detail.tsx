@@ -21,6 +21,7 @@ import { adminOrderService, type AdminMutationResult } from "./admin-order-servi
 import { AdminEmpty, AdminError, AdminPageHeader, formatAdminTime, getAdminDataError, localDateKey } from "./admin-shared"
 
 import { AdminStaffingPlanCard } from './admin-staffing-plan'
+import { ServiceCancellationCard } from '../shared/service-cancellation-card'
 
 type DialogKind = "confirm" | "edit" | "assign" | "approve" | "reject" | "paid"
 type Draft = { schedule: string; address: string; phone: string; request: string; staff: string; reason: string }
@@ -264,6 +265,7 @@ function AdminApiOrderDetail({ id }: { id: string }) {
   const [refresh, setRefresh] = useState(0)
   const [optionsFor, setOptionsFor] = useState("")
   const [staffingFrozen, setStaffingFrozen] = useState(false)
+  const [cancellationAvailable, setCancellationAvailable] = useState<boolean | null>(null)
 
   useEffect(() => {
     const controller = new AbortController()
@@ -348,6 +350,7 @@ function AdminApiOrderDetail({ id }: { id: string }) {
       {error && <p role="alert" className="m-0 rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-800">{error}</p>}
     </CardContent></Card>
 
+    <ServiceCancellationCard key={`cancellation:${order.id}`} bookingId={order.id} role="admin" revision={`${order.status}:${order.scheduledAt}:${order.cancelRequest?.status ?? ""}`} onSaved={() => setRefresh(value => value + 1)} onAvailability={setCancellationAvailable} />
     <AdminStaffingPlanCard key={order.id} order={order} onSaved={() => setRefresh(value => value + 1)} onLocked={setStaffingFrozen} />
     <Card className="rounded-2xl shadow-none ring-border"><CardHeader><h2 className="m-0 text-lg font-semibold">Xử lý và điều phối</h2></CardHeader><CardContent className="space-y-5">
       {staffingFrozen && <p className="m-0 text-sm text-muted-foreground">Kế hoạch đội đã khóa. Các thao tác thay đổi đơn chưa được hỗ trợ cho kế hoạch này.</p>}
@@ -372,12 +375,12 @@ function AdminApiOrderDetail({ id }: { id: string }) {
           onClick={() => void run({ action: "update", reason: reason.trim(), address: address.trim(), phone: phone.trim(), specialRequest })}>Lưu thông tin liên hệ</Button>
         <Button variant="outline" disabled={busy || !reason.trim()} onClick={() => void run({ action: "needs-admin", reason: reason.trim() })}>Chờ admin xử lý</Button>
         <Button variant="outline" disabled={busy || !reason.trim() || !branchId} onClick={() => void run({ action: "needs-dispatch", reason: reason.trim() })}>Cần điều phối</Button>
-        {order.cancelRequest?.status === "pending" && <>
+        {cancellationAvailable === false && order.cancelRequest?.status === "pending" && <>
           <Button variant="destructive" disabled={busy || !reason.trim()} onClick={() => void run({ action: "resolve-cancellation", reason: reason.trim(), approve: true }, true)}>Duyệt yêu cầu hủy</Button>
           <Button variant="outline" disabled={busy || !reason.trim()} onClick={() => void run({ action: "resolve-cancellation", reason: reason.trim(), approve: false })}>Từ chối yêu cầu hủy</Button>
         </>}
-        <Button variant="destructive" disabled={busy || !reason.trim()} onClick={() => void run({ action: "reject", reason: reason.trim() }, true)}>Từ chối đơn</Button>
-        <Button variant="destructive" disabled={busy || !reason.trim()} onClick={() => void run({ action: "cancel", reason: reason.trim() }, true)}>Hủy đơn</Button>
+        {cancellationAvailable === false && <Button variant="destructive" disabled={busy || !reason.trim()} onClick={() => void run({ action: "reject", reason: reason.trim() }, true)}>Từ chối đơn</Button>}
+        {cancellationAvailable === false && <Button variant="destructive" disabled={busy || !reason.trim()} onClick={() => void run({ action: "cancel", reason: reason.trim() }, true)}>Hủy đơn</Button>}
       </div>
       <div className="grid gap-4 sm:grid-cols-2">
         <Field label="Địa chỉ mới"><Input value={address} onChange={(event) => setAddress(event.target.value)} disabled={busy} /></Field>

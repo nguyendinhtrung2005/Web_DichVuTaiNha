@@ -16,9 +16,11 @@ test('Customer history strips native Staff journal internals and actor identifie
  const order=await readOrder(note);assert.equal(order.history[0].note,undefined);assert.equal(order.history[0].by,'Đội thực hiện');assert.equal(JSON.stringify(order.history).includes('synthetic-operation'),false);
 });
 test('staffing audit and completion become business labels without raw policy metadata',async()=>{
- for(const type of ['ADMIN_STAFFING_CONFIRMED','STAFF_TEAM_COMPLETED']){const order=await readOrder(JSON.stringify({version:1,type,planId:'synthetic-plan-id',reason:'Internal synthetic reason'}));assert.equal(order.history[0].note,undefined);assert.equal(JSON.stringify(order.history).includes('synthetic-plan-id'),false);}
+ for(const type of ['ADMIN_STAFFING_CONFIRMED','ADMIN_STAFF_REPLACED','ADMIN_STAFF_RESCHEDULED','STAFF_TEAM_COMPLETED']){const order=await readOrder(JSON.stringify({version:1,type,planId:'synthetic-plan-id',reason:'Internal synthetic reason'}));assert.equal(order.history[0].note,undefined);assert.equal(JSON.stringify(order.history).includes('synthetic-plan-id'),false);}
 });
 test('authorized Customer cancellation notes and legacy business notes remain readable',async()=>{
  const reason='Synthetic cancellation request';const request=await readOrder(JSON.stringify({version:1,type:'CUSTOMER_CANCEL_REQUESTED',reason}));assert.equal(request.history[0].note,reason);assert.equal(request.cancelRequest.status,'pending');
  const legacy=await readOrder('Synthetic legacy business note');assert.equal(legacy.history[0].note,'Synthetic legacy business note');
 });
+
+test('cancellation decisions expose only public reason, never receipt, hash, assignment or internal actor fields',async()=>{for(const kind of ['CANCELLED','REJECTED']){const reason='Synthetic public Admin response',order=await readOrder(JSON.stringify({version:1,type:'ADMIN_SERVICE_CANCELLATION_DECIDED',reason,operationId:'internal-operation',actorUserId:'7',requestHash:'internal-request-hash',cancellationReceipt:{kind,operationId:'internal-operation',cancelledAssignmentIds:['11','12'],staffingPlanId:'internal-plan'}}));assert.equal(order.history[0].note,reason);assert.equal(order.history[0].by,'Quản trị viên');for(const field of ['internal-operation','actorUserId','internal-request-hash','cancelledAssignmentIds','internal-plan','cancellationReceipt'])assert.equal(JSON.stringify(order.history).includes(field),false)}})

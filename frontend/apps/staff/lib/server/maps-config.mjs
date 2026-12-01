@@ -1,3 +1,5 @@
+import { googleMapsBrowserConfig } from '../../../../packages/core/src/google-maps-config.mjs'
+
 const osmTiles = 'https://tile.openstreetmap.org/{z}/{x}/{y}.png'
 const loopback = new Set(['localhost', '127.0.0.1', '[::1]'])
 
@@ -13,6 +15,8 @@ function publicUrl(value) {
 /** Browser-visible tile configuration only. No server credential belongs here. */
 export function staffMapsConfig(env = process.env) {
   if (env.STAFF_MAPS_ENABLED === 'false') return null
+  if (env.STAFF_MAPS_PROVIDER === 'google') return googleMapsBrowserConfig(env)
+  if (env.STAFF_MAPS_PROVIDER && env.STAFF_MAPS_PROVIDER !== 'tiles') return null
   const configured = env.STAFF_MAP_TILE_URL
   const tileUrl = typeof configured === 'string' && configured.trim() ? configured.trim() : env.NODE_ENV === 'production' ? null : osmTiles
   if (!tileUrl || /\s/.test(tileUrl)) return null

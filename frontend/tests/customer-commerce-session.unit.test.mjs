@@ -13,7 +13,7 @@ function load(file, dependencies) {
   const source = readFileSync(new URL('../packages/' + file, import.meta.url), 'utf8');
   const compiled = ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText;
   const module = { exports: {} };
-  vm.runInNewContext(compiled, { module, exports: module.exports, require(name) { if (name in dependencies) return dependencies[name]; throw new Error('Unexpected dependency: ' + name); } });
+  vm.runInNewContext(compiled, { module, exports: module.exports, require(name) { if(name==='./product-cart-recovery')return load('core/src/product-cart-recovery.ts',dependencies); if(name==='./product-fulfillment')return load('core/src/product-fulfillment.ts',{}); if(name.endsWith('/payment-ledger')||name==='./payment-ledger')return {initiatePayment(){throw new Error('Legacy checkout must not invoke ledger')}}; if (name in dependencies) return dependencies[name]; throw new Error('Unexpected dependency: ' + name); } });
   return module.exports;
 }
 const user = (id) => ({ id, name: 'Synthetic ' + id, phone: '0391234567', role: 'customer' });

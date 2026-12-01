@@ -1,3 +1,4 @@
+import { requireVerifiedStaff } from './staff-eligibility.js'
 import { assignmentReadStatus } from '../../shared/assignment-read-status.js'
 import { HttpError } from './errors.js'
 
@@ -6,7 +7,7 @@ import { HttpError } from './errors.js'
 const schema = {
   users: { id: 'bigint', full_name: 'varchar', phone: 'varchar', role: 'varchar', status: 'varchar' },
   branches: { id: 'bigint', name: 'varchar', address_text: 'text', service_area: 'json', latitude: 'decimal', longitude: 'decimal', status: 'varchar' },
-  employees: { id: 'bigint', user_id: 'bigint', branch_id: 'bigint', status: 'varchar' },
+  employees: { id: 'bigint', user_id: 'bigint', branch_id: 'bigint', status: 'varchar', verification_status: 'varchar' },
   employee_availability: { id: 'bigint', employee_id: 'bigint', starts_at: 'timestamp', ends_at: 'timestamp', status: 'varchar' },
   assignments: { id: 'bigint', booking_id: 'bigint', employee_id: 'bigint', assigned_at: 'timestamp', check_in_at: 'timestamp', check_out_at: 'timestamp', status: 'varchar' },
   bookings: { id: 'bigint', customer_id: 'bigint', scheduled_start: 'timestamp', scheduled_end: 'timestamp', address_snapshot: 'json', status: 'varchar' },
@@ -15,6 +16,8 @@ const schema = {
   booking_status_history: { id: 'bigint', booking_id: 'bigint', changed_by: 'bigint', status: 'varchar', note: 'text', created_at: 'timestamp' },
   notifications: { id: 'bigint', user_id: 'bigint', booking_id: 'bigint', content: 'text', read_at: 'timestamp', created_at: 'timestamp' },
 }
+const unusableSessions = new WeakSet()
+const discardSession = connection => { if (unusableSessions.has(connection)) return; unusableSessions.add(connection); try { connection.destroy() } catch { /* Never release a session with unknown transaction state. */ } }
 const tables = Object.keys(schema)
 const placeholders = values => values.map(() => '?').join(', ')
 const notFound = () => new HttpError(404, 'JOB_NOT_FOUND', 'Không tìm thấy công việc được phân công cho bạn.')
@@ -57,9 +60,10 @@ export class MysqlStaffRepository {
       await connection.query("SET SESSION time_zone = '+00:00'")
       return await callback(connection)
     } catch (error) {
+      if (connection && (error.fatal || ['PROTOCOL_CONNECTION_LOST','ECONNRESET','ETIMEDOUT'].includes(error.code))) discardSession(connection)
       if (error instanceof HttpError) throw error
       throw new HttpError(503, 'DATABASE_UNAVAILABLE', 'Chưa kết nối hoặc xử lý được dữ liệu MySQL.')
-    } finally { connection?.release() }
+    } finally { if (connection && !unusableSessions.has(connection)) connection.release() }
   }
 
   async health() {
@@ -119,7 +123,7 @@ export class MysqlStaffRepository {
 
   async findEmployeeByUserId(userId) {
     return this.connection(async connection => {
-      const [rows] = await connection.execute(`SELECT e.id, e.user_id AS userId, e.branch_id AS branchId, e.status,
+      const [rows] = await connection.execute(`SELECT e.id, e.user_id AS userId, e.branch_id AS branchId, e.status, e.verification_status AS verificationStatus,
         u.status AS userStatus, u.role AS userRole FROM employees e
         JOIN users u ON u.id = e.user_id WHERE e.user_id = ? LIMIT 1`, [userId])
       const row = rows[0]
@@ -245,15 +249,20 @@ export class MysqlStaffRepository {
 
   async withLockedAssignment(employeeId, assignmentId, callback) {
     return this.connection(async connection => {
-      await connection.beginTransaction()
+      let transactionBegan = false, commitAttempted = false
       try {
+        await connection.beginTransaction()
+        transactionBegan = true
         // Do not join bookings in this locking statement: Order Service may need
         // that booking row while processing its REST command in the callback.
         const [locked] = await connection.execute('SELECT id, status FROM assignments WHERE employee_id = ? AND id = ? FOR UPDATE', [employeeId, assignmentId])
         if (!locked.length) throw notFound()
-        const [rows] = await connection.execute(`${jobSelect} WHERE a.employee_id = ? AND a.id = ? LIMIT 1`, [employeeId, assignmentId])
+        // Nonlocking eligibility projection avoids holding User/Employee locks across the Order REST call.
+        const eligibleJobSelect = jobSelect.replace('FROM assignments a', ', owner.status AS employeeStatus, owner.verification_status AS verificationStatus, actor.status AS userStatus, actor.role AS userRole FROM assignments a JOIN employees owner ON owner.id=a.employee_id JOIN users actor ON actor.id=owner.user_id')
+        const [rows] = await connection.execute(`${eligibleJobSelect} WHERE a.employee_id = ? AND a.id = ? LIMIT 1`, [employeeId, assignmentId])
         let current = job(rows[0])
         if (!current) throw notFound()
+        requireVerifiedStaff({status: rows[0].employeeStatus, verificationStatus: rows[0].verificationStatus, userStatus: rows[0].userStatus, userRole: rows[0].userRole})
         // The lock is the authoritative latest assignment state under InnoDB.
         current.status = locked[0].status
         const result = await callback({
@@ -270,10 +279,13 @@ export class MysqlStaffRepository {
             return { ...current }
           },
         })
+        commitAttempted = true
         await connection.commit()
         return result
       } catch (error) {
-        try { await connection.rollback() } catch { /* Preserve the original failure. */ }
+        if (!transactionBegan) { discardSession(connection); throw new HttpError(503, 'STAFF_TRANSACTION_BEGIN_UNCONFIRMED', 'Chưa xác nhận được transaction, không cập nhật phân công.') }
+        if (commitAttempted) { discardSession(connection); throw new HttpError(503, 'STAFF_COMMIT_OUTCOME_UNKNOWN', 'Chưa xác nhận được kết quả. Giữ nguyên mã thao tác để đối chiếu journal.') }
+        try { await connection.rollback() } catch { discardSession(connection); throw new HttpError(503, 'STAFF_ROLLBACK_UNCONFIRMED', 'Chưa xác nhận rollback. Cần đối chiếu trước khi thử lại.') }
         throw error
       }
     })

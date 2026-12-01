@@ -9,7 +9,7 @@ Phạm vi: phân công thủ công do Admin chốt; chỉ bật trong QA. Automa
 - Migration 007 thêm `bookings.required_staff_count`, `bookings.staffing_snapshot` và index assignment. Không backfill booking cũ. Không tự chạy migration khi khởi động.
 - Snapshot chứa version STAFFING_V1, planId, source ADMIN_EXPLICIT, count, cặp employeeIds/assignmentIds, branch/service, Admin và fingerprint request. Chỉ Admin nhận DTO đầy đủ; Staff chỉ nhận count, readiness và phần việc của chính mình.
 - Transaction chốt kế hoạch khóa booking, kiểm tra chưa có assignment, chi nhánh/dịch vụ active, kỹ năng đã xác minh, availability toàn ca và trùng lịch; khóa nhân viên theo thứ tự ID. Không ghi đè phân công cũ.
-- Cùng operationId/nội dung/actor trả kế hoạch cũ; đổi nội dung trả409 IDEMPOTENCY_CONFLICT. Kế hoạch đã chốt bị đóng băng. Chưa có luồng thay người hoặc đổi số lượng, kể cả trước khi bắt đầu; không tự mở khóa thao tác cũ.
+- Cùng operationId/nội dung/actor trả kế hoạch cũ; đổi nội dung trả409 IDEMPOTENCY_CONFLICT. Kế hoạch được giữ qua các revision và không thay đổi qua thao tác legacy. API thay nhân viên trước khi bắt đầu đã triển khai riêng, có expectedPlanId/idempotency/transaction; xem [staffing-changes.md](staffing-changes.md). Đổi số lượng, đổi lịch, hủy và thay người sau start vẫn bị khóa.
 
 ## Thực hiện và journal
 
@@ -36,5 +36,7 @@ Bốn endpoint nội bộ vẫn giữ GET/PUT `/internal/v1/bookings/:bookingId/
 
 QA đã kiểm chứng HTTP thật + MySQL3309 cho1/2 nhân viên, chặn bắt đầu sớm, DONE cá nhân, ACK cuối, retry trùng, A/B và journal. Fault injection ACK503 giữ pending; sau restart backend thật, concurrent retries hoàn tất đúng một lần. Fault503 là chủ động giả lập, không phải outage thật. Rollback/commit-failure injection bằng repository double là MOCK_PASS; không nhận là bằng chứng lỗi đĩa hoặc MySQL crash.
 
-UI Admin và chuỗi Customer → Admin → Staff → Customer đã REAL_PASS trên Chrome + MySQL3309 (cùng booking synthetic). F5/keyboard/responsive375/390/768/1440 và production-bundle smokePASS; chỉ các unit dùng double được ghi MOCK_PASS. Còn thiếu: chính sách thay người/đổi lịch/hủy sau khi chốt, deadlock/load/kill-MySQL recovery diện rộng và nghiệm thu production. Không đổi thu nhập, payout, payment/refund hay quyền Auth.
+UI Admin và chuỗi Customer → Admin → Staff → Customer đã REAL_PASS trên Chrome + MySQL3309 (cùng booking synthetic). F5/keyboard/responsive375/390/768/1440 và production-bundle smokePASS; chỉ các unit dùng double được ghi MOCK_PASS. Còn thiếu: thay người sau khi bắt đầu, đổi lịch/hủy sau khi chốt, deadlock/load/kill-MySQL recovery diện rộng và nghiệm thu production. Không đổi thu nhập, payout, payment/refund hay quyền Auth.
 Context history: repository ép session MySQL UTC. Chuỗi dateStrings dạng SQL được đổi rõ sang UTC; ISO phải có timezone. Regression chứng minh không lệch7giờ giữa hostUTC/Vietnam, từ chối ngày không tồn tại và datetime mơ hồ. Không sửa timestamp trong DB hoặc FSM.
+
+Đổi lịch và yêu cầu toàn bộ nhận lại đã có implementation riêng, mặc định OFF và chưa nghiệm thu MySQL/Chrome: [staffing-reschedule.md](staffing-reschedule.md). Không mở khóa thao tác legacy.

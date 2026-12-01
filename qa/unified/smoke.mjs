@@ -1,3 +1,4 @@
+import {writeQaArtifact} from './task-storage.mjs';
 import fs from 'node:fs/promises';
 import assert from 'node:assert/strict';
 import { createMysqlPool } from '../../backend/shared/mysql-pool.js';
@@ -35,4 +36,4 @@ try{
  const [counts]=await pool.query('SELECT (SELECT COUNT(*) FROM users) AS users,(SELECT COUNT(*) FROM bookings) AS bookings,(SELECT COUNT(*) FROM assignments) AS assignments');report.counts=counts[0];
  report.status=report.checks.some(c=>c.status==='FAIL')?'PARTIAL':'PASS';
 }catch(error){report.status='FAIL';report.failureCode=error.code||'QA_SMOKE_ASSERTION_FAILED';}
-finally{await pool.end();await fs.writeFile(qaRoot+'/reports/initial-smoke.json',JSON.stringify(report,null,2));console.log(JSON.stringify(report));if(report.status!=='PASS')process.exitCode=1;}
+finally{await pool.end();await writeQaArtifact('initial-smoke.json',JSON.stringify(report,null,2));console.log(JSON.stringify(report));if(report.status!=='PASS')process.exitCode=1;}

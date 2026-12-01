@@ -41,6 +41,8 @@ test('merged gateway preserves Customer, Admin and existing Staff routes and for
     ['GET', '/admin/orders?decisionState=NEEDS_ADMIN', 'order'],
     ['GET', '/admin/orders/1/options', 'order'],
     ['POST', '/admin/orders/1/decisions', 'order'],
+    ['POST', '/admin/orders/1/staffing/replacements', 'order'],
+    ['POST', '/admin/orders/1/staffing/reschedule', 'order'],
     ['GET', '/admin/reports/service-orders', 'order'],
     ['GET', '/staff/jobs', 'staff'],
     ['POST', '/staff/jobs/1/transitions', 'staff'],

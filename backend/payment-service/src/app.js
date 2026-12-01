@@ -1,3 +1,5 @@
+import {createPaymentV2Service} from './payment-v2-service.js';
+import {paymentV2Routes,withVnpayIpn} from './payment-v2-routes.js';
 import { createHttpApp, HttpError, reply } from '../../shared/http.js';
 import { enumValue, id, object, pagination } from '../../shared/validation.js';
 import { createAuthenticator, createInternalClient } from '../../shared/service-client.js';
@@ -19,9 +21,11 @@ async function ownedOrders(request, customerId) {
 
 export function createApp({ repository, config }) {
   const request = createInternalClient(config, 'payment');
-  return createHttpApp({
+  const service=createPaymentV2Service({repository,config});
+  return withVnpayIpn(createHttpApp({
     name: 'payment', config, authenticate: createAuthenticator(config, 'payment'),
     routes: [
+      ...paymentV2Routes(service),
       { method: 'GET', path: '/api/v1/payments', auth: 'customer', handler: async ({ principal, url }) =>
         reply(await repository.list(await ownedOrders(request, principal.sub), pagination(url))) },
       { method: 'POST', path: '/api/v1/orders/:id/payment-simulation', auth: 'customer', handler: async ({ principal, params, body }) => {
@@ -36,5 +40,5 @@ export function createApp({ repository, config }) {
         return reply(await repository.simulate(order, method));
       } },
     ],
-  });
+  }),service);
 }

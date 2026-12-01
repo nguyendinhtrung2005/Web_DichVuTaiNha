@@ -11,6 +11,7 @@ import { Skeleton } from "@/components/ui/skeleton"
 import { useStaffAuth } from "./staff-auth-session"
 import { StaffAppProviders } from "./staff-app-providers"
 import { StaffLayout } from "./staff-layout"
+import {StaffProductDeliveries} from "./staff-product-deliveries"
 import { StaffJobsRemote } from "./staff-jobs-remote"
 import { StaffDashboardRemote } from "./staff-dashboard-remote"
 import { StaffJobDetailRemote } from "./staff-job-detail-remote"
@@ -80,6 +81,7 @@ function StaffAuthScreen({ path, incomeDemoEnabled, profileDemoEnabled, notifica
   else if (!authenticated || authPage) content = <SessionLoading />
   else if (!route) content = <StaffDashboardRemote />
   else if (route === "thong-bao") content = <StaffNotifications demoEnabled={notificationsDemoEnabled} />
+  else if (route === "giao-san-pham") content = <StaffProductDeliveries />
   else if (route === "cong-viec") content = <StaffJobsRemote />
   else if (route === "lich-lam-viec") content = <StaffScheduleRemote />
   else if (route === "don") content = <StaffJobDetailRemote id={path[1] || ""} />

@@ -37,36 +37,73 @@ function validatePortalUser(value: unknown, role: "staff" | "admin"): User {
   return user as User
 }
 
-export async function refreshPortalSession(role: Role) {
-  if (!isPortalRole(role)) return
+let generation = 0
+let mutationBusy = false
+let refreshFlight: { role: "staff" | "admin"; generation: number; promise: Promise<void> } | null = null
+
+export function refreshPortalSession(role: Role): Promise<void> {
+  if (!isPortalRole(role) || mutationBusy) return Promise.resolve()
+  if (refreshFlight?.role === role && refreshFlight.generation === generation) return refreshFlight.promise
+  const request = ++generation
   state = { status: "loading", role, user: state.role === role ? state.user : null }
   emit()
-  try {
-    const user = validatePortalUser(await apiRequest<User>("/portal-auth/session"), role)
-    state = { status: "ready", role, user }
-  } catch (error) {
-    if (error instanceof ApiError && error.status === 401) {
-      state = { status: "ready", role, user: null }
-    } else {
-      state = { status: "unavailable", role, user: null, error: error instanceof Error ? error.message : "Chưa thể xác minh phiên đăng nhập." }
+  const promise = (async () => {
+    try {
+      const user = validatePortalUser(await apiRequest<User>("/portal-auth/session"), role)
+      if (request === generation) state = { status: "ready", role, user }
+    } catch (error) {
+      if (request !== generation) return
+      state = error instanceof ApiError && error.status === 401
+        ? { status: "ready", role, user: null }
+        : { status: "unavailable", role, user: null, error: error instanceof Error ? error.message : "Chưa thể xác minh phiên đăng nhập." }
+    } finally {
+      if (request === generation) emit()
+      if (refreshFlight?.generation === request) refreshFlight = null
     }
-  }
-  emit()
+  })()
+  refreshFlight = { role, generation: request, promise }
+  return promise
 }
 
 export async function loginPortal(role: Role, identifier: string, password: string) {
   if (!isPortalRole(role)) throw new ApiError("Vai trò đăng nhập không hợp lệ.", 400, "INVALID_ROLE")
-  const user = validatePortalUser(await apiRequest<User>("/portal-auth/login", {
-    method: "POST",
-    body: JSON.stringify({ role, identifier, password }),
-  }), role)
-  state = { status: "ready", role, user }
+  if (mutationBusy) throw new ApiError("Đang xử lý phiên đăng nhập. Vui lòng chờ.", 409, "AUTH_OPERATION_IN_PROGRESS")
+  mutationBusy = true
+  const request = ++generation
+  refreshFlight = null
+  state = { status: "loading", role, user: null }
   emit()
-  return user
+  try {
+    const user = validatePortalUser(await apiRequest<User>("/portal-auth/login", {
+      method: "POST", body: JSON.stringify({ role, identifier, password }),
+    }), role)
+    if (request !== generation) throw new ApiError("Phiên đã thay đổi. Vui lòng xác minh lại.", 409, "AUTH_SESSION_CHANGED")
+    state = { status: "ready", role, user }
+    emit()
+    return user
+  } catch (error) {
+    if (request === generation) {
+      state = { status: "unavailable", role, user: null, error: "Chưa thể xác minh phiên đăng nhập." }
+      emit()
+    }
+    throw error
+  } finally { mutationBusy = false }
 }
 
 export async function logoutPortal() {
-  await apiRequest<{ loggedOut: boolean }>("/auth/logout", { method: "POST", body: "{}" })
-  state = { status: "ready", role: state.role, user: null }
-  emit()
+  if (mutationBusy) throw new ApiError("Đang xử lý phiên đăng nhập. Vui lòng chờ.", 409, "AUTH_OPERATION_IN_PROGRESS")
+  mutationBusy = true
+  const request = ++generation, role = state.role
+  refreshFlight = null
+  try {
+    const result = await apiRequest<{ loggedOut: boolean }>("/auth/logout", { method: "POST", body: "{}" })
+    if (result?.loggedOut !== true) throw new ApiError("Chưa xác nhận được đăng xuất. Vui lòng kiểm tra lại phiên.", 502, "INVALID_RESPONSE")
+    if (request === generation) { state = { status: "ready", role, user: null }; emit() }
+  } catch (error) {
+    if (request === generation) {
+      state = { status: "unavailable", role, user: null, error: "Chưa thể xác nhận đăng xuất. Vui lòng kiểm tra lại phiên." }
+      emit()
+    }
+    throw error
+  } finally { mutationBusy = false }
 }

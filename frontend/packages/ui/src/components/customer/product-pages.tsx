@@ -1,9 +1,14 @@
 "use client"
+import {ProductDeliveryTimeline} from "./product-delivery-timeline"
+import {productDeliveryLabels} from "@cleanhome/core"
+import {PaymentLedgerPanel} from './payment-ledger-panel'
+import {checkedCheckoutUrl} from '@/lib/payment-ledger'
+import type {CheckoutMethod,PaymentFlow} from '@/lib/payment-ledger'
 
 import { CheckoutPayment } from "./checkout-payment"
 import { CustomerImage } from "./customer-image"
 
-import { useCallback, useEffect, useMemo, useState, useSyncExternalStore, type FormEvent } from "react"
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type FormEvent } from "react"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
 import { toast } from "sonner"
@@ -107,8 +112,10 @@ function PendingPurchaseNotice({ onResolved }: { onResolved?: (order: ProductOrd
   const purchase = useSyncExternalStore(subscribeProductPurchase, getProductPurchaseSnapshot, getServerProductPurchaseSnapshot)
   const [error, setError] = useState("")
   const pending = purchase.pending
-  if (!pending || !user || pending.customerId !== user.id) return null
-  return <section className="mb-6 rounded-2xl border border-amber-200 bg-amber-50 p-5" aria-label="Khôi phục yêu cầu sản phẩm"><h2 className="m-0 text-lg font-semibold">Có yêu cầu sản phẩm chưa xác nhận</h2><p className="mt-3 text-sm leading-6">Yêu cầu đã gửi gồm {pending.items.length} sản phẩm, liên hệ {pending.contact.name}. Bạn có thể kiểm tra lại đúng yêu cầu này dù đã thay đổi giỏ hàng hoặc thông tin liên hệ. Hệ thống sẽ dùng lại mã yêu cầu để tránh tạo đơn trùng.</p><Button variant="outline" disabled={purchase.busy} onClick={async () => {
+  if(!user||pending&&pending.customerId!==user.id)return null
+  if(purchase.persistenceError)return <p role="alert" className="rounded-xl border p-4">{purchase.persistenceError}</p>
+  if(!pending&&!purchase.recoveryReference)return null
+  return <section className="mb-6 rounded-2xl border border-amber-200 bg-amber-50 p-5" aria-label="Khôi phục yêu cầu sản phẩm"><h2 className="m-0 text-lg font-semibold">Có yêu cầu sản phẩm chưa xác nhận</h2><p className="mt-3 text-sm leading-6">{pending?<>Yêu cầu đã gửi gồm {pending.items.length} sản phẩm, liên hệ {pending.contact.name}. Kiểm tra cùng mã yêu cầu để tránh tạo đơn trùng.</>:<>Có tham chiếu yêu cầu được giữ qua lần tải lại trang. Chỉ đọc lại kết quả, không tự gửi một đơn mới.</>}</p><Button variant="outline" disabled={purchase.busy} onClick={async () => {
     setError("")
     try {
       const order = await retryPendingProductOrder(user.id)
@@ -301,12 +308,15 @@ export function ProductCheckoutPage() {
   const [submitting, setSubmitting] = useState(false)
   const [submitError, setSubmitError] = useState("")
   const [created, setCreated] = useState<ProductOrder | null>(null)
-  const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>("cash")
+  const [paymentMethod, setPaymentMethod] = useState<CheckoutMethod>("cash")
+  const [paymentReady,setPaymentReady]=useState(false)
+  const [paymentFlow,setPaymentFlow]=useState<PaymentFlow>()
+  const paymentReadiness=useCallback((ready:boolean,flow?:PaymentFlow)=>{setPaymentReady(ready);setPaymentFlow(flow)},[])
   const purchase = useSyncExternalStore(subscribeProductPurchase, getProductPurchaseSnapshot, getServerProductPurchaseSnapshot)
   useEffect(() => {
     setContact((value) => ({ ...value, name: value.name || user?.name || "", phone: value.phone || user?.phone || "", address: value.address || user?.address || "" }))
   }, [user])
-  const resolved = (order: ProductOrder) => {
+  const resolved = (order: ProductOrder & {paymentCheckoutUrl?:string|null}) => {
     if (order.payment) setPaymentMethod(order.payment.method)
     if (order.status === "failed" && priceFailure(order.errorCode)) {
       setCreated(null)
@@ -315,10 +325,11 @@ export function ProductCheckoutPage() {
       return
     }
     setCreated(order)
+    if(order.status==='pending'&&order.paymentCheckoutUrl)window.location.assign(checkedCheckoutUrl(order.paymentCheckoutUrl))
   }
   const submit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
-    if (submitting || !valid || !user) return
+    if (submitting || !valid || !user || !paymentReady) return
     setSubmitting(true)
     setSubmitError("")
     try {
@@ -326,7 +337,7 @@ export function ProductCheckoutPage() {
         name: contact.name.trim(), phone: contact.phone.trim(),
         ...(contact.address.trim() ? { address: contact.address.trim() } : {}),
         ...(contact.note.trim() ? { note: contact.note.trim() } : {}),
-      }, user.id, Object.fromEntries([...byId].map(([id, product]) => [id, product.price])), paymentMethod)
+      }, user.id, Object.fromEntries([...byId].map(([id, product]) => [id, product.price])), paymentMethod, paymentFlow)
       resolved(order)
       if (order.status === "pending") toast.success("Đơn mua sản phẩm đã được ghi nhận.")
       if (order.status === "failed") toast.error("Chưa tạo được đơn. Bạn có thể kiểm tra và thử lại.")
@@ -364,7 +375,7 @@ export function ProductCheckoutPage() {
             <label className="grid gap-2 text-sm font-medium">Địa chỉ (không bắt buộc)<Input value={contact.address} maxLength={2000} onChange={(event) => setContact({ ...contact, address: event.target.value })} /></label>
             <label className="grid gap-2 text-sm font-medium">Ghi chú (không bắt buộc)<textarea className="min-h-24 rounded-xl border border-input bg-white p-3" maxLength={1000} value={contact.note} onChange={(event) => setContact({ ...contact, note: event.target.value })} /></label>
           </CardContent></Card>
-          <CheckoutPayment value={purchase.pending?.paymentMethod ?? paymentMethod} onChange={setPaymentMethod} disabled={submitting || Boolean(purchase.pending)} />
+          <CheckoutPayment value={purchase.pending?.paymentMethod ?? paymentMethod} onChange={setPaymentMethod} onReady={paymentReadiness} disabled={submitting || Boolean(purchase.pending)} />
           {submitError && <p role="alert" className="rounded-xl bg-rose-50 p-4 text-sm text-rose-800">{submitError}</p>}
           <Button size="lg" type="submit" disabled={!valid || submitting} className="w-full">{submitting ? "Đang gửi yêu cầu…" : "Xác nhận tạo đơn sản phẩm"}</Button>
         </form>
@@ -378,6 +389,7 @@ export function ProductCheckoutPage() {
 }
 
 function ProductPayment({ order }: { order: ProductOrder }) {
+  if(order.paymentFlow==='ledger_v2')return <PaymentLedgerPanel kind="product" id={order.id} choice={order.paymentChoice} readOnly={Boolean(order.fulfillment&&(order.fulfillment.recoveryPending||order.fulfillment.status!=="pending"))}/>
   return <p className="m-0 rounded-xl bg-slate-50 p-4 text-sm leading-6" role="status">{!order.payment ? "Đơn cũ chưa có lựa chọn thanh toán." : `${order.payment.method === "cash" ? "Tiền mặt" : "Chuyển khoản"} · ${order.payment.status === "not_started" ? "Chưa ghi nhận thanh toán vì đơn chưa được xác nhận" : order.payment.status === "unpaid" ? "Chưa thanh toán" : "Chờ xác nhận thanh toán"}. Thanh toán mô phỏng, chưa nhận tiền thật.`}</p>
 }
 
@@ -385,7 +397,10 @@ function OrderItems({ items }: { items: ProductOrderItem[] }) {
   return <ul className="m-0 list-none space-y-2 p-0">{items.map((item) => <li key={item.productId} className="flex justify-between gap-3 text-sm"><span>{item.name || `Sản phẩm mã ${item.productId}`} × {item.quantity}{item.unit ? ` ${item.unit}` : ""}</span><span className="shrink-0">{item.unitPrice === undefined ? "Đang xác minh" : formatCurrency(item.unitPrice * item.quantity)}</span></li>)}</ul>
 }
 
-export function ProductOrdersPage({ id }: { id?: string }) {
+export function ProductOrdersPage({id}:{id?:string}) {const{user}=useData();return <OwnedProductOrdersPage key={(user?.id??'guest')+'|'+(id??'list')} id={id}/>}
+function OwnedProductOrdersPage({ id }: { id?: string }) {
+  const {user}=useData(),latestOwner=useRef(user?.id)
+  latestOwner.current=user?.id
   const [orders, setOrders] = useState<ProductOrder[]>([])
   const [selected, setSelected] = useState<ProductOrder | null>(null)
   const [loading, setLoading] = useState(true)
@@ -400,6 +415,8 @@ export function ProductOrdersPage({ id }: { id?: string }) {
     setNotFound(false)
     setOrders([])
     setSelected(null)
+    setBusy("")
+    if(!user){setLoading(false);return()=>{active=false}}
     const load = id
       ? getProductOrder(id).then((order) => ({ items: [order] }))
       : getProductOrders().then((items) => ({ items }))
@@ -415,11 +432,14 @@ export function ProductOrdersPage({ id }: { id?: string }) {
     })
       .finally(() => { if (active) setLoading(false) })
     return () => { active = false }
-  }, [id, revision])
+  }, [id, revision, user?.id])
   const retry = async (order: ProductOrder) => {
+    if(!user)return
+    const owner=user.id
     setBusy(order.id)
     try {
       const result = await retryProductOrder(order.id)
+      if(latestOwner.current!==owner)return
       if (id) setSelected(result)
       setOrders((current) => current.map((item) => item.id === result.id ? result : item))
     } catch (reason) { setError(messageOf(reason)) }
@@ -431,7 +451,7 @@ export function ProductOrdersPage({ id }: { id?: string }) {
       {id && <Button variant="ghost" className="mb-6" render={<Link href="/don-san-pham" />} nativeButton={false}><ArrowLeftIcon aria-hidden="true" />Đơn sản phẩm</Button>}
       <header className="mb-7"><p className="m-0 text-xs font-semibold tracking-wide text-primary uppercase">CleanHome / Đơn sản phẩm</p><h1 className="m-0 mt-2 text-3xl font-bold">{id ? "Chi tiết đơn sản phẩm" : "Đơn sản phẩm của tôi"}</h1><p className="m-0 mt-3 text-sm leading-6 text-muted-foreground">Theo dõi sản phẩm đã đặt, số lượng, tổng tiền và lựa chọn thanh toán. Đơn đang chờ xử lý chưa xác nhận đã nhận tiền hoặc vận chuyển.</p></header>
       {error && <div role="alert" className="mb-5 rounded-xl border border-rose-200 bg-rose-50 p-4"><p>{error}</p><Button variant="outline" onClick={() => setRevision((value) => value + 1)}>Thử lại</Button></div>}
-      {loading ? <p role="status">Đang tải đơn sản phẩm…</p> : notFound ? <div role="status" className="rounded-2xl border border-dashed border-border p-8 text-center"><h2 className="m-0 text-xl font-semibold">Không tìm thấy đơn sản phẩm</h2><p className="my-4 text-sm leading-6 text-muted-foreground">Đơn không tồn tại hoặc bạn không có quyền xem.</p><Button variant="outline" render={<Link href="/don-san-pham" />} nativeButton={false}>Về danh sách đơn sản phẩm</Button></div> : error ? null : shown.length ? <div className="space-y-4">{shown.map((order) => <Card key={order.id} className="rounded-2xl"><CardHeader><div className="flex flex-wrap items-center justify-between gap-3"><div><p className="m-0 text-xs text-muted-foreground">{order.code}</p><h2 className="m-0 mt-1 text-lg font-semibold">{PRODUCT_ORDER_STATUS[order.status]}</h2></div><span className="text-sm text-muted-foreground">{new Date(order.createdAt).toLocaleString("vi-VN")}</span></div></CardHeader><CardContent className="space-y-4"><OrderItems items={order.items} /><ProductPayment order={order} />{order.total !== null && <p className="m-0 flex justify-between border-t border-border pt-4 font-semibold"><span>Tổng hàng</span><span>{formatCurrency(order.total)}</span></p>}{order.errorCode && <p role="alert" className="m-0 text-sm text-rose-700">{productOrderFailureMessage(order.errorCode)} <span className="block pt-2 text-xs">Mã lỗi: {order.errorCode}</span></p>}<div className="flex flex-wrap gap-3">{!id && <Button variant="outline" render={<Link href={`/don-san-pham/${order.id}`} />} nativeButton={false}>Xem chi tiết</Button>}{order.status !== "pending" && !terminalProductFailure(order.errorCode) && <Button variant="outline" onClick={() => retry(order)} disabled={busy === order.id}>{busy === order.id ? "Đang kiểm tra…" : order.status === "failed" ? "Thử lại đơn này" : "Kiểm tra lại trạng thái"}</Button>}</div></CardContent></Card>)}</div> : <div className="rounded-2xl border border-dashed border-border p-10 text-center"><h2 className="m-0 text-xl font-semibold">Chưa có đơn mua sản phẩm</h2><p className="my-3 text-sm text-muted-foreground">Bạn có thể xem và đặt mua sản phẩm riêng, không cần lịch dịch vụ.</p><Button render={<Link href="/san-pham" />} nativeButton={false}>Xem sản phẩm</Button></div>}
+      {loading ? <p role="status">Đang tải đơn sản phẩm…</p> : notFound ? <div role="status" className="rounded-2xl border border-dashed border-border p-8 text-center"><h2 className="m-0 text-xl font-semibold">Không tìm thấy đơn sản phẩm</h2><p className="my-4 text-sm leading-6 text-muted-foreground">Đơn không tồn tại hoặc bạn không có quyền xem.</p><Button variant="outline" render={<Link href="/don-san-pham" />} nativeButton={false}>Về danh sách đơn sản phẩm</Button></div> : error ? null : shown.length ? <div className="space-y-4">{shown.map((order) => <Card key={order.id} className="rounded-2xl"><CardHeader><div className="flex flex-wrap items-center justify-between gap-3"><div><p className="m-0 text-xs text-muted-foreground">{order.code}</p><h2 className="m-0 mt-1 text-lg font-semibold">{PRODUCT_ORDER_STATUS[order.status]}</h2></div><span className="text-sm text-muted-foreground">{new Date(order.createdAt).toLocaleString("vi-VN",{timeZone:"Asia/Ho_Chi_Minh"})}</span></div></CardHeader><CardContent className="space-y-4"><OrderItems items={order.items} />{order.fulfillment&&<section className="rounded-xl bg-slate-50 p-4" aria-label="Trạng thái giao hàng"><p className="font-medium">{productDeliveryLabels[order.fulfillment.status]}</p>{order.fulfillment.recoveryPending&&<p role="status">Đang đối chiếu giao hàng. Vui lòng cập nhật trạng thái, chưa đặt lại đơn hoặc thanh toán thêm.</p>}{(order.fulfillment.completedAt||order.fulfillment.cancelledAt)&&<p className="text-sm">{new Date((order.fulfillment.completedAt??order.fulfillment.cancelledAt)!).toLocaleString("vi-VN",{timeZone:"Asia/Ho_Chi_Minh"})}</p>}</section>}<ProductDeliveryTimeline order={order}/><ProductPayment order={order} />{order.total !== null && <p className="m-0 flex justify-between border-t border-border pt-4 font-semibold"><span>Tổng hàng</span><span>{formatCurrency(order.total)}</span></p>}{order.errorCode && <p role="alert" className="m-0 text-sm text-rose-700">{productOrderFailureMessage(order.errorCode)} <span className="block pt-2 text-xs">Mã lỗi: {order.errorCode}</span></p>}<div className="flex flex-wrap gap-3">{!id && <Button variant="outline" render={<Link href={`/don-san-pham/${order.id}`} />} nativeButton={false}>Xem chi tiết</Button>}{order.status !== "pending" && !terminalProductFailure(order.errorCode) && <Button variant="outline" onClick={() => retry(order)} disabled={busy === order.id}>{busy === order.id ? "Đang kiểm tra…" : order.status === "failed" ? "Thử lại đơn này" : "Kiểm tra lại trạng thái"}</Button>}</div></CardContent></Card>)}</div> : <div className="rounded-2xl border border-dashed border-border p-10 text-center"><h2 className="m-0 text-xl font-semibold">Chưa có đơn mua sản phẩm</h2><p className="my-3 text-sm text-muted-foreground">Bạn có thể xem và đặt mua sản phẩm riêng, không cần lịch dịch vụ.</p><Button render={<Link href="/san-pham" />} nativeButton={false}>Xem sản phẩm</Button></div>}
       <div className="mt-7"><Button variant="ghost" render={<Link href="/san-pham" />} nativeButton={false}><ArrowLeftIcon aria-hidden="true" />Tiếp tục xem sản phẩm</Button></div>
     </section>
   )

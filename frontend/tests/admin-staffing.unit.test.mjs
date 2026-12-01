@@ -27,3 +27,28 @@ test('Admin plan parser rejects mismatched booking, duplicate members, count or 
 test('provider feature/schema/auth refusal remains a rejected operation, never fabricated staffing success',async()=>{
  for(const [status,code]of [[503,'STAFFING_FEATURE_DISABLED'],[503,'STAFFING_SCHEMA_NOT_READY'],[403,'FORBIDDEN'],[409,'STAFFING_PLAN_FROZEN']]){const failure=Object.assign(Error('Synthetic safe failure'),{status,code});const api=load('../packages/core/src/admin-service-orders.ts',{'./api-client':{async apiRequest(){throw failure;}}});await assert.rejects(api.putAdminStaffingPlan('1',{}),e=>e===failure);}
 });
+test('replacement form requires a saved assignment and a distinct available worker in the same branch',()=>{
+ const p=snapshot();assert.equal(model.replacementDraftError('21','15','Synthetic',p,[...choices,{id:'15',branchId:'5',available:true}],'5'),null);
+ for(const [assignment,employee,reason]of [['99','15','Synthetic'],['21','11','Synthetic'],['21','13','Synthetic'],['21','14','Synthetic'],['21','15','x']])assert.equal(typeof model.replacementDraftError(assignment,employee,reason,p,[...choices,{id:'15',branchId:'5',available:true}],'5'),'string');
+});
+test('replacement retries freeze expectedPlanId, old assignment and new worker after network uncertainty',()=>{
+ let count=0;const first=model.replacementRetryInput(null,'old-plan','21','15','  Synthetic  ',()=>{count++;return 'stable-key'});
+ const retry=model.replacementRetryInput(first,'new-plan','22','16','Edited',()=>{count++;return 'unsafe-key'});assert.equal(first,retry);assert.equal(count,1);assert.equal(retry.expectedPlanId,'old-plan');assert.equal(retry.assignmentId,'21');assert.equal(retry.replacementEmployeeId,'15');assert.equal(retry.reason,'Synthetic');
+});
+test('replacement adapter calls the allowlisted POST path and rejects a mismatched snapshot result',async()=>{
+ const calls=[],api=load('../packages/core/src/admin-service-orders.ts',{'./api-client':{async apiRequest(path,init){calls.push({path,init});return snapshot()}}});
+ const input={expectedPlanId:'old-plan',assignmentId:'21',replacementEmployeeId:'15',operationId:'new-plan',reason:'Synthetic'};
+ await api.replaceAdminStaffingWorker('1',input);assert.equal(calls[0].path,'/admin/orders/1/staffing/replacements');assert.equal(calls[0].init.method,'POST');assert.deepEqual(JSON.parse(calls[0].init.body),input);
+ const bad=load('../packages/core/src/admin-service-orders.ts',{'./api-client':{async apiRequest(){return {...snapshot(),bookingId:'2'}}}});await assert.rejects(bad.replaceAdminStaffingWorker('1',input));
+});
+
+test('reschedule date helpers round-trip Vietnam/UTC across year boundaries and reject invalid dates',()=>{
+ assert.equal(model.vietnamScheduleValue('2026-12-31T17:00:00.000Z'),'2027-01-01T00:00');assert.equal(model.scheduleValueToUtc('2027-01-01T07:00'),'2027-01-01T00:00:00.000Z');assert.equal(model.scheduleValueToUtc('2026-02-31T09:00'),null);assert.equal(model.scheduleValueToUtc('bad'),null);
+ assert.equal(model.rescheduleDraftError('2027-01-01T07:00','Synthetic','2026-12-31T00:00:00Z',Date.parse('2026-12-30T00:00:00Z')),null);for(const value of ['2027-01-01T07:15','2027-01-01T12:00','2026-12-31T07:00'])assert.equal(typeof model.rescheduleDraftError(value,'Synthetic','2026-12-31T00:00:00Z',Date.parse('2026-12-30T00:00:00Z')),'string');
+});
+test('reschedule retry freezes original plan, UTC time, reason and operation key',()=>{
+ let generated=0;const first=model.rescheduleRetryInput(null,'old-plan','2027-01-01T00:00:00Z','  Synthetic  ',()=>{generated++;return 'stable-key'});assert.equal(model.rescheduleRetryInput(first,'new-plan','2030-01-01T00:00:00Z','Edited',()=>{generated++;return 'unsafe'}),first);assert.equal(generated,1);assert.equal(first.reason,'Synthetic');
+});
+test('reschedule adapter uses POST and only a real boolean server capability enables the form',async()=>{
+ const calls=[],api=load('../packages/core/src/admin-service-orders.ts',{'./api-client':{async apiRequest(path,init){calls.push({path,init});return {...snapshot(),capabilities:{reschedule:true}}}}});const input={expectedPlanId:'old-plan',operationId:'new-plan',scheduledAt:'2027-01-01T00:00:00Z',reason:'Synthetic'};const result=await api.rescheduleAdminStaffing('1',input);assert.equal(calls[0].path,'/admin/orders/1/staffing/reschedule');assert.equal(calls[0].init.method,'POST');assert.deepEqual(JSON.parse(calls[0].init.body),input);assert.equal(result.capabilities.reschedule,true);assert.equal(api.parseAdminStaffingPlan(snapshot(),'1').capabilities,undefined);for(const capabilities of [{reschedule:'true'},null,{reschedule:1}])assert.throws(()=>api.parseAdminStaffingPlan({...snapshot(),capabilities},'1'));
+});

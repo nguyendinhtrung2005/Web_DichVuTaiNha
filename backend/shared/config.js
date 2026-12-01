@@ -22,7 +22,11 @@ export function createConfig(env = process.env, { generateLocalSecrets = false }
     throw new Error('CUSTOMER_ORIGIN, STAFF_ORIGIN và ADMIN_ORIGIN phải là origin đầy đủ, không có đường dẫn.');
   }
   return {
-    origin, origins, allowedOrigins, tokens, production, staffingV1Enabled: !production && env.STAFFING_V1_ENABLED === 'true',
+    origin, origins, allowedOrigins, tokens, production, paymentLedgerEnabled: !production && env.PAYMENT_V2_ENABLED === 'true', staffingV1Enabled: !production && env.STAFFING_V1_ENABLED === 'true',
+    productFulfillmentEnabled: !production && env.PRODUCT_FULFILLMENT_ENABLED === 'true' && env.PAYMENT_V2_ENABLED === 'true',
+    productFulfillmentHoldAfterPrepare: !production && env.PRODUCT_FULFILLMENT_HOLD_AFTER_PREPARE === 'true',
+    serviceCancellationEnabled: !production && env.STAFFING_V1_ENABLED === 'true' && env.SERVICE_CANCELLATION_V1_ENABLED === 'true',
+    staffingRescheduleEnabled: !production && env.STAFFING_V1_ENABLED === 'true' && env.STAFFING_RESCHEDULE_ENABLED === 'true',
     urls: Object.fromEntries(serviceNames.map((name) => [name, env[name.toUpperCase() + '_URL'] || 'http://127.0.0.1:' + (env[name.toUpperCase() + '_PORT'] || defaultPorts[name])])),
     issuer: env.JWT_ISSUER || 'cleanhome-auth',
     audience: env.JWT_AUDIENCE || 'cleanhome-customer',

@@ -1,3 +1,4 @@
+import {writeQaArtifact} from './task-storage.mjs';
 // Uses normal Customer/Admin/Staff APIs. SQL is read-only after fixture preflight.
 import fs from 'node:fs/promises';
 import assert from 'node:assert/strict';
@@ -38,4 +39,4 @@ try{
  const tracking=await request(base+'/orders/'+id,{cookie:customerCookie,origin:env.CUSTOMER_ORIGIN});check('Customer tracks real confirmed booking',tracking.status===200&&tracking.body.data.status==='confirmed',tracking.status);
  report.status='PARTIAL';report.remaining='Full progress/completion intentionally BLOCKED_STAFFING_POLICY_REQUIRED; no guard bypass or fake DONE.';
 }catch(error){report.status='FAIL';report.failureCode=error.code||'QA_SCENARIO_ASSERTION_FAILED';}
-finally{await pool.end();await fs.writeFile(qaRoot+'/reports/service-scenario.json',JSON.stringify(report,null,2));console.log(JSON.stringify(report));if(report.status==='FAIL')process.exitCode=1;}
+finally{await pool.end();await writeQaArtifact('service-scenario.json',JSON.stringify(report,null,2));console.log(JSON.stringify(report));if(report.status==='FAIL')process.exitCode=1;}

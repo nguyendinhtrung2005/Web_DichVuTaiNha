@@ -1,3 +1,4 @@
+import {writeQaArtifact} from './task-storage.mjs';
 // Authorization denials and idempotent plan replays must leave business rows unchanged.
 import fs from 'node:fs/promises';
 import {createHash,randomUUID} from 'node:crypto';
@@ -22,4 +23,4 @@ try{
  const revoked=await request(base+'/admin/products',{cookie:login.cookie,origin:env.ADMIN_ORIGIN});check('Old Admin cookie is rejected after logout',revoked.status===401,revoked.status);
  check('Business booking/assignment/history SHA unchanged',before===await snapshot());report.status='PASS';
 }catch(error){report.status='FAIL';report.code=error.code||(/^[A-Z0-9_]+$/.test(error.message)?error.message:'QA_AUTHORIZATION_FAILED');process.exitCode=1;}
-finally{await pool.end();await fs.writeFile(qaRoot+'/reports/authorization-smoke.json',JSON.stringify(report,null,2));console.log(JSON.stringify(report));}
+finally{await pool.end();await writeQaArtifact('authorization-smoke.json',JSON.stringify(report,null,2));console.log(JSON.stringify(report));}

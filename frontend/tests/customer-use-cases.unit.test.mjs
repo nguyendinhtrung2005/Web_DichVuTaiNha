@@ -13,7 +13,7 @@ function load(file, dependencies = {}) {
   const source = readFileSync(new URL('../packages/' + file, import.meta.url), 'utf8');
   const compiled = ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText;
   const module = { exports: {} };
-  vm.runInNewContext(compiled, { module, exports: module.exports, URLSearchParams, require(name) {
+  vm.runInNewContext(compiled, { module, exports: module.exports, URLSearchParams, require(name) { if(name.endsWith('/payment-ledger')||name==='./payment-ledger')return {initiatePayment(){throw new Error('Legacy checkout must not invoke ledger')}};
     if (name in dependencies) return dependencies[name];
     throw new Error('Unexpected dependency: ' + name);
   } });

@@ -1,5 +1,45 @@
 import { PRODUCT_STATUSES } from "./product-validation.js";
 
+// An unacknowledged BEGIN/COMMIT or failed rollback must never return this session to the pool.
+function reservedQuantity(rows) {
+  const raw = rows[0]?.reservedQuantity
+  if (rows.length !== 1 || (typeof raw !== 'number' && (typeof raw !== 'string' || !/^(?:0|[1-9][0-9]*)$/.test(raw))) || !Number.isSafeInteger(Number(raw)) || Number(raw) < 0) {
+    throw Object.assign(new Error('Dữ liệu hàng giữ chỗ chưa hợp lệ. Cần đối chiếu tồn kho trước khi thay đổi.'), { statusCode: 503, code: 'PRODUCT_INVENTORY_DATA_INVALID' })
+  }
+  return Number(raw)
+}
+
+export async function productCatalogTransaction(pool, work, existing) {
+  if(existing)return work(existing)
+  const connection = await pool.getConnection()
+  let active = false, commitSent = false, discard = false
+  const unknown = () => {
+    discard = true
+    try { connection.destroy() } catch { /* Discard stays true even if driver cleanup throws. */ }
+    return Object.assign(new Error('Chưa xác nhận được thao tác sản phẩm. Tải lại dữ liệu để đối chiếu trước khi thử lại.'), {
+      statusCode: 503, code: 'PRODUCT_CATALOG_OUTCOME_UNKNOWN',
+    })
+  }
+  try {
+    await connection.beginTransaction()
+    active = true
+    const result = await work(connection)
+    commitSent = true
+    await connection.commit()
+    active = false
+    return result
+  } catch (error) {
+    if (!active || commitSent) throw unknown()
+    try { await connection.rollback() } catch { throw unknown() }
+    if (error.code === 'ER_DUP_ENTRY') {
+      error.statusCode = 409; error.code = 'DUPLICATE_CATEGORY'; error.message = 'Tên danh mục đã tồn tại.'
+    }
+    throw error
+  } finally {
+    if (!discard) connection.release()
+  }
+}
+
 const CATEGORY_COLUMNS = "id, name, description, is_active AS isActive, created_at AS createdAt, updated_at AS updatedAt"
 
 function categoryFromRow(row) {
@@ -59,15 +99,16 @@ async function findImages(db, productIds) {
   return images
 }
 
-function createProductRepository(pool) {
+function createProductRepository(pool, {connection: existing} = {}) {
+  const db=existing??pool
   return {
     async listCategories() {
-      const [rows] = await pool.execute(`SELECT ${CATEGORY_COLUMNS} FROM product_categories ORDER BY name ASC`)
+      const [rows] = await db.execute(`SELECT ${CATEGORY_COLUMNS} FROM product_categories ORDER BY name ASC`)
       return rows.map(categoryFromRow)
     },
 
     async createCategory(input) {
-      const [result] = await pool.execute(
+      const [result] = await db.execute(
         "INSERT INTO product_categories (name, description, is_active) VALUES (?, ?, ?)",
         [input.name, input.description || null, input.isActive],
       )
@@ -75,12 +116,12 @@ function createProductRepository(pool) {
     },
 
     async getCategory(id) {
-      const [rows] = await pool.execute(`SELECT ${CATEGORY_COLUMNS} FROM product_categories WHERE id = ?`, [id])
+      const [rows] = await db.execute(`SELECT ${CATEGORY_COLUMNS} FROM product_categories WHERE id = ?`, [id])
       return rows.length ? categoryFromRow(rows[0]) : null
     },
 
     async updateCategory(id, input) {
-      const [result] = await pool.execute(
+      const [result] = await db.execute(
         "UPDATE product_categories SET name = ?, description = ?, is_active = ? WHERE id = ?",
         [input.name, input.description || null, input.isActive, id],
       )
@@ -88,9 +129,9 @@ function createProductRepository(pool) {
     },
 
     async deleteCategory(id) {
-      const [products] = await pool.execute("SELECT id FROM products WHERE category_id = ? LIMIT 1", [id])
+      const [products] = await db.execute("SELECT id FROM products WHERE category_id = ? LIMIT 1", [id])
       if (products.length) return false
-      const [result] = await pool.execute("DELETE FROM product_categories WHERE id = ?", [id])
+      const [result] = await db.execute("DELETE FROM product_categories WHERE id = ?", [id])
       return result.affectedRows > 0
     },
 
@@ -110,9 +151,9 @@ function createProductRepository(pool) {
         values.push(status)
       }
       const where = filters.length ? `WHERE ${filters.join(" AND ")}` : ""
-      const [counts] = await pool.execute(`SELECT COUNT(*) AS total FROM products p ${where}`, values)
+      const [counts] = await db.execute(`SELECT COUNT(*) AS total FROM products p ${where}`, values)
       const offset = (page - 1) * pageSize
-      const [rows] = await pool.execute(
+      const [rows] = await db.execute(
         `SELECT p.id, p.category_id AS categoryId, c.name AS categoryName, p.name, p.description, p.unit,
                 p.price, p.status, p.created_at AS createdAt, p.updated_at AS updatedAt,
                 i.quantity, i.reserved_quantity AS reservedQuantity, i.min_stock AS minStock,
@@ -133,7 +174,7 @@ function createProductRepository(pool) {
       }
     },
 
-    async getProduct(id, db = pool) {
+    async getProduct(id, db = existing??pool) {
       const [rows] = await db.execute(
         `SELECT p.id, p.category_id AS categoryId, c.name AS categoryName, p.name, p.description, p.unit,
                 p.price, p.status, p.created_at AS createdAt, p.updated_at AS updatedAt,
@@ -151,9 +192,7 @@ function createProductRepository(pool) {
     },
 
     async saveProduct(input, id) {
-      const connection = await pool.getConnection()
-      try {
-        await connection.beginTransaction()
+      return productCatalogTransaction(pool, async (connection) => {
         const [categories] = await connection.execute("SELECT id FROM product_categories WHERE id = ? FOR UPDATE", [input.categoryId])
         if (!categories.length) {
           const error = new Error("Danh mục không tồn tại.")
@@ -179,7 +218,7 @@ function createProductRepository(pool) {
             "SELECT reserved_quantity AS reservedQuantity FROM product_inventory WHERE product_id = ? FOR UPDATE",
             [id],
           )
-          reserved = Number(inventory[0]?.reservedQuantity ?? 0)
+          reserved = reservedQuantity(inventory)
           if (input.inventory.quantity < reserved) {
             const error = new Error("Tồn kho mới không thể thấp hơn số lượng đang được giữ.")
             error.statusCode = 409
@@ -228,25 +267,12 @@ function createProductRepository(pool) {
             [productId, image.imageUrl, image.isPrimary, image.sortOrder],
           )
         }
-        await connection.commit()
         return await this.getProduct(productId, connection)
-      } catch (error) {
-        await connection.rollback()
-        if (error.code === "ER_DUP_ENTRY") {
-          error.statusCode = 409
-          error.code = "DUPLICATE_CATEGORY"
-          error.message = "Tên danh mục đã tồn tại."
-        }
-        throw error
-      } finally {
-        connection.release()
-      }
+      }, existing)
     },
 
     async updateInventory(id, { quantity, minStock }) {
-      const connection = await pool.getConnection()
-      try {
-        await connection.beginTransaction()
+      return productCatalogTransaction(pool, async (connection) => {
         const [rows] = await connection.execute(
           `SELECT p.status, i.reserved_quantity AS reservedQuantity
            FROM products p JOIN product_inventory i ON i.product_id = p.id
@@ -259,7 +285,7 @@ function createProductRepository(pool) {
           error.code = "PRODUCT_NOT_FOUND"
           throw error
         }
-        const reserved = Number(rows[0].reservedQuantity)
+        const reserved = reservedQuantity(rows)
         if (quantity < reserved) {
           const error = new Error("Tồn kho mới không thể thấp hơn số lượng đang được giữ.")
           error.statusCode = 409
@@ -272,14 +298,8 @@ function createProductRepository(pool) {
           [quantity, minStock, id],
         )
         await connection.execute("UPDATE products SET status = ? WHERE id = ?", [status, id])
-        await connection.commit()
         return await this.getProduct(id, connection)
-      } catch (error) {
-        await connection.rollback()
-        throw error
-      } finally {
-        connection.release()
-      }
+      }, existing)
     },
 
     async updateStatus(id, status) {
@@ -289,9 +309,7 @@ function createProductRepository(pool) {
         error.code = "VALIDATION_ERROR"
         throw error
       }
-      const connection = await pool.getConnection()
-      try {
-        await connection.beginTransaction()
+      return productCatalogTransaction(pool, async (connection) => {
         const [rows] = await connection.execute(
           `SELECT p.id, i.quantity, i.reserved_quantity AS reservedQuantity
            FROM products p JOIN product_inventory i ON i.product_id = p.id
@@ -304,27 +322,20 @@ function createProductRepository(pool) {
           error.code = "PRODUCT_NOT_FOUND"
           throw error
         }
-        if (status === "AVAILABLE" && Number(rows[0].quantity) <= Number(rows[0].reservedQuantity)) {
+        const reserved = reservedQuantity(rows)
+        if (status === "AVAILABLE" && Number(rows[0].quantity) <= reserved) {
           const error = new Error("Không thể đặt trạng thái còn hàng khi tồn khả dụng bằng 0.")
           error.statusCode = 409
           error.code = "PRODUCT_OUT_OF_STOCK"
           throw error
         }
         await connection.execute("UPDATE products SET status = ? WHERE id = ?", [status, id])
-        await connection.commit()
         return await this.getProduct(id, connection)
-      } catch (error) {
-        await connection.rollback()
-        throw error
-      } finally {
-        connection.release()
-      }
+      }, existing)
     },
 
     async deleteProduct(id) {
-      const connection = await pool.getConnection()
-      try {
-        await connection.beginTransaction()
+      return productCatalogTransaction(pool, async (connection) => {
         const [rows] = await connection.execute(
           "SELECT reserved_quantity AS reservedQuantity FROM product_inventory WHERE product_id = ? FOR UPDATE",
           [id],
@@ -335,7 +346,7 @@ function createProductRepository(pool) {
           error.code = "PRODUCT_NOT_FOUND"
           throw error
         }
-        if (Number(rows[0].reservedQuantity) > 0) {
+        if (reservedQuantity(rows) > 0) {
           const error = new Error("Không thể xóa sản phẩm đang có số lượng được giữ.")
           error.statusCode = 409
           error.code = "RESERVED_STOCK_CONFLICT"
@@ -344,14 +355,8 @@ function createProductRepository(pool) {
         await connection.execute("DELETE FROM product_images WHERE product_id = ?", [id])
         await connection.execute("DELETE FROM product_inventory WHERE product_id = ?", [id])
         await connection.execute("DELETE FROM products WHERE id = ?", [id])
-        await connection.commit()
         return true
-      } catch (error) {
-        await connection.rollback()
-        throw error
-      } finally {
-        connection.release()
-      }
+      }, existing)
     },
   }
 }

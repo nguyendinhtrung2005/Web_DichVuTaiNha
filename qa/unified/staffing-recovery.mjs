@@ -1,3 +1,4 @@
+import {writeQaArtifact} from './task-storage.mjs';
 // Real MySQL/HTTP recovery regression; only the ACK transport fault is deliberately injected.
 import fs from 'node:fs/promises';
 import {createHash,randomUUID} from 'node:crypto';
@@ -50,4 +51,4 @@ try{
  }
  report.status='PASS';delete report.lastErrorCode;
 }catch(error){report.status='FAIL';report.stage=stage;report.code=error.code||(/^[A-Z0-9_]+$/.test(error.message)?error.message:'QA_RECOVERY_FAILED');process.exitCode=1;}
-finally{if(faultServer)await new Promise(resolve=>faultServer.close(resolve));if(faultRuntime)await faultRuntime.pool.end().catch(()=>{});await pool.end();await fs.writeFile(qaRoot+'/reports/staffing-recovery-'+phase+'.json',JSON.stringify(report,null,2));console.log(JSON.stringify(report));}
+finally{if(faultServer)await new Promise(resolve=>faultServer.close(resolve));if(faultRuntime)await faultRuntime.pool.end().catch(()=>{});await pool.end();await writeQaArtifact('staffing-recovery-'+phase+'.json',JSON.stringify(report,null,2));console.log(JSON.stringify(report));}

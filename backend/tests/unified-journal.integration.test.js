@@ -58,7 +58,7 @@ async function fixture(t) {
   });
   const staffRepository = {
     async assertSchema() {},
-    async findEmployeeByUserId(userId) { return { id: userId === '7' ? '9' : '10', status: 'ACTIVE', userStatus: 'ACTIVE', userRole: 'EMPLOYEE' }; },
+    async findEmployeeByUserId(userId) { return { id: userId === '7' ? '9' : '10', status: 'ACTIVE', userStatus: 'ACTIVE', userRole: 'EMPLOYEE', verificationStatus: 'VERIFIED' }; },
     withLockedAssignment(employeeId, assignmentId, callback) {
       return serialize('staff', async () => {
         if (state.row.employeeId !== employeeId || state.row.id !== assignmentId) throw new HttpError(404, 'JOB_NOT_FOUND', 'Synthetic ownership rejection');

@@ -11,3 +11,36 @@ export function staffingDraftError(count: string, employeeIds: string[], reason:
 export function staffingRetryInput(pending: AdminStaffingInput | null, count: string, employeeIds: string[], reason: string, operationId: () => string): AdminStaffingInput {
   return pending ?? { requiredStaffCount: Number(count), employeeIds: [...employeeIds], reason: reason.trim(), operationId: operationId() }
 }
+export function replacementDraftError(assignmentId: string, employeeId: string, reason: string, plan: import("@/lib/admin-service-orders").AdminStaffingPlan, choices: StaffingChoice[], branchId: string | null): string | null {
+  if (!plan.snapshot || !plan.snapshot.assignmentIds.includes(assignmentId)) return "Chọn nhân viên cần thay trong đội đã chốt."
+  if (plan.snapshot.employeeIds.includes(employeeId) || !choices.some(c => c.id === employeeId && c.branchId === branchId && c.available)) return "Chọn nhân viên thay thế khả dụng, cùng chi nhánh và chưa thuộc đội."
+  if (reason.trim().length < 3 || reason.length > 1000) return "Nhập lý do từ 3 đến 1.000 ký tự."
+  return null
+}
+export function replacementRetryInput(pending: import("@/lib/admin-service-orders").AdminStaffingReplacementInput | null, expectedPlanId: string, assignmentId: string, replacementEmployeeId: string, reason: string, operationId: () => string): import("@/lib/admin-service-orders").AdminStaffingReplacementInput {
+  return pending ?? { expectedPlanId, assignmentId, replacementEmployeeId, reason: reason.trim(), operationId: operationId() }
+}
+
+export function vietnamScheduleValue(iso: string): string {
+  const date = new Date(iso)
+  if (!Number.isFinite(date.getTime())) return ""
+  const parts = Object.fromEntries(new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Ho_Chi_Minh", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).formatToParts(date).map(part => [part.type, part.value]))
+  return `${parts.year}-${parts.month}-${parts.day}T${parts.hour}:${parts.minute}`
+}
+export function scheduleValueToUtc(value: string): string | null {
+  if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(value)) return null
+  const date = new Date(value + ":00+07:00")
+  return Number.isFinite(date.getTime()) && vietnamScheduleValue(date.toISOString()) === value ? date.toISOString() : null
+}
+export function rescheduleDraftError(value: string, reason: string, currentIso: string, now = Date.now()): string | null {
+  const utc = scheduleValueToUtc(value)
+  if (!utc || Date.parse(utc) <= now || Date.parse(utc) >= Date.parse("2038-01-19T03:14:07Z")) return "Chọn ngày giờ tương lai hợp lệ."
+  if (Date.parse(utc) === Date.parse(currentIso)) return "Lịch mới trùng lịch hiện tại."
+  const minutes = Number(value.slice(11, 13)) * 60 + Number(value.slice(14, 16))
+  if (minutes % 30 !== 0 || !((minutes >= 420 && minutes <= 630) || (minutes >= 780 && minutes <= 960))) return "Chọn 07:00–10:30 hoặc 13:00–16:00, mỗi 30 phút (giờ Việt Nam)."
+  if (reason.trim().length < 3 || reason.length > 1000) return "Nhập lý do từ 3 đến 1.000 ký tự."
+  return null
+}
+export function rescheduleRetryInput(pending: import("@/lib/admin-service-orders").AdminStaffingRescheduleInput | null, expectedPlanId: string, scheduledAt: string, reason: string, operationId: () => string): import("@/lib/admin-service-orders").AdminStaffingRescheduleInput {
+  return pending ?? { expectedPlanId, scheduledAt, reason: reason.trim(), operationId: operationId() }
+}

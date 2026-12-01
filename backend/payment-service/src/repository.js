@@ -1,3 +1,5 @@
+import {paymentLedgerPresent} from './payment-v2-schema.js';
+import {createPaymentLedger} from './payment-v2-repository.js';
 import { HttpError } from '../../shared/http.js';
 
 function paymentDto(row, order) {
@@ -21,6 +23,7 @@ const select = 'SELECT id, booking_id, amount, method, provider_ref, status, pai
 
 export function createRepository(pool) {
   return {
+    ledger: createPaymentLedger(pool),
     async list(orders, { page, limit }) {
       const byId = new Map(orders.map((order) => [String(order.id), order]));
       if (!byId.size) return { items: [], total: 0, page, limit };
@@ -38,9 +41,24 @@ export function createRepository(pool) {
       const reference = `CUSTOMER_SIM_V1:${order.id}`;
       const connection = await pool.getConnection();
       let transaction = false;
+      let discarded = false;
       try {
         await connection.beginTransaction();
         transaction = true;
+        // Serialize with Order cancellation before writing a payment. Never trust a stale REST projection.
+        const [bookings] = await connection.execute(
+          'SELECT id, customer_id, status, total_amount FROM bookings WHERE id = ? FOR UPDATE', [order.id],
+        );
+        const current = bookings[0];
+        if (!current || String(current.customer_id) !== String(order.customerId)) {
+          throw new HttpError(404, 'ORDER_NOT_FOUND', 'Không tìm thấy đơn dịch vụ của bạn.');
+        }
+        if (current.status === 'CANCELLED') throw new HttpError(422, 'ORDER_CANCELLED', 'Đơn đã hủy không thể mô phỏng thanh toán.');
+        if (!['PENDING', 'CONFIRMED', 'IN_PROGRESS', 'COMPLETED'].includes(current.status)) throw new HttpError(503, 'INVALID_ORDER_RESPONSE', 'Chưa xác minh được trạng thái đơn dịch vụ.');
+        if (!Number.isFinite(Number(current.total_amount)) || Number(current.total_amount).toFixed(2) !== order.price.toFixed(2)) {
+          throw new HttpError(409, 'ORDER_VERSION_CONFLICT', 'Tổng tiền đơn đã thay đổi. Vui lòng tải lại trước khi thử lại.');
+        }
+        if(await paymentLedgerPresent(connection)){const [ledger]=await connection.execute('SELECT id FROM payment_intents WHERE booking_id=? FOR UPDATE',[order.id]);if(ledger.length)throw new HttpError(409,'PAYMENT_LEDGER_EXISTS','Đơn đã dùng sổ thanh toán; không thể thay thế bằng mô phỏng.');}
         // The stable unique reference serializes concurrent simulations for this booking.
         // No confirmed payment is modified by this endpoint.
         await connection.execute(
@@ -67,10 +85,10 @@ export function createRepository(pool) {
         transaction = false;
         return saved;
       } catch (error) {
-        if (transaction) await connection.rollback().catch(() => {});
+        if (transaction) { try { await connection.rollback(); } catch { connection.destroy(); discarded = true; } }
         throw error;
       } finally {
-        connection.release();
+        if (!discarded) connection.release();
       }
     },
   };

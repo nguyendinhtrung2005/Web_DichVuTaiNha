@@ -25,10 +25,10 @@ function fixture(answers = []) {
   }
   return { repository: new MysqlStaffRepository({ async getConnection() { return connection } }), connection, log }
 }
-const row = { id: '9007199254740993', bookingId: '101', employeeId: '10', status: 'ASSIGNED', bookingStatus: 'CONFIRMED', checkInAt: null, checkOutAt: null }
+const row = { employeeStatus:'ACTIVE',verificationStatus:'VERIFIED',userStatus:'ACTIVE',userRole:'EMPLOYEE',id: '9007199254740993', bookingId: '101', employeeId: '10', status: 'ASSIGNED', bookingStatus: 'CONFIRMED', checkInAt: null, checkOutAt: null }
 
 test('repository reads employee state without selecting credential columns', async () => {
-  const f = fixture([[{ id: '10', userId: '100', status: 'ACTIVE', userRole: 'EMPLOYEE', userStatus: 'ACTIVE' }]])
+  const f = fixture([[{ id: '10', userId: '100', status: 'ACTIVE', verificationStatus:'VERIFIED', userRole: 'EMPLOYEE', userStatus: 'ACTIVE' }]])
   assert.equal((await f.repository.findEmployeeByUserId('100')).id, '10')
   const command = f.log.find(item => item.kind === 'execute')
   assert.deepEqual(command.values, ['100']); assert.match(command.sql, /e\.user_id = \?/)
@@ -112,12 +112,20 @@ test('callback or compare-and-swap failure rolls back and releases connection', 
   }
 })
 
-test('commit failure returns a sanitized database error even when rollback also fails', async () => {
+test('uncertain commit stays sanitized and destroys the session without rollback or pool release', async () => {
   const f = fixture([[{ id: row.id, status: 'ASSIGNED' }], [row]])
+  let rollbackAttempts = 0, destroyed = 0
   f.connection.commit = async () => { throw new Error('commit failed') }
-  f.connection.rollback = async () => { throw new Error('rollback failed') }
-  await assert.rejects(f.repository.withLockedAssignment('10', row.id, async () => 'result'), { status: 503, code: 'DATABASE_UNAVAILABLE' })
-  assert.equal(f.log.at(-1).kind, 'release')
+  f.connection.rollback = async () => { rollbackAttempts++; throw new Error('rollback failed') }
+  f.connection.destroy = () => { destroyed++; f.log.push({ kind: 'destroy' }) }
+  await assert.rejects(f.repository.withLockedAssignment('10', row.id, async () => 'result'), error => {
+    assert.equal(error.status, 503); assert.equal(error.code, 'STAFF_COMMIT_OUTCOME_UNKNOWN')
+    assert.doesNotMatch(error.message, /commit failed|rollback failed/)
+    return true
+  })
+  assert.equal(rollbackAttempts, 0); assert.equal(destroyed, 1)
+  assert.equal(f.log.at(-1).kind, 'destroy')
+  assert.equal(f.log.some(item => item.kind === 'release'), false)
 })
 
 test('schema check fails safely on missing/incompatible schema; no DDL is issued', async () => {

@@ -361,3 +361,22 @@ test("invalid product input is rejected before SQL mutation", async () => {
     assert.equal(pool.products.length, 0)
   })
 })
+
+
+for (const fault of ['commit', 'rollback']) test('Admin inventory HTTP returns safe503 for uncertain '+fault+' and never pools the unsafe connection (mock SQL)', async () => {
+  await withApi(async ({base,pool,tokenFor}) => {
+    const headers={authorization:'Bearer '+tokenFor(),'content-type':'application/json'};
+    const category=await(await fetch(base+'/product-categories',{method:'POST',headers,body:JSON.stringify({name:'Synthetic fault category',description:'Unit test',isActive:true})})).json();
+    const product=await(await fetch(base+'/products',{method:'POST',headers,body:JSON.stringify({categoryId:category.data.id,name:'Synthetic fault product',description:'Unit test',unit:'unit',price:1000,status:'AVAILABLE',inventory:{quantity:8,minStock:0},images:[]})})).json();
+    let discarded=0,pooled=0,rolledBack=0;
+    pool.getConnection=async()=>{
+      const connection=new MemoryConnection(pool),execute=connection.execute.bind(connection),commit=connection.commit.bind(connection);
+      connection.release=()=>{pooled++};connection.destroy=()=>{discarded++};
+      if(fault==='commit'){connection.commit=async()=>{await commit();throw Error('UNIT_PRIVATE_COMMIT_DETAIL')};connection.rollback=async()=>{rolledBack++}};
+      if(fault==='rollback'){connection.execute=async(sql,args)=>{if(sql.startsWith('UPDATE product_inventory'))throw Error('UNIT_PRIVATE_WRITE_DETAIL');return execute(sql,args)};connection.rollback=async()=>{rolledBack++;throw Error('UNIT_PRIVATE_ROLLBACK_DETAIL')}};
+      return connection;
+    };
+    const response=await fetch(base+'/products/'+product.data.id+'/inventory',{method:'PATCH',headers,body:JSON.stringify({quantity:7,minStock:0})}),body=await response.json();
+    assert.equal(response.status,503);assert.equal(body.error.code,'PRODUCT_CATALOG_OUTCOME_UNKNOWN');assert.equal(JSON.stringify(body).includes('UNIT_PRIVATE'),false);assert.equal(discarded,1);assert.equal(pooled,0);assert.equal(rolledBack,fault==='rollback'?1:0);
+  });
+});

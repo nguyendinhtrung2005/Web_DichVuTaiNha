@@ -1,3 +1,4 @@
+import {qaArtifactPath,writeQaArtifact} from './task-storage.mjs';
 // Read-only smoke of all three running Webpack production bundles against the same isolated QA.
 import fs from 'node:fs/promises';import{createMysqlPool}from'../../backend/shared/mysql-pool.js';import{assertFixtureTarget}from'../../backend/scripts/customer-fixtures.js';import{loadQaEnvironment,readQaJson,qaRoot}from'./runtime-config.mjs';import{launchQaChrome}from'./browser-cdp.mjs';
 const{env,settings}=await loadQaEnvironment(),pool=createMysqlPool(env),accounts=(await readQaJson('config/accounts.json')).accounts,state=await readQaJson('reports/browser-workflow-state.json'),report={at:new Date().toISOString(),status:'NOT_RUN',mode:'Next start + Webpack production bundles, isolated MySQL3309 only',checks:[],javascriptExceptions:0,failedAssets:[]};let cdp;
@@ -10,8 +11,8 @@ try{await assertFixtureTarget(pool,env);cdp=await launchQaChrome();const pages={
   await page.send('Page.reload',{ignoreCache:false});await page.until(marker);check(role+' production F5 restores authorized session/data',true);
   const cookieVisible=await page.evaluate('document.cookie.includes("cleanhome_staff_session")||document.cookie.includes("cleanhome_customer_session")');check(role+' session cookies remain HttpOnly',!cookieVisible);
   const storage=await page.evaluate('JSON.stringify({local:Object.fromEntries(Object.keys(localStorage).map(k=>[k,localStorage.getItem(k)])),session:Object.fromEntries(Object.keys(sessionStorage).map(k=>[k,sessionStorage.getItem(k)]))})');check(role+' browser storage contains no QA passwords',accounts.every(a=>!storage.includes(a.password)));
-  await page.send('Emulation.setDeviceMetricsOverride',{width:390,height:900,deviceScaleFactor:1,mobile:true});check(role+' production390px has no horizontal overflow',await page.evaluate('document.documentElement.scrollWidth<=innerWidth+1'));await page.screenshot(qaRoot+'/reports/'+role+'-production390.png');
+  await page.send('Emulation.setDeviceMetricsOverride',{width:390,height:900,deviceScaleFactor:1,mobile:true});check(role+' production390px has no horizontal overflow',await page.evaluate('document.documentElement.scrollWidth<=innerWidth+1'));await page.screenshot(await qaArtifactPath(''+role+'-production390.png'));
  }
  check('Production browser has no JavaScript exceptions',report.javascriptExceptions===0);check('Production static assets have no HTTP failures',report.failedAssets.length===0);await fs.writeFile(qaRoot+'/config/browser-pages.json',JSON.stringify(pages));report.status='PASS';
 }catch(error){report.status='FAIL';report.code=error.code||(/^[A-Z0-9_]+$/.test(error.message)?error.message:'QA_PRODUCTION_BROWSER_FAILED');process.exitCode=1;}
-finally{await pool.end();if(cdp){try{await cdp.send('Browser.close');}catch{}cdp.disconnect();}await fs.writeFile(qaRoot+'/reports/production-smoke-browser.json',JSON.stringify(report,null,2));console.log(JSON.stringify(report));}
+finally{await pool.end();if(cdp){try{await cdp.send('Browser.close');}catch{}cdp.disconnect();}await writeQaArtifact('production-smoke-browser.json',JSON.stringify(report,null,2));console.log(JSON.stringify(report));}

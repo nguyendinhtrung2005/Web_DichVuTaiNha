@@ -41,7 +41,7 @@ test('service facets bind the current employee across all pages and cap incomple
   await assert.rejects(repository.findJobServices('10'), { status: 503, code: 'JOB_FILTERS_UNAVAILABLE' })
 })
 test('service filters authorize A/B independently and deny an inactive employee before reads', async () => {
-  const calls = [], repository = { async findEmployeeByUserId(userId) { return { id: userId, status: userId === '30' ? 'INACTIVE' : 'ACTIVE', userStatus: 'ACTIVE', userRole: 'EMPLOYEE' } },
+  const calls = [], repository = { async findEmployeeByUserId(userId) { return { id: userId, status: userId === '30' ? 'INACTIVE' : 'ACTIVE', verificationStatus: 'VERIFIED', userStatus: 'ACTIVE', userRole: 'EMPLOYEE' } },
     async findJobServices(id) { calls.push(id); return [{ id, name: 'Owned service' }] } }
   const service = new StaffJobService({ repository })
   assert.equal((await service.filters({ userId: '10' })).data.services[0].id, '10')

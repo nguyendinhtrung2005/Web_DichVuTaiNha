@@ -34,3 +34,17 @@ test('rejects malformed templates, insecure external URLs, credentials and unsup
   assert.equal(staffMapsConfig({ STAFF_MAP_TILE_PROVIDER_NAME: 'Provider', STAFF_MAP_TILE_PROVIDER_URL: 'javascript:alert(1)' }), null)
   assert.equal(staffMapsConfig({ STAFF_MAP_TILE_PROVIDER_URL: 'https://provider.example.org' }), null)
 })
+
+
+test('Google provider is opt-in and missing approval/key never falls back to tiles', () => {
+  const mockKey = 'mock-only-not-valid-no-network'
+  assert.equal(staffMapsConfig({ STAFF_MAPS_PROVIDER: 'google' }), null)
+  assert.equal(staffMapsConfig({ STAFF_MAPS_PROVIDER: 'google', GOOGLE_MAPS_BROWSER_API_KEY: mockKey }), null)
+  assert.equal(staffMapsConfig({ STAFF_MAPS_PROVIDER: 'google', GOOGLE_MAPS_ENABLED: 'true' }), null)
+  assert.equal(staffMapsConfig({ STAFF_MAPS_PROVIDER: 'unexpected' }), null)
+  assert.equal(staffMapsConfig({ STAFF_MAPS_PROVIDER: 'google', GOOGLE_MAPS_ENABLED: 'true', GOOGLE_MAPS_BROWSER_API_KEY: mockKey, STAFF_MAPS_ENABLED: 'false' }), null)
+  const config = staffMapsConfig({ STAFF_MAPS_PROVIDER: 'google', GOOGLE_MAPS_ENABLED: 'true', GOOGLE_MAPS_BROWSER_API_KEY: mockKey, SERVER_PRIVATE_KEY: 'MUST_NOT_FORWARD' })
+  assert.deepEqual(config, { provider: 'google', browserKey: mockKey, maxZoom: 19, language: 'vi', region: 'VN' })
+  assert.equal('SERVER_PRIVATE_KEY' in config, false)
+  assert.equal('browserKey' in staffMapsConfig({ GOOGLE_MAPS_ENABLED: 'true', GOOGLE_MAPS_BROWSER_API_KEY: mockKey }), false)
+})

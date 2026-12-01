@@ -14,6 +14,7 @@ function render(environment, demoEnabled, auth) {
     const code = ts.transpileModule(readFileSync(filename, 'utf8'), { compilerOptions: { target: ts.ScriptTarget.ES2020, module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX } }).outputText
     vm.runInNewContext(code, { module, exports: module.exports, AbortController, DOMException, process: { env: { NODE_ENV: environment } }, fetch() { throw Error('Areas demo UI must not make API calls') }, require(id) {
       if (id === './staff-branch-map') return { StaffBranchMap: () => null }
+      if (id === './staff-map-provider') return { StaffMapProvider: () => null }
       if (id === './staff-availability-interactions') return { StaffAvailabilityInteractions: () => null }
       if (id === './staff-auth-session') return { useStaffAuth: () => auth }
       if (id === './staff-display-preferences') return { useStaffDisplayPreferences: () => null }

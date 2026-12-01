@@ -16,7 +16,7 @@ try {
     await pool.query('SELECT 1');
     if (['auth', 'user'].includes(name) && !await checkCustomerEmailSchema(pool)) throw new Error('Email migration required');
     const { createRepository } = await import('../' + folders[name] + '/src/repository.js');
-    repository = createRepository(pool);
+    repository = createRepository(pool, config);
   }
   const { createApp } = await import('../' + folders[name] + '/src/app.js');
   const port = Number(process.env[name.toUpperCase() + '_PORT'] || defaultPorts[name]);

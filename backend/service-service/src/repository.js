@@ -1,3 +1,5 @@
+import {createAdminServices} from './admin-services.js';
+import { adminListPage, literalLike } from '../../shared/admin-list.js';
 import { createHash } from 'node:crypto';
 import { HttpError } from '../../shared/http.js';
 import { groupNames, groups, legacyGroup, legacyCleaningType, legacyGroupSql, legacyCleaningTypeSql } from './service-taxonomy.js';
@@ -16,6 +18,7 @@ async function acquireStockLock(connection, operationKey, state) {
   if (!state.locked) throw new HttpError(503, 'RESERVATION_BUSY', 'Yêu cầu giữ hàng đang được xử lý. Vui lòng thử lại sau.');
 }
 async function releaseStockConnection(connection, operationKey, state) {
+  if (state.uncertain) { connection.destroy(); return; }
   if (state.locked) {
     try {
       const [rows] = await connection.execute("SELECT RELEASE_LOCK(SHA2(CONCAT(DATABASE(), ':catalog-stock:', ?), 256)) AS released", [operationKey]);
@@ -118,17 +121,18 @@ function requestHash(customerId, items) {
   return createHash('sha256').update(JSON.stringify({ customerId: String(customerId), items: normalizedItems(items) })).digest('hex');
 }
 
-function reservationDto(row) {
+function reservationDto(row, allowConsumed = false) {
   let items;
   try { items = typeof row.items_snapshot === 'string' ? JSON.parse(row.items_snapshot) : row.items_snapshot; }
   catch { throw badCatalog(); }
   const total = Number(row.total_amount);
-  if (!Array.isArray(items) || !items.length || items.length > 50 || !['RESERVED', 'RELEASED'].includes(row.status)
+  if (!Array.isArray(items) || !items.length || items.length > 50 || !(allowConsumed ? ['RESERVED', 'RELEASED', 'CONSUMED'] : ['RESERVED', 'RELEASED']).includes(row.status)
     || !Number.isFinite(total) || total < 0 || total > 9999999999.99) throw badCatalog();
   let cents = 0;
   const ids = new Set();
   for (const item of items) {
-    if (!item || !/^[1-9]\d{0,18}$/.test(String(item.productId)) || ids.has(String(item.productId))
+    if (!item || !/^[1-9]\d{0,18}$/.test(String(item.productId))
+      || BigInt(String(item.productId)) > 9223372036854775807n || ids.has(String(item.productId))
       || !Number.isInteger(item.quantity) || item.quantity < 1 || item.quantity > 999
       || !Number.isFinite(item.unitPrice) || item.unitPrice < 0
       || Math.abs(item.unitPrice * 100 - Math.round(item.unitPrice * 100)) > 0.001
@@ -139,7 +143,7 @@ function reservationDto(row) {
   if (!Number.isSafeInteger(cents) || cents !== Math.round(total * 100)) throw badCatalog();
   return {
     operationKey: row.operation_key, customerId: String(row.customer_id), items,
-    total, status: row.status === 'RELEASED' ? 'released' : 'reserved',
+    total, status: row.status.toLowerCase(), ...(!allowConsumed || row.id == null ? {} : { id: String(row.id) }),
   };
 }
 
@@ -152,7 +156,7 @@ const productSelect = `SELECT p.id, p.category_id, p.name, p.description, p.unit
   FROM products p LEFT JOIN product_categories pc ON pc.id = p.category_id
   LEFT JOIN product_inventory inv ON inv.product_id = p.id`;
 
-export function createRepository(pool) {
+export function createRepository(pool, options = {}) {
   let hasCustomerConfig;
   let productSchemaReady;
   const requireProductSchema = async () => {
@@ -200,7 +204,20 @@ export function createRepository(pool) {
     ));
   };
 
+  const admin=createAdminServices(pool);
   return {
+    admin,
+    async listAdmin(filters) {
+      const conditions = [], values = [];
+      if (filters.status) { conditions.push('s.is_active = ?'); values.push(filters.status === 'active' ? 1 : 0); }
+      if (filters.categoryId) { conditions.push('s.category_id = ?'); values.push(filters.categoryId); }
+      if (filters.q) { conditions.push("(s.name LIKE ? ESCAPE '!' OR s.description LIKE ? ESCAPE '!')"); values.push(literalLike(filters.q), literalLike(filters.q)); }
+      const where = conditions.length ? ' WHERE ' + conditions.join(' AND ') : '';
+      const sorts = { 'name-asc': 's.name ASC, s.id ASC', 'name-desc': 's.name DESC, s.id DESC', 'price-asc': 's.base_price ASC, s.id ASC', 'price-desc': 's.base_price DESC, s.id DESC' };
+      const [count] = await pool.execute('SELECT COUNT(*) AS total' + serviceFrom + where, values);
+      const [rows] = await pool.query(getServiceSelect(await supportsCustomerConfig()) + ', c.is_active AS category_active' + serviceFrom + where + ' ORDER BY ' + sorts[filters.sort] + ' LIMIT ? OFFSET ?', [...values, filters.limit, (filters.page - 1) * filters.limit]);
+      return adminListPage(rows.map(row => ({ ...serviceDto(row), categoryActive: Number(row.category_active) === 1 })), count[0].total, filters);
+    },
     async categories() {
       const [rows] = await pool.execute(
         'SELECT id, name, description FROM service_categories WHERE is_active = TRUE ORDER BY id',
@@ -281,36 +298,39 @@ export function createRepository(pool) {
       const hash = requestHash(customerId, items);
       const connection = await pool.getConnection();
       const lock = { locked: false, uncertain: false };
-      let transaction = false;
+      let transaction = false, beginSent = false, commitSent = false;
       try {
         await acquireStockLock(connection, operationKey, lock);
+        beginSent = true;
         await connection.beginTransaction();
         transaction = true;
         const [existing] = await connection.execute(
-          'SELECT operation_key, customer_id, request_hash, items_snapshot, total_amount, status FROM product_stock_reservations WHERE operation_key = ?',
+          (options.productFulfillmentEnabled === true ? 'SELECT id, operation_key, customer_id, request_hash, items_snapshot, total_amount, status FROM product_stock_reservations WHERE operation_key = ?' : 'SELECT operation_key, customer_id, request_hash, items_snapshot, total_amount, status FROM product_stock_reservations WHERE operation_key = ?'),
           [operationKey],
         );
         if (existing[0]) {
           if (existing[0].request_hash !== hash) throw new HttpError(409, 'RESERVATION_KEY_REUSED', 'Khóa giữ hàng đã được dùng cho yêu cầu khác.');
-          await connection.commit();
+          commitSent = true;
+        await connection.commit();
           transaction = false;
-          return reservationDto(existing[0]);
+          return reservationDto(existing[0], options.productFulfillmentEnabled === true);
         }
         const sortedItems = normalizedItems(items);
         const products = [];
         for (const item of sortedItems) {
-          const [rows] = await connection.execute(`${productSelect} WHERE p.id = ? FOR UPDATE`, [item.productId]);
+          const [rows] = await connection.execute(`${productSelect} WHERE p.id = ?${options.productFulfillmentEnabled === true ? ' FOR SHARE OF p, pc FOR UPDATE OF inv' : ' FOR UPDATE'}`, [item.productId]);
           if (rows[0]) products.push(rows[0]);
         }
         const [concurrentReservation] = await connection.execute(
-          'SELECT operation_key, customer_id, request_hash, items_snapshot, total_amount, status FROM product_stock_reservations WHERE operation_key = ?',
+          (options.productFulfillmentEnabled === true ? 'SELECT id, operation_key, customer_id, request_hash, items_snapshot, total_amount, status FROM product_stock_reservations WHERE operation_key = ?' : 'SELECT operation_key, customer_id, request_hash, items_snapshot, total_amount, status FROM product_stock_reservations WHERE operation_key = ?'),
           [operationKey],
         );
         if (concurrentReservation[0]) {
           if (concurrentReservation[0].request_hash !== hash) throw new HttpError(409, 'RESERVATION_KEY_REUSED', 'Khóa giữ hàng đã được dùng cho yêu cầu khác.');
-          await connection.commit();
+          commitSent = true;
+        await connection.commit();
           transaction = false;
-          return reservationDto(concurrentReservation[0]);
+          return reservationDto(concurrentReservation[0], options.productFulfillmentEnabled === true);
         }
         if (products.length !== sortedItems.length) throw new HttpError(409, 'PRODUCT_UNAVAILABLE', 'Một hoặc nhiều sản phẩm không còn bán.');
         const productById = new Map(products.map((row) => [String(row.id), row]));
@@ -346,16 +366,18 @@ export function createRepository(pool) {
           );
           if (updated.affectedRows !== 1) throw new HttpError(409, 'OUT_OF_STOCK', 'Tồn kho vừa thay đổi. Vui lòng kiểm tra lại giỏ hàng.');
         }
-        await connection.execute(
+        const [insertedReservation] = await connection.execute(
           `INSERT INTO product_stock_reservations (operation_key, customer_id, request_hash, items_snapshot, total_amount, status)
            VALUES (?, ?, ?, ?, ?, 'RESERVED')`,
           [operationKey, customerId, hash, JSON.stringify(snapshots), (totalCents / 100).toFixed(2)],
         );
+        commitSent = true;
         await connection.commit();
         transaction = false;
-        return { operationKey, customerId: String(customerId), items: snapshots, total: totalCents / 100, status: 'reserved' };
+        return { operationKey, customerId: String(customerId), items: snapshots, total: totalCents / 100, status: 'reserved', ...(!options.productFulfillmentEnabled || insertedReservation.insertId == null ? {} : {id:String(insertedReservation.insertId)}) };
       } catch (error) {
-        if (transaction) await connection.rollback().catch(() => {});
+        if(commitSent || beginSent && !transaction){lock.uncertain=true;throw new HttpError(503,'RESERVATION_OUTCOME_UNKNOWN','Chưa xác nhận được kết quả tồn kho. Đối chiếu reservation hiện hữu, không tạo operation mới.');}
+        if (transaction) { try { await connection.rollback(); } catch { lock.uncertain = true; } }
         throw error;
       } finally {
         await releaseStockConnection(connection, operationKey, lock);
@@ -364,51 +386,64 @@ export function createRepository(pool) {
     async getReservation(operationKey) {
       await requireProductSchema();
       const [rows] = await pool.execute(
-        'SELECT operation_key, customer_id, items_snapshot, total_amount, status FROM product_stock_reservations WHERE operation_key = ?',
+        (options.productFulfillmentEnabled === true ? 'SELECT id, operation_key, customer_id, items_snapshot, total_amount, status FROM product_stock_reservations WHERE operation_key = ?' : 'SELECT operation_key, customer_id, items_snapshot, total_amount, status FROM product_stock_reservations WHERE operation_key = ?'),
         [operationKey],
       );
-      return rows[0] ? reservationDto(rows[0]) : null;
+      return rows[0] ? reservationDto(rows[0], options.productFulfillmentEnabled === true) : null;
     },
     async releaseReservation(operationKey) {
+      if (options.productFulfillmentEnabled === true) throw new HttpError(409, 'PRODUCT_STOCK_COMMAND_REQUIRED', 'Giải phóng hàng phải theo command fulfillment có đối chiếu.');
       await requireProductSchema();
       const connection = await pool.getConnection();
       const lock = { locked: false, uncertain: false };
-      let transaction = false;
+      let transaction = false, beginSent = false, commitSent = false;
       try {
         await acquireStockLock(connection, operationKey, lock);
+        beginSent = true;
         await connection.beginTransaction();
         transaction = true;
         const [rows] = await connection.execute(
-          'SELECT operation_key, items_snapshot, status FROM product_stock_reservations WHERE operation_key = ? FOR UPDATE',
+          'SELECT id, operation_key, customer_id, items_snapshot, total_amount, status FROM product_stock_reservations WHERE operation_key = ? FOR UPDATE',
           [operationKey],
         );
         if (!rows[0]) throw new HttpError(404, 'RESERVATION_NOT_FOUND', 'Không tìm thấy giao dịch giữ tồn kho.');
-        if (rows[0].status === 'RELEASED') {
-          await connection.commit();
+        // Apply the same immutable-snapshot checks as reads before any stock write.
+        // Duplicate lines or an empty/corrupt snapshot must never release stock.
+        const reservation = reservationDto(rows[0]);
+        if (reservation.status === 'released') {
+          commitSent = true;
+        await connection.commit();
           transaction = false;
           return { operationKey, status: 'released' };
         }
-        let items;
-        try { items = typeof rows[0].items_snapshot === 'string' ? JSON.parse(rows[0].items_snapshot) : rows[0].items_snapshot; }
-        catch { throw badCatalog(); }
-        if (!Array.isArray(items) || items.some((item) => !item || !/^[1-9]\d*$/.test(String(item.productId))
-          || !Number.isInteger(item.quantity) || item.quantity < 1 || item.quantity > 999)) throw badCatalog();
-        for (const item of normalizedItems(items)) {
+        for (const item of normalizedItems(reservation.items)) {
+          const [stockRows] = await connection.execute(
+            'SELECT product_id, quantity, reserved_quantity FROM product_inventory WHERE product_id = ? FOR UPDATE',
+            [item.productId],
+          );
+          const stock = stockRows[0];
+          const quantity = Number(stock?.quantity), reserved = Number(stock?.reserved_quantity);
+          if (stockRows.length !== 1 || stock.quantity == null || stock.reserved_quantity == null
+            || !Number.isSafeInteger(quantity) || quantity < 0 || !Number.isSafeInteger(reserved)
+            || reserved < item.quantity || reserved > quantity) throw badCatalog();
           const [updated] = await connection.execute(
-            'UPDATE product_inventory SET reserved_quantity = reserved_quantity - ? WHERE product_id = ? AND reserved_quantity >= ?',
+            'UPDATE product_inventory SET reserved_quantity = reserved_quantity - ? WHERE product_id = ? AND reserved_quantity >= ? AND quantity >= reserved_quantity',
             [item.quantity, item.productId, item.quantity],
           );
           if (updated.affectedRows !== 1) throw badCatalog();
         }
-        await connection.execute(
-          "UPDATE product_stock_reservations SET status = 'RELEASED' WHERE operation_key = ?",
+        const [released] = await connection.execute(
+          "UPDATE product_stock_reservations SET status = 'RELEASED' WHERE operation_key = ? AND status = 'RESERVED'",
           [operationKey],
         );
+        if (released.affectedRows !== 1) throw badCatalog();
+        commitSent = true;
         await connection.commit();
         transaction = false;
         return { operationKey, status: 'released' };
       } catch (error) {
-        if (transaction) await connection.rollback().catch(() => {});
+        if(commitSent || beginSent && !transaction){lock.uncertain=true;throw new HttpError(503,'RESERVATION_OUTCOME_UNKNOWN','Chưa xác nhận được kết quả tồn kho. Đối chiếu reservation hiện hữu, không tạo operation mới.');}
+        if (transaction) { try { await connection.rollback(); } catch { lock.uncertain = true; } }
         throw error;
       } finally {
         await releaseStockConnection(connection, operationKey, lock);

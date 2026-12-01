@@ -1,3 +1,5 @@
+> Bàn giao 01/12/2026: hướng dẫn cài mới và trạng thái hiện hành tại [SETUP_LOCAL](../docs/SETUP_LOCAL.md) và [PROJECT_STATUS](../docs/PROJECT_STATUS.md). Các tài khoản/cổng/kết quả cũ dưới đây là lịch sử; không phải credentials MySQL QA hiện hành.
+
 # CleanHome Customer API
 
 > Chính sách tích hợp hiện tại: giữ luồng tạo đơn Customer trên main làm mặc định, gồm kiểm tra giá, thời lượng và chi nhánh tiếp nhận đã cấu hình. Automation 006 mặc định OFF; API Admin phụ thuộc schema mới phải kiểm tra schema và trả lỗi rõ ràng khi chưa sẵn sàng. Không tự chạy migration hoặc tự động phân công nhân viên.

@@ -8,6 +8,8 @@ import { Card, CardContent, CardHeader } from "../ui/card"
 import { Input } from "../ui/input"
 import { Textarea } from "../ui/textarea"
 import { staffingDraftError, staffingRetryInput } from "./admin-staffing-model"
+import { AdminStaffingReplacement } from "./admin-staffing-replacement"
+import { AdminStaffingReschedule } from "./admin-staffing-reschedule"
 
 /** Admin explicitly selects the count and people; the server rechecks the whole saved schedule. */
 export function AdminStaffingPlanCard({ order, onSaved, onLocked }: { order: AdminServiceOrder; onSaved: () => void; onLocked: (locked: boolean) => void }) {
@@ -65,7 +67,7 @@ export function AdminStaffingPlanCard({ order, onSaved, onLocked }: { order: Adm
     {loading && <p role="status" aria-busy="true">Đang kiểm tra kế hoạch và nhân viên khả dụng...</p>}
     {error && <div role="alert" className="space-y-3"><p className="m-0 break-words text-sm text-destructive">{error}</p><Button type="button" variant="outline" disabled={busy || loading} onClick={() => setReload(v => v + 1)}>Tải lại kế hoạch</Button></div>}
     {message && <p role="status" className="text-sm text-primary">{message}</p>}
-    {!loading && plan?.snapshot && <div className="space-y-2"><p className="m-0 text-sm font-medium">Đã chốt {plan.requiredStaffCount} nhân viên</p><ul className="m-0 list-inside list-disc space-y-2 p-0 text-sm">{plan.snapshot.employeeIds.map(id => <li key={id}>{options.employees.find(e => e.id === id)?.name || `Nhân viên #${id}`}</li>)}</ul><p className="m-0 text-sm text-muted-foreground">Kế hoạch đã được khóa. Thay người, đổi lịch và hủy kế hoạch hiện chưa được hỗ trợ.</p></div>}
+    {!loading && plan?.snapshot && <div className="space-y-2"><p className="m-0 text-sm font-medium">Đã chốt {plan.requiredStaffCount} nhân viên</p><ul className="m-0 list-inside list-disc space-y-2 p-0 text-sm">{plan.snapshot.employeeIds.map(id => <li key={id}>{options.employees.find(e => e.id === id)?.name || `Nhân viên #${id}`}</li>)}</ul><p className="m-0 text-sm text-muted-foreground">Số nhân viên bắt buộc được giữ nguyên. Thay người hoặc đổi lịch chỉ thực hiện trước khi công việc bắt đầu và khi không còn thao tác chờ đối soát.</p><AdminStaffingReplacement order={order} plan={plan} options={options} onSaved={() => { setMessage("Đã thay nhân viên. Người mới cần tiếp nhận trước khi bắt đầu."); setReload(v => v + 1); onSaved() }} /><AdminStaffingReschedule order={order} plan={plan} onSaved={() => { setMessage("Đã cập nhật lịch. Toàn bộ nhân viên cần tiếp nhận lại lịch mới."); setReload(v => v + 1); onSaved() }} /></div>}
     {!loading && plan && !plan.snapshot && !canCreate && <p className="m-0 text-sm text-muted-foreground">Đơn đã có phân công hoặc không còn ở trạng thái cho phép chốt đội. Không tự tạo lại kế hoạch cho đơn cũ.</p>}
     {!loading && canCreate && <>
       <p className="m-0 text-sm text-muted-foreground">Chọn số người và đúng từng nhân viên cho lịch đã lưu của đơn. Hệ thống kiểm tra lại trước khi chốt.</p>

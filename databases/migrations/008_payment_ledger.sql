@@ -1,0 +1,136 @@
+-- REVIEW CANDIDATE ONLY: not applied and not authorized for execution.
+-- Original draft preserved in the verified external WIP backup; schema/checker contract synchronized.
+-- Exact QA3309 attestation, fresh verified backup and separate user DDL approval required.
+-- DRAFT ONLY: owner approval + exact QA3309 attestation + verified backup required BEFORE application.
+-- Additive; no UPDATE/backfill and no change to legacy payments/product payment_method/checks.
+-- MySQL 8+ InnoDB; DDL autocommits. Stop on any partial result, do not automatically DROP or rerun.
+CREATE TABLE payment_intents (
+ id CHAR(32) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+ booking_id BIGINT NULL,
+ product_order_id BIGINT NULL,
+ customer_id BIGINT NOT NULL,
+ creation_operation_id CHAR(36) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+ request_hash CHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+ method VARCHAR(20) NOT NULL,
+ status VARCHAR(24) NOT NULL,
+ environment VARCHAR(12) NOT NULL,
+ currency CHAR(3) NOT NULL DEFAULT 'VND',
+ amount_vnd BIGINT NOT NULL,
+ received_vnd BIGINT NOT NULL DEFAULT 0,
+ paid_vnd BIGINT NOT NULL DEFAULT 0,
+ bank_reference VARCHAR(64) CHARACTER SET ascii COLLATE ascii_bin NULL,
+ paid_at DATETIME(3) NULL,
+ created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+ updated_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3),
+ PRIMARY KEY(id),
+ UNIQUE KEY uq_payment_intent_booking(booking_id),
+ UNIQUE KEY uq_payment_intent_product(product_order_id),
+ UNIQUE KEY uq_payment_intent_operation(customer_id,creation_operation_id),
+ UNIQUE KEY uq_payment_bank_reference(bank_reference),
+ CONSTRAINT fk_payment_intent_booking FOREIGN KEY(booking_id) REFERENCES bookings(id),
+ CONSTRAINT fk_payment_intent_product FOREIGN KEY(product_order_id) REFERENCES product_orders(id),
+ CONSTRAINT fk_payment_intent_customer FOREIGN KEY(customer_id) REFERENCES users(id),
+ CONSTRAINT chk_payment_order_xor CHECK((booking_id IS NOT NULL AND product_order_id IS NULL) OR (booking_id IS NULL AND product_order_id IS NOT NULL)),
+ CONSTRAINT chk_payment_method_v2 CHECK(method IN('CASH','BANK_TRANSFER','VNPAY')),
+ CONSTRAINT chk_payment_state_v2 CHECK(status IN('UNPAID','PENDING','PAID','REVIEW_REQUIRED','CANCELLED')),
+ CONSTRAINT chk_payment_environment_v2 CHECK(environment IN('QA','SANDBOX')),
+ CONSTRAINT chk_payment_intent_origin CHECK((method IN('CASH','BANK_TRANSFER') AND environment='QA') OR (method='VNPAY' AND environment='SANDBOX')),
+ CONSTRAINT chk_payment_money_v2 CHECK(currency='VND' AND amount_vnd>0 AND amount_vnd<=9999999999 AND received_vnd>=paid_vnd AND paid_vnd IN(0,amount_vnd)),
+ CONSTRAINT chk_payment_paid_v2 CHECK((status='PAID' AND paid_vnd=amount_vnd AND paid_at IS NOT NULL) OR (status<>'PAID' AND paid_vnd=0 AND paid_at IS NULL))
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+CREATE TABLE payment_attempts (
+ id CHAR(32) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+ intent_id CHAR(32) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+ operation_id CHAR(36) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+ txn_ref VARCHAR(100) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+ amount_vnd BIGINT NOT NULL,
+ currency CHAR(3) NOT NULL DEFAULT 'VND',
+ status VARCHAR(24) NOT NULL DEFAULT 'PENDING',
+ parameters JSON NOT NULL,
+ response_code CHAR(2) NULL,
+ transaction_status CHAR(2) NULL,
+ callback_digest CHAR(64) CHARACTER SET ascii COLLATE ascii_bin NULL,
+ provider_reference VARCHAR(64) CHARACTER SET ascii COLLATE ascii_bin NULL,
+ expires_at DATETIME(3) NOT NULL,
+ created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+ updated_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3),
+ PRIMARY KEY(id), UNIQUE KEY uq_payment_attempt_txn(txn_ref), UNIQUE KEY uq_payment_attempt_operation(intent_id,operation_id),
+ UNIQUE KEY uq_payment_attempt_identity_intent(id,intent_id),
+ KEY ix_payment_attempt_history(intent_id,created_at),
+ CONSTRAINT fk_payment_attempt_intent FOREIGN KEY(intent_id) REFERENCES payment_intents(id),
+ CONSTRAINT chk_payment_attempt_state CHECK(status IN('PENDING','FAILED','EXPIRED','SUCCEEDED','REVIEW_REQUIRED')),
+ CONSTRAINT chk_payment_attempt_amount CHECK(amount_vnd>0 AND amount_vnd<=9999999999 AND currency='VND')
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+CREATE TABLE payment_confirmations (
+ id CHAR(32) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+ intent_id CHAR(32) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+ attempt_id CHAR(32) CHARACTER SET ascii COLLATE ascii_bin NULL,
+ confirmation_key VARCHAR(128) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+ operation_id CHAR(36) CHARACTER SET ascii COLLATE ascii_bin NULL,
+ request_hash CHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+ actor_user_id BIGINT NULL,
+ method VARCHAR(20) NOT NULL,
+ amount_vnd BIGINT NOT NULL,
+ environment VARCHAR(12) NOT NULL,
+ reference VARCHAR(100) NOT NULL,
+ evidence_hash CHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+ confirmed_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+ PRIMARY KEY(id),UNIQUE KEY uq_payment_confirmation_key(confirmation_key),UNIQUE KEY uq_payment_confirmation_attempt(attempt_id),
+ UNIQUE KEY uq_payment_confirmation_operation(actor_user_id,operation_id),UNIQUE KEY uq_payment_confirmation_evidence(environment,method,evidence_hash),
+ UNIQUE KEY uq_payment_confirmation_identity_intent(id,intent_id),
+ KEY ix_payment_confirmation_intent(intent_id),
+ CONSTRAINT fk_payment_confirmation_intent FOREIGN KEY(intent_id) REFERENCES payment_intents(id),
+ CONSTRAINT fk_payment_confirmation_attempt FOREIGN KEY(attempt_id) REFERENCES payment_attempts(id),
+ CONSTRAINT fk_payment_confirmation_attempt_intent FOREIGN KEY(attempt_id,intent_id) REFERENCES payment_attempts(id,intent_id),
+ CONSTRAINT fk_payment_confirmation_actor FOREIGN KEY(actor_user_id) REFERENCES users(id),
+ CONSTRAINT chk_payment_confirmation_amount CHECK(amount_vnd>0 AND amount_vnd<=9999999999),
+ CONSTRAINT chk_payment_confirmation_operation CHECK(method='VNPAY' OR operation_id IS NOT NULL),
+ CONSTRAINT chk_payment_confirmation_origin CHECK((method='VNPAY' AND attempt_id IS NOT NULL AND actor_user_id IS NULL AND environment='SANDBOX') OR (method IN('CASH','BANK_TRANSFER') AND attempt_id IS NULL AND actor_user_id IS NOT NULL AND environment='QA'))
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+CREATE TABLE refund_obligations (
+ id CHAR(32) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+ intent_id CHAR(32) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+ confirmation_id CHAR(32) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+ amount_vnd BIGINT NOT NULL,
+ refunded_vnd BIGINT NOT NULL DEFAULT 0,
+ status VARCHAR(24) NOT NULL DEFAULT 'REFUND_REQUIRED',
+ reason VARCHAR(40) NOT NULL,
+ created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+ updated_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3),
+ PRIMARY KEY(id),UNIQUE KEY uq_refund_obligation_receipt(confirmation_id),KEY ix_refund_obligation_intent(intent_id),
+ CONSTRAINT fk_refund_intent FOREIGN KEY(intent_id) REFERENCES payment_intents(id),
+ CONSTRAINT fk_refund_confirmation FOREIGN KEY(confirmation_id) REFERENCES payment_confirmations(id),
+ CONSTRAINT fk_refund_confirmation_intent FOREIGN KEY(confirmation_id,intent_id) REFERENCES payment_confirmations(id,intent_id),
+ CONSTRAINT chk_refund_obligation_amount CHECK(amount_vnd>0 AND refunded_vnd>=0 AND refunded_vnd<=amount_vnd),
+ CONSTRAINT chk_refund_obligation_status CHECK(status IN('REFUND_REQUIRED','REFUND_PENDING','REFUND_SUCCEEDED','REFUND_FAILED'))
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+CREATE TABLE refund_transactions (
+ id CHAR(32) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+ obligation_id CHAR(32) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+ operation_id CHAR(36) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+ actor_user_id BIGINT NOT NULL,
+ amount_vnd BIGINT NOT NULL,
+ status VARCHAR(24) NOT NULL DEFAULT 'REFUND_PENDING',
+ provider_reference VARCHAR(100) NULL,
+ created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+ PRIMARY KEY(id),UNIQUE KEY uq_refund_transaction_operation(actor_user_id,operation_id),UNIQUE KEY uq_refund_transaction_provider(provider_reference),
+ CONSTRAINT fk_refund_transaction_obligation FOREIGN KEY(obligation_id) REFERENCES refund_obligations(id),
+ CONSTRAINT fk_refund_transaction_actor FOREIGN KEY(actor_user_id) REFERENCES users(id),
+ CONSTRAINT chk_refund_transaction_amount CHECK(amount_vnd>0),
+ CONSTRAINT chk_refund_transaction_status CHECK(status IN('REFUND_PENDING','REFUND_SUCCEEDED','REFUND_FAILED'))
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+CREATE TABLE payment_audit (
+ id BIGINT NOT NULL AUTO_INCREMENT,
+ intent_id CHAR(32) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+ operation_key VARCHAR(128) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+ actor_user_id BIGINT NULL,
+ event_type VARCHAR(40) NOT NULL,
+ detail JSON NOT NULL,
+ created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+ PRIMARY KEY(id),UNIQUE KEY uq_payment_audit_operation(intent_id,operation_key),
+ CONSTRAINT fk_payment_audit_intent FOREIGN KEY(intent_id) REFERENCES payment_intents(id),
+ CONSTRAINT fk_payment_audit_actor FOREIGN KEY(actor_user_id) REFERENCES users(id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+-- Separate durable v2 choice; legacy NULL/CASH/TRANSFER values and constraint remain untouched.
+ALTER TABLE product_orders ADD COLUMN payment_choice VARCHAR(20) NULL AFTER payment_method,
+ ADD CONSTRAINT chk_product_payment_choice_v2 CHECK(payment_choice IS NULL OR payment_choice IN('CASH','BANK_TRANSFER','VNPAY'));

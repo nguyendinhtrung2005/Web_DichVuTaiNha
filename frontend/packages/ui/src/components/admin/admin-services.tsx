@@ -1,5 +1,8 @@
 "use client"
 
+import { PORTAL_API_ENABLED } from "@/lib/env"
+import { AdminDirectory } from "./admin-directory-remote"
+
 import { useEffect, useLayoutEffect, useRef, useState, type FormEvent } from "react"
 import { CheckIcon, ImageIcon, InfoIcon, PencilIcon, PlusIcon, RotateCcwIcon } from "lucide-react"
 import { Field, money, useData } from "../../common"
@@ -55,6 +58,10 @@ function ServiceSummary({ input, status }: { input: AdminServiceInput; status: S
 }
 
 export function AdminServices() {
+  return PORTAL_API_ENABLED ? <AdminDirectory kind="services" /> : <AdminServicesLocal />
+}
+
+function AdminServicesLocal() {
   const { s, user, role } = useData()
   const [query, setQuery] = useState("")
   const [status, setStatus] = useState("")

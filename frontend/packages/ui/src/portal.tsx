@@ -9,7 +9,7 @@ import {CUSTOMER_API_ENABLED,IS_UNIFIED_APP,PORTAL_API_ENABLED} from '@/lib/env'
 import {logoutCustomer,refreshCustomerData} from '@/lib/customer-api-store'
 import {logoutPortal,portalAuthServerSnapshot,portalAuthSnapshot,refreshPortalSession,subscribePortalAuth} from '@/lib/portal-auth'
 import {loginPortal} from '@/lib/portal-auth'
-import {setProductCustomer} from '@/lib/product-commerce'
+import {setProductCustomer,configureProductCartPersistence} from '@/lib/product-commerce'
 import {clearBookingDrafts,selectBookingDraftCustomer} from '@/components/customer/booking-draft'
 import {AreaRoutesProvider,areaHref} from '@/components/shared/area-routes'
 import {AREA_HOME,safeReturnTo,validAreaPath} from '@/components/shared/route-policy'
@@ -18,6 +18,7 @@ import {HOME_PATH} from '@/lib/auth'
 import type {Role} from '@/lib/types'
 import {Context,Heading,Panel,Field,Btn,Go,Empty,act} from './common'
 import {Home,Services,Booking} from './customer'
+import {PaymentReturnPage,PaymentHistoryPage} from '@/components/customer/payment-ledger-panel'
 import {CustomerOrders} from '@/components/customer/customer-orders'
 import {CustomerOrderDetail} from '@/components/customer/customer-order-detail'
 import {Products,ProductCartPage,ProductCheckoutPage,ProductOrdersPage} from '@/components/customer/product-pages'
@@ -46,6 +47,8 @@ import {AdminServices} from '@/components/admin/admin-services'
 import {AdminPayments} from '@/components/admin/admin-payments'
 import {AdminReviews} from '@/components/admin/admin-reviews'
 import {AdminReports} from '@/components/admin/admin-reports'
+import {AdminProducts} from '@/components/admin/admin-products'
+import {AdminProductOrders} from '@/components/admin/admin-product-orders'
 import {AdminEmpty,AdminLoading,AdminPageHeader} from '@/components/admin/admin-shared'
 import {Button} from '@/components/ui/button'
 const titles={customer:'Khách hàng',staff:'Nhân viên',admin:'Quản trị viên'}
@@ -58,9 +61,12 @@ const search=useSearchParams().toString();
 const customerReturnPath='/'+pathKey+(search?'?'+search:'');
 useEffect(()=>{if(role==='customer'&&CUSTOMER_API_ENABLED)void refreshCustomerData()},[role,pathKey]);
 useEffect(()=>{if(role!=='customer'&&PORTAL_API_ENABLED)void refreshPortalSession(role)},[role]);
-useEffect(()=>{if(role==='customer'&&CUSTOMER_API_ENABLED)setProductCustomer(user?.id??null)},[role,user?.id]);
+useEffect(()=>{if(role==='customer'&&CUSTOMER_API_ENABLED){setProductCustomer(user?.id??null);if(user?.id)void configureProductCartPersistence(user.id)}},[role,user?.id]);
 useEffect(()=>{if(role==='customer'&&CUSTOMER_API_ENABLED)selectBookingDraftCustomer(user?.id??null)},[role,user?.id]);
 const logout=async()=>{if(loggingOut.current)return;loggingOut.current=true;try{if(role!=='customer'&&PORTAL_API_ENABLED)await logoutPortal();else {const result=role==='customer'&&CUSTOMER_API_ENABLED?await logoutCustomer():await executeStoreCommand(()=>actions.logout());if(result&&result.ok===false){toast.error(result.error);return}}if(role==='customer')clearBookingDrafts();router.replace('/dang-nhap')}catch(error){toast.error(error instanceof Error?error.message:'Chưa thể đăng xuất. Vui lòng thử lại.')}finally{loggingOut.current=false}};
+// Authentication is independent from Catalog bootstrap; private routes retain the guards below.
+const apiAuthRoute=(route==='dang-nhap'||route==='dang-ky')&&validAreaPath(role,path)&&((role==='customer'&&CUSTOMER_API_ENABLED)||(role==='admin'&&PORTAL_API_ENABLED));
+if(apiAuthRoute){const form=<Auth role={role} register={route==='dang-ky'}/>;return role==='customer'?<CustomerLayout route={route} user={IS_UNIFIED_APP?user:user?.role==='customer'?user:null} onLogout={logout}>{form}</CustomerLayout>:<AdminLayout route={route} user={user?.role===role?user:null} onLogout={logout}><div className="admin-legacy ch-app">{form}</div></AdminLayout>}
 if(role!=='customer'&&PORTAL_API_ENABLED&&portalAuth.status==='loading')return role==='staff'?<StaffLayout route={route} user={null} onLogout={logout}><StaffLoading/></StaffLayout>:<AdminLayout route={route} user={null} onLogout={logout}><AdminLoading/></AdminLayout>;
 if(role!=='customer'&&PORTAL_API_ENABLED&&portalAuth.status==='unavailable')return role==='staff'?<StaffLayout route={route} user={null} onLogout={logout}><StaffEmpty title="Chưa thể xác minh phiên nhân viên" description={portalAuth.error} action={<Button onClick={()=>void refreshPortalSession(role)}>Thử lại</Button>}/></StaffLayout>:<AdminLayout route={route} user={null} onLogout={logout}><AdminEmpty title="Chưa thể xác minh phiên quản trị" description={portalAuth.error} action={<Button onClick={()=>void refreshPortalSession(role)}>Thử lại</Button>}/></AdminLayout>;
 if(role==='customer'&&CUSTOMER_API_ENABLED&&!s&&dataStatus.status==='unavailable')return <CustomerLayout route={route} user={null} onLogout={logout}><section className="mx-auto max-w-4xl px-4 py-16" role="alert"><h1 className="text-2xl font-semibold">Chưa thể tải dữ liệu Customer</h1><p className="my-5 text-sm leading-7">{dataStatus.error}</p><Button onClick={()=>void refreshCustomerData(true)}>Thử lại</Button></section></CustomerLayout>;
@@ -75,6 +81,8 @@ else if(needsLogin)content=IS_UNIFIED_APP?user?<section className="mx-auto w-ful
 else if(!route)content=role==='customer'?<Home/>:role==='staff'?<StaffDashboard/>:<AdminDashboard/>;
 else if(route==='ho-so')content=role==='customer'?<CustomerProfile/>:role==='staff'?<StaffProfile/>:<Profile/>;
 else if(route==='dich-vu')content=role==='customer'?<Services slug={path[1]}/>:role==='admin'?<AdminServices/>:<Empty text="Trang không tồn tại."/>;
+else if(role==='customer'&&route==='thanh-toan'&&!path[1])content=<PaymentHistoryPage/>;
+else if(role==='customer'&&route==='thanh-toan'&&path[1]==='ket-qua')content=<PaymentReturnPage/>;
 else if(role==='customer'&&route==='san-pham')content=<Products slug={path[1]}/>;
 else if(role==='customer'&&route==='gio-hang')content=<ProductCartPage/>;
 else if(role==='customer'&&route==='thanh-toan-san-pham')content=<ProductCheckoutPage/>;
@@ -85,6 +93,8 @@ else if(role==='staff'&&route==='cong-viec')content=<StaffJobs/>;
 else if(role==='customer'&&route==='don-cua-toi')content=<CustomerOrders/>;
 else if(role==='customer'&&route==='lich-su')content=<CustomerOrders history/>;
 else if(role==='admin'&&route==='don-dich-vu')content=<AdminBookings/>;
+else if(role==='admin'&&route==='san-pham')content=<AdminProducts/>;
+else if(role==='admin'&&route==='don-mua')content=<AdminProductOrders id={path[1]}/>;
 else if(role==='admin'&&route==='phan-cong')content=<AdminAssignment/>;
 else if(route==='lich-lam-viec'&&role!=='customer')content=role==='staff'?<StaffCalendar/>:<AdminCalendar/>;
 else if(role==='admin'&&route==='tai-khoan')content=<AdminAccounts/>;
@@ -133,10 +143,12 @@ function InternalAuth({role,register}:{role:Role;register:boolean}){
   const [password,setPassword]=useState("")
   const [error,setError]=useState("")
   const [busy,setBusy]=useState(false)
+  const submitting=useRef(false)
   if(register&&role!=='customer')return <Empty text="Tài khoản được quản trị viên cấp, không đăng ký công khai."/>
   const submit=async(event:FormEvent<HTMLFormElement>)=>{
     event.preventDefault()
-    if(busy)return
+    if(submitting.current)return
+    submitting.current=true
     setBusy(true);setError("")
     try {
       await loginPortal(role,identifier,password)
@@ -144,7 +156,7 @@ function InternalAuth({role,register}:{role:Role;register:boolean}){
       router.push(HOME_PATH[role])
     } catch (reason) {
       setError(reason instanceof Error?reason.message:"Chưa thể đăng nhập. Vui lòng thử lại.")
-    } finally {setBusy(false)}
+    } finally {submitting.current=false;setBusy(false)}
   }
   return <div className="ch-auth"><div className="ch-auth-art"><Sparkles size={40}/><h1>Nhà sạch hơn.<br/>Cuộc sống nhẹ nhàng hơn.</h1><p>{titles[role]} · CleanHome</p><img src="/images/hero.png" alt="Dịch vụ vệ sinh CleanHome"/></div><Panel title={`Đăng nhập ${titles[role].toLowerCase()}`}><p>Dùng tài khoản đã được cấp để tiếp tục.</p><form className="ch-form" onSubmit={submit}><Field label="Email hoặc số điện thoại"><input type="text" autoComplete="username" required maxLength={254} value={identifier} onChange={event=>setIdentifier(event.target.value)}/></Field><Field label="Mật khẩu"><input type="password" required autoComplete="current-password" value={password} onChange={event=>setPassword(event.target.value)}/></Field>{error&&<p role="alert" className="ch-error">{error}</p>}<Btn type="submit" disabled={busy}>{busy?"Đang đăng nhập...":"Đăng nhập →"}</Btn></form><small>Đăng nhập được xác thực qua backend; không sử dụng tài khoản demo trên trình duyệt.</small></Panel></div>
 }

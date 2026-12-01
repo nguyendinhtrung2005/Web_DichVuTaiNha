@@ -38,3 +38,8 @@ test('staffing activation is opt-in for QA and cannot be enabled by the environm
  assert.equal(createConfig({...env,NODE_ENV:'test',STAFFING_V1_ENABLED:'true'}).staffingV1Enabled,true);
  assert.equal(createConfig({...env,NODE_ENV:'production',STAFFING_V1_ENABLED:'true'}).staffingV1Enabled,false);
 });
+test('reschedule is separately opt-in and always OFF in production',async()=>{
+ const {createConfig,serviceNames}=await import('../shared/config.js');const {randomBytes}=await import('node:crypto');const tokens=Object.fromEntries(serviceNames.map(n=>['INTERNAL_'+n.toUpperCase()+'_TOKEN',randomBytes(32).toString('base64url')]));
+ const make=env=>createConfig({...tokens,...env});assert.equal(make({NODE_ENV:'test',STAFFING_V1_ENABLED:'true'}).staffingRescheduleEnabled,false);assert.equal(make({NODE_ENV:'test',STAFFING_RESCHEDULE_ENABLED:'true'}).staffingRescheduleEnabled,false);
+ assert.equal(make({NODE_ENV:'test',STAFFING_V1_ENABLED:'true',STAFFING_RESCHEDULE_ENABLED:'true'}).staffingRescheduleEnabled,true);assert.equal(make({NODE_ENV:'production',STAFFING_V1_ENABLED:'true',STAFFING_RESCHEDULE_ENABLED:'true'}).staffingRescheduleEnabled,false);
+});

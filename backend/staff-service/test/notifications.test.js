@@ -21,7 +21,7 @@ function fixture(answers = []) {
   }
   return { repository: new MysqlNotificationRepository({ async getConnection() { return connection } }), log }
 }
-const employee = { id: '10', userId: '100', status: 'ACTIVE', userStatus: 'ACTIVE', userRole: 'EMPLOYEE' }
+const employee = { id: '10', userId: '100', status: 'ACTIVE', verificationStatus: 'VERIFIED', userStatus: 'ACTIVE', userRole: 'EMPLOYEE' }
 const staff = { async findEmployeeByUserId() { return employee } }
 const actor = Object.freeze({ userId: '100', role: 'staff' })
 const row = { id: '9007199254740993', bookingId: '101', content: 'Đơn của bạn đã được phân công.', readAt: null, createdAt: '2026-11-01 02:03:04' }

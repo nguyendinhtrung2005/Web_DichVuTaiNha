@@ -1,3 +1,4 @@
+import {writeQaArtifact} from './task-storage.mjs';
 import fs from 'node:fs/promises';
 import { createMysqlPool } from '../../backend/shared/mysql-pool.js';
 import { assertFixtureTarget } from '../../backend/scripts/customer-fixtures.js';
@@ -21,5 +22,5 @@ try{
   if(!rows.length)await pool.execute("INSERT INTO employee_availability(employee_id,starts_at,ends_at,status) VALUES(?,?,?,'AVAILABLE')",[employee.id,startsAt,endsAt]);
  }
  const report={status:'PASS',synthetic:true,scope:'Only marker-owned new QA branch/service/employees',skillRequirement:'Explicit synthetic general-service fixture has a verified empty required skill set; not production policy',employees:fixture.employees.map(e=>e.id),automationEnabled:false};
- await fs.writeFile(qaRoot+'/reports/scenario-preparation.json',JSON.stringify(report,null,2));console.log(JSON.stringify(report));
+ await writeQaArtifact('scenario-preparation.json',JSON.stringify(report,null,2));console.log(JSON.stringify(report));
 }catch(error){console.error(JSON.stringify({status:'BLOCKED',code:error.code||'QA_SCENARIO_PREPARATION_FAILED'}));process.exitCode=1;}finally{await pool.end();}

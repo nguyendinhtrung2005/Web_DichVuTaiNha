@@ -1,5 +1,8 @@
 "use client"
 
+import { PORTAL_API_ENABLED } from "@/lib/env"
+import { AdminApiOverview } from "./admin-api-overview"
+
 import { useState } from "react"
 import { AreaLink as Link } from "@/components/shared/area-routes"
 import { ArrowRightIcon, BriefcaseBusinessIcon, CheckCheckIcon, ClipboardListIcon, Clock3Icon, CreditCardIcon, PlayIcon, RotateCcwIcon, UsersIcon } from "lucide-react"
@@ -23,7 +26,9 @@ function DashboardOrder({ order, service, attention }: { order: Order; service?:
   </Link>
 }
 
-export function AdminDashboard() {
+export function AdminDashboard() { return PORTAL_API_ENABLED ? <AdminApiOverview title="Tổng quan quản trị" /> : <LegacyAdminDashboard /> }
+
+function LegacyAdminDashboard() {
   const { s, user, role } = useData()
   const [from, setFrom] = useState("")
   const [to, setTo] = useState("")

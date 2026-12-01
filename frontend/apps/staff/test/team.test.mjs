@@ -49,7 +49,7 @@ const render = (value, props = {}) => renderToStaticMarkup(React.createElement(S
 function snapshotFixture() {
   const state = { detailStatus: 'ACCEPTED', rosterStatus: 'ACCEPTED' }, calls = []
   const repository = {
-    async findEmployeeByUserId(userId) { return { id: userId === '100' ? '9' : '10', status: 'ACTIVE', userStatus: 'ACTIVE', userRole: 'EMPLOYEE' } },
+    async findEmployeeByUserId(userId) { return { id: userId === '100' ? '9' : '10', status: 'ACTIVE', userStatus: 'ACTIVE', userRole: 'EMPLOYEE', verificationStatus: 'VERIFIED' } },
     async findJob(employeeId, assignmentId) {
       calls.push('detail')
       if (assignmentId !== (employeeId === '9' ? '12' : '13')) return null
