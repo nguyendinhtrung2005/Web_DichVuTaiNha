@@ -1,5 +1,8 @@
 {
   "name": "home-service-service-service",
   "private": true,
-  "type": "module"
+  "type": "module",
+  "dependencies": {
+    "express": "^4.22.3"
+  }
 }

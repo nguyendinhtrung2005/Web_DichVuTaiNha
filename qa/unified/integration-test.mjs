@@ -1,0 +1,21 @@
+import {writeQaArtifact} from './task-storage.mjs';
+import fs from 'node:fs/promises';
+import path from 'node:path';
+import { spawn } from 'node:child_process';
+import { loadQaEnvironment } from './runtime-config.mjs';
+import { createMysqlPool } from '../../backend/shared/mysql-pool.js';
+import { assertFixtureTarget } from '../../backend/scripts/customer-fixtures.js';
+import { fileURLToPath } from 'node:url';
+const root=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'../..'),{env}=await loadQaEnvironment();
+const pool=createMysqlPool(env);try{await assertFixtureTarget(pool,env);}finally{await pool.end();}
+const files=process.argv.slice(2);const allow=['tests/customer-http.mysql.test.js','tests/products-http.mysql.test.js','tests/customer-price-confirmation.test.js'];
+if(!files.length||files.some(f=>!allow.includes(f)))throw Error('QA_TEST_NOT_ALLOWLISTED');
+const childEnv={...process.env};for(const k of Object.keys(childEnv))if(/^ALLOW_|^RUN_|^ORDER_|^STAFF_|^AUTH_|^REFRESH_|PASSWORD|SECRET|TOKEN|API_KEY|COOKIE|JWT|MYSQL|^DB_|GROQ/.test(k))delete childEnv[k];
+Object.assign(childEnv,env,{CUSTOMER_ORIGIN:'http://localhost:3001',STAFF_ORIGIN:'http://localhost:3002',ADMIN_ORIGIN:'http://localhost:3003',NODE_OPTIONS:'--max-old-space-size=512',NEXT_TELEMETRY_DISABLED:'1'});
+const child=spawn(process.execPath,['--test','--test-isolation=none','--test-concurrency=1','--test-reporter=tap',...files],{cwd:root+'/backend',env:childEnv,windowsHide:true,stdio:['ignore','pipe','pipe']});
+let output='';child.stdout.on('data',b=>output+=b.toString());child.stderr.on('data',b=>output+=b.toString());
+const exit=await new Promise(resolve=>child.once('close',resolve));
+let clean=output;for(const [key,value]of Object.entries(childEnv))if(/PASSWORD|TOKEN|SECRET|API_KEY/.test(key)&&typeof value==='string'&&value.length>8)clean=clean.split(value).join('[REDACTED]');
+clean=clean.replace(/\beyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\b/g,'[JWT_REDACTED]').replace(/Test-[A-Za-z0-9_!-]{20,}/g,'[QA_PASSWORD_REDACTED]');
+const name=files.map(f=>path.basename(f)).join('-'),report={classification:'REAL_PASS only when exit0; actual MySQL3309 and HTTP with synthetic fixtures, not production',files,exitCode:exit,summary:output.split('\n').filter(l=>/^# (tests|pass|fail|skipped|duration)/.test(l)),failures:output.split('\n').filter(l=>/^not ok/.test(l)),completionFixture:'Existing Customer test completes its own fixture with SQL; this is not proof of the complete Staff lifecycle'};
+await writeQaArtifact(''+name+'.log',clean);await writeQaArtifact(''+name+'.json',JSON.stringify(report,null,2));console.log(JSON.stringify(report));if(exit!==0)process.exitCode=1;

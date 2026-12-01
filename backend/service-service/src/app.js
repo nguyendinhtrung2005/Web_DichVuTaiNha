@@ -1,3 +1,11 @@
+import {adminMutationRoutes} from '../../shared/admin-routes.js';
+import {createProductStockFulfillment} from './product-stock-fulfillment.js';
+import {operationId as fulfillmentOperationId} from '../../payment-service/src/payment-v2-domain.js';
+import { createAuthenticator, createInternalClient } from '../../shared/service-client.js';
+import { adminListFilters } from '../../shared/admin-list.js';
+import { createPortalAdminAuth } from './portal-admin-auth.js';
+import express from "express";
+import { createAdminProductRouter } from "./admin-product-routes.js";
 import { createHttpApp, HttpError, reply } from '../../shared/http.js';
 import { enumValue, id, invalid, number, object, pagination, text } from '../../shared/validation.js';
 
@@ -30,16 +38,30 @@ function operationKey(value) {
   return result;
 }
 
-export function createApp({ repository, config }) {
+export function createApp({
+  repository,
+  config,
+  pool,
+  authOptions,
+  productStockFulfillment,
+  catalogWriteEngine,
+}) {
+  const internal = config ? createInternalClient(config, "catalog") : null;
+  const stockFulfillment = productStockFulfillment ?? (pool && config ? createProductStockFulfillment(pool, {enabled:config.productFulfillmentEnabled === true, contextReader:(orderId,op)=>internal("order", "/internal/v1/product-orders/"+encodeURIComponent(orderId)+"/fulfillment-context/"+encodeURIComponent(op))}) : null);
+  const requireStock = () => { if (!config.productFulfillmentEnabled || !stockFulfillment) throw new HttpError(409,"PRODUCT_FULFILLMENT_POLICY_REQUIRED","Fulfillment chưa được bật."); return stockFulfillment; };
+  const standaloneAuth=authOptions??{publicKey:process.env.JWT_PUBLIC_KEY,issuer:process.env.JWT_ISSUER,audience:process.env.JWT_AUDIENCE,cookieName:process.env.AUTH_COOKIE_NAME||'cleanhome_access'};
+  const portalAdmin=repository&&config&&authOptions===undefined?createPortalAdminAuth(config):undefined;
   const get = async (value) => {
     const service = await repository.get(id(value));
     if (!service) throw new HttpError(404, 'SERVICE_NOT_FOUND', 'Không tìm thấy dịch vụ đang cung cấp.');
     return reply(service);
   };
 
-  return createHttpApp({
-    name: 'catalog', config,
+  const catalogHandler = repository && config ? createHttpApp({
+    name: 'catalog', config, authenticate: createAuthenticator(config, 'catalog'),
     routes: [
+      ...adminMutationRoutes('services',repository),
+      { method: 'GET', path: '/api/v1/admin/services', auth: 'admin', handler: async ({ url }) => reply(await repository.listAdmin(adminListFilters(url, 'services'))) },
       { method: 'GET', path: '/api/v1/catalog/categories', handler: async () => reply(await repository.categories()) },
       { method: 'GET', path: '/api/v1/catalog/services', handler: async ({ url }) => {
         const query = url.searchParams.get('q');
@@ -73,6 +95,8 @@ export function createApp({ repository, config }) {
         if (!product) throw new HttpError(404, 'PRODUCT_NOT_FOUND', 'Không tìm thấy sản phẩm.');
         return reply(product);
       } },
+      { method:'PUT', path:'/internal/v1/product-reservations/:operationKey/fulfillment-operations/:operationId', auth:'internal', callers:['order'], handler:async({params,body})=>{object(body,['productOrderId']);return reply(await requireStock().apply(operationKey(params.operationKey),fulfillmentOperationId(params.operationId),id(body.productOrderId)));} },
+      { method:'GET', path:'/internal/v1/product-reservations/:operationKey/fulfillment-operations/:operationId', auth:'internal', callers:['order'], handler:async({params,url})=>reply(await requireStock().read(operationKey(params.operationKey),fulfillmentOperationId(params.operationId),id(url.searchParams.get('productOrderId')))) },
       { method: 'POST', path: '/internal/v1/product-reservations', auth: 'internal', callers: ['order'], handler: async ({ body }) =>
         reply(await repository.reserveProducts(reservationInput(body)), 201) },
       { method: 'GET', path: '/internal/v1/product-reservations/:operationKey', auth: 'internal', callers: ['order'], handler: async ({ params }) => {
@@ -82,9 +106,19 @@ export function createApp({ repository, config }) {
       } },
       { method: 'POST', path: '/internal/v1/product-reservations/:operationKey/release', auth: 'internal', callers: ['order'], handler: async ({ params, body }) => {
         object(body);
-        return reply(await repository.releaseReservation(operationKey(params.operationKey)));
+        const key=operationKey(params.operationKey),orderId=key.slice('purchase-'.length);
+        const context=await internal('order','/internal/v1/product-orders/'+orderId+'/stock-release-context');
+        if(!context||context.productOrderId!==orderId||typeof context.managed!=='boolean')throw new HttpError(503,'PRODUCT_FULFILLMENT_CONTEXT_INVALID','Chưa xác minh được quyền giải phóng hàng.');
+        if(context.managed)throw new HttpError(409,'PRODUCT_STOCK_COMMAND_REQUIRED','Đơn được quản lý bằng command; không giải phóng hàng qua luồng cũ.');
+        return reply(await repository.releaseReservation(key));
       } },
       { method: 'GET', path: '/internal/v1/services/:id', auth: 'internal', callers: ['order'], handler: ({ params }) => get(params.id) },
     ],
-  });
+  }) : null;
+  const app = express();
+  app.disable("x-powered-by");
+  if (pool) { const products = createAdminProductRouter({ pool, authOptions: standaloneAuth, authenticate: portalAdmin, writeEngine: catalogWriteEngine }); app.use("/api/v1/admin", (req,res,next) => /^\/(?:products|product-categories|catalog-write-capabilities|catalog-write-operations)(?:\/|$)/.test(req.path) ? products(req,res,next) : next()); }
+  if (catalogHandler) app.use((req, res) => catalogHandler(req, res));
+  else app.use((_req, res) => res.status(404).json({ error: { code: "NOT_FOUND", message: "Không tìm thấy API." } }));
+  return app;
 }

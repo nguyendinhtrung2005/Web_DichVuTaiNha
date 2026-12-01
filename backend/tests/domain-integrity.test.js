@@ -10,6 +10,20 @@ import { createSigningKeys, issueToken } from '../shared/auth-tokens.js';
 import { createConfig } from '../shared/config.js';
 import { closeServer, createHttpApp, HttpError, listen, reply } from '../shared/http.js';
 
+
+// The legacy lock/race cases below run against the current009 preapproval contract.
+// Dedicated moderation tests cover schema failure and transaction faults; these keep their original race assertions.
+function moderatedReviewRepository(basePool) {
+ const pool={
+  async execute(sql){assert.ok(sql.includes('information_schema.TABLES'));return[[{present:1}]];},
+  async getConnection(){const original=await basePool.getConnection();return{
+   ...original,async beginTransaction(){},async commit(){},async rollback(){},
+   async execute(sql,args){if(sql.startsWith('INSERT INTO review_moderation(')){assert.equal(args[1],'PENDING');return[{affectedRows:1}];}return original.execute(sql,args);},
+  };},
+ };
+ return createReviewRepository(pool,{admin:{schemaReady:async()=>true,settings:async()=>({reviewMode:'preapproval'})}});
+}
+
 const service = { id: '1', name: 'Synthetic test service', unit: 'giờ', price: 125000, minQuantity: 1, baseMinutes: 0, minutesPerUnit: 120, status: 'active' };
 function input() {
   return {
@@ -28,7 +42,7 @@ test('Order repository rolls back the entire booking on an item insert failure (
     async commit() { actions.commit += 1; },
     async rollback() { actions.rollback += 1; },
     release() { actions.release += 1; },
-    async execute(sql, parameters) {
+    async execute(sql, parameters) { if(sql.includes("information_schema.tables")&&sql.includes("\'payment_intents\'"))return [[]];
       calls.push({ sql, parameters });
       if (sql.includes('INSERT INTO bookings')) return [{ insertId: '101' }];
       if (sql.includes('INSERT INTO booking_items')) throw failure;
@@ -59,7 +73,7 @@ test('Order amount and TIMESTAMP overflow are rejected before acquiring a write 
 test('Customer booking retries fail closed until the request-key migration is complete', async () => {
   let connectionRequested = false;
   const repository = createOrderRepository({
-    async execute(sql) {
+    async execute(sql) { if(sql.includes("information_schema.tables")&&sql.includes("\'payment_intents\'"))return [[]];
       if (sql.includes('information_schema.columns')) return [[{ present: 2 }]];
       if (sql.includes('information_schema.statistics')) return [[{ present: 0 }]];
       if (sql.includes('information_schema.check_constraints')) return [[{ checkClause: '((customer_request_key IS NULL AND customer_request_hash IS NULL) OR (customer_request_key IS NOT NULL AND customer_request_hash IS NOT NULL))' }]];
@@ -76,7 +90,7 @@ test('Customer booking retries fail closed until the request-key migration is co
 
 test('Customer database readiness requires request columns, the exact unique index and matching check constraint', async () => {
   const valid = await checkCustomerBookingIdempotencySchema({
-    async execute(sql) {
+    async execute(sql) { if(sql.includes("information_schema.tables")&&sql.includes("\'payment_intents\'"))return [[]];
       if (sql.includes('information_schema.columns')) return [[{ present: '2' }]];
       if (sql.includes('information_schema.statistics')) {
         assert.match(sql, /non_unique AS nonUnique/);
@@ -86,7 +100,7 @@ test('Customer database readiness requires request columns, the exact unique ind
     },
   });
   const invalid = await checkCustomerBookingIdempotencySchema({
-    async execute(sql) {
+    async execute(sql) { if(sql.includes("information_schema.tables")&&sql.includes("\'payment_intents\'"))return [[]];
       if (sql.includes('information_schema.columns')) return [[{ present: '2' }]];
       if (sql.includes('information_schema.statistics')) return [[{ indexName: 'uq_booking_customer_request', nonUnique: 0, columnsInOrder: 'customer_id,customer_request_key,created_at' }]];
       return [[{ checkClause: 'customer_request_key IS NULL OR customer_request_hash IS NULL' }]];
@@ -95,7 +109,7 @@ test('Customer database readiness requires request columns, the exact unique ind
   assert.equal(valid, true);
   assert.equal(invalid, false);
   const invalidConstraint = await checkCustomerBookingIdempotencySchema({
-    async execute(sql) {
+    async execute(sql) { if(sql.includes("information_schema.tables")&&sql.includes("\'payment_intents\'"))return [[]];
       if (sql.includes('information_schema.columns')) return [[{ present: '2' }]];
       if (sql.includes('information_schema.statistics')) return [[{ indexName: 'uq_booking_customer_request', nonUnique: 0, columnsInOrder: 'customer_id,customer_request_key' }]];
       return [[{ checkClause: 'customer_request_key IS NULL OR customer_request_hash IS NULL' }]];
@@ -120,16 +134,18 @@ test('Payment simulation never overwrites paid or independent provider payments 
         async commit() { committed += 1; },
         async rollback() { rolledBack += 1; },
         release() { released += 1; },
-        async execute(sql, values) {
+        async execute(sql, values) { if(sql.includes("information_schema.tables")&&sql.includes("\'payment_intents\'"))return [[]];
           calls.push({ sql, values });
+          if (sql.includes('FROM bookings')) return [[{id:'4',customer_id:'2',status:'CONFIRMED',total_amount:'125000.00'}]];
           return sql.startsWith('SELECT') ? [existing] : [{ insertId: '2' }];
         },
       }; } });
-      await assert.rejects(repository.simulate({ id: '4', price: 125000, status: 'confirmed' }, 'transfer'),
+      await assert.rejects(repository.simulate({ id: '4', customerId: '2', price: 125000, status: 'confirmed' }, 'transfer'),
         (error) => error instanceof HttpError && error.status === 409);
       assert.equal(rolledBack, 1); assert.equal(committed, 0); assert.equal(released, 1);
       assert.ok(!calls.some(({ sql }) => sql.startsWith('UPDATE')));
-      assert.ok(calls[0].sql.includes('ON DUPLICATE KEY UPDATE id = LAST_INSERT_ID(id)'));
+      assert.ok(calls[0].sql.includes('FROM bookings') && calls[0].sql.includes('FOR UPDATE'));
+      assert.ok(calls[1].sql.includes('ON DUPLICATE KEY UPDATE id = LAST_INSERT_ID(id)'));
     });
   }
 });
@@ -137,7 +153,7 @@ test('Payment simulation never overwrites paid or independent provider payments 
 test('Catalog search binds user text and escapes LIKE wildcards (mock pool)', async () => {
   const calls = [];
   const repository = createCatalogRepository({
-    async execute(sql, values) {
+    async execute(sql, values) { if(sql.includes("information_schema.tables")&&sql.includes("\'payment_intents\'"))return [[]];
       calls.push({ sql, values });
       return sql.includes('information_schema.columns') ? [[{ present: 0 }]] : [[{ total: 0 }]];
     },
@@ -154,7 +170,7 @@ test('Catalog search binds user text and escapes LIKE wildcards (mock pool)', as
 });
 
 test('Unsupported legacy booking statuses fail explicitly instead of being presented as pending', async () => {
-  const repository = createOrderRepository({ async execute(sql) {
+  const repository = createOrderRepository({ async execute(sql) { if(sql.includes("information_schema.tables")&&sql.includes("\'payment_intents\'"))return [[]];
     if (sql.includes('FROM bookings')) return [[{ id: '4', customer_id: '1', status: 'UNKNOWN_LEGACY' }]];
     return [[]];
   } });
@@ -164,8 +180,8 @@ test('Unsupported legacy booking statuses fail explicitly instead of being prese
 
 test('Review unique-key races become a conflict without exposing database details (mock pool)', async () => {
   let unlocked = 0, released = 0;
-  const repository = createReviewRepository({ async getConnection() { return {
-    async execute(sql) {
+  const repository = moderatedReviewRepository({ async getConnection() { return {
+    async execute(sql) { if(sql.includes("information_schema.tables")&&sql.includes("\'payment_intents\'"))return [[]];
       if (sql.includes('GET_LOCK')) return [[{ acquired: 1 }]];
       if (sql.includes('RELEASE_LOCK')) { unlocked += 1; return [[{ released: 1 }]]; }
       if (sql.startsWith('SELECT id')) return [[]];
@@ -192,9 +208,9 @@ test('Review lock enforces one booking review even when concurrent requests have
     if (next) next();
     else locked = false;
   };
-  const repository = createReviewRepository({ async getConnection() { return {
+  const repository = moderatedReviewRepository({ async getConnection() { return {
     release() { released += 1; },
-    async execute(sql, values) {
+    async execute(sql, values) { if(sql.includes("information_schema.tables")&&sql.includes("\'payment_intents\'"))return [[]];
       if (sql.includes('GET_LOCK')) { await acquire(); return [[{ acquired: 1 }]]; }
       if (sql.includes('RELEASE_LOCK')) { unlocked += 1; unlock(); return [[{ released: 1 }]]; }
       if (sql.startsWith('SELECT id FROM reviews')) return [rows.map((row) => ({ id: row.id }))];
@@ -215,7 +231,7 @@ test('Review lock enforces one booking review even when concurrent requests have
 
 test('Review lock timeout makes no data changes and releases its pool connection', async () => {
   let calls = 0, released = 0;
-  const repository = createReviewRepository({ async getConnection() { return {
+  const repository = moderatedReviewRepository({ async getConnection() { return {
     async execute() { calls += 1; return [[{ acquired: 0 }]]; }, release() { released += 1; },
   }; } });
   await assert.rejects(repository.create({ id: '4', status: 'completed', staffId: '2' }, { rating: 5, comment: '' }),
@@ -225,9 +241,9 @@ test('Review lock timeout makes no data changes and releases its pool connection
 
 test('A failed advisory unlock destroys the session instead of pooling a connection that may hold its lock', async () => {
   let destroyed = 0, pooled = 0;
-  const repository = createReviewRepository({ async getConnection() { return {
+  const repository = moderatedReviewRepository({ async getConnection() { return {
     release() { pooled += 1; }, destroy() { destroyed += 1; },
-    async execute(sql) {
+    async execute(sql) { if(sql.includes("information_schema.tables")&&sql.includes("\'payment_intents\'"))return [[]];
       if (sql.includes('GET_LOCK')) return [[{ acquired: '1' }]];
       if (sql.includes('RELEASE_LOCK')) throw new Error('synthetic connection loss during cleanup');
       if (sql.startsWith('SELECT id FROM')) return [[]];
@@ -236,7 +252,7 @@ test('A failed advisory unlock destroys the session instead of pooling a connect
     },
   }; } });
   const saved = await repository.create({ id: '4', customerId: '1', serviceId: '1', status: 'completed', staffId: '2' }, { rating: 5, comment: 'Synthetic review' });
-  assert.equal(saved.id, '1'); assert.equal(destroyed, 1); assert.equal(pooled, 0);
+  assert.equal(saved.id, '1'); assert.equal(saved.moderationState, 'PENDING'); assert.equal(destroyed, 1); assert.equal(pooled, 0);
 });
 
 test('Order HTTP validates calendar/input and fails closed on out-of-sync assignment (mock repositories/dependencies)', async (t) => {
@@ -244,6 +260,7 @@ test('Order HTTP validates calendar/input and fails closed on out-of-sync assign
   config.defaultBranchId = '1';
   const keys = createSigningKeys(config);
   const servers = [];
+  let authRole = 'CUSTOMER';
   t.after(async () => { await Promise.all(servers.map(closeServer)); });
   const start = async (name, handler) => {
     const server = await listen(handler, 0);
@@ -252,7 +269,7 @@ test('Order HTTP validates calendar/input and fails closed on out-of-sync assign
   };
   await start('auth', createHttpApp({ name: 'test-auth', config, routes: [
     { method: 'GET', path: '/api/v1/auth/jwks', handler: () => reply(keys.jwks) },
-    { method: 'POST', path: '/internal/v1/introspect', auth: 'internal', callers: ['order'], handler: () => reply({ sub: '1', role: 'CUSTOMER' }) },
+    { method: 'POST', path: '/internal/v1/introspect', auth: 'internal', callers: ['order'], handler: () => reply({ sub: '1', role: authRole }) },
   ] }));
   let offeredService = service;
   await start('catalog', createHttpApp({ name: 'test-catalog', config, routes: [
@@ -268,6 +285,7 @@ test('Order HTTP validates calendar/input and fails closed on out-of-sync assign
     { method: 'GET', path: '/internal/v1/branches/:id', auth: 'internal', callers: ['order'], handler: () => reply({ id: '1', status: 'ACTIVE' }) },
   ] }));
   let cancelled = 0, created = 0, lastCreateInput, lastCreateService;
+  const adminCalls = [];
   const bookingRequests = new Map();
   let current = { id: '4', customerId: '1', status: 'pending' };
   const repository = {
@@ -291,13 +309,24 @@ test('Order HTTP validates calendar/input and fails closed on out-of-sync assign
       return order;
     },
     async requestCancellation(customerId) { assert.equal(customerId, '1'); cancelled += 1; return current; },
+    async listAdmin(filters) { adminCalls.push(['list', filters]); return { items: [], total: 0, page: filters.page, limit: filters.limit }; },
+    async getAdmin(bookingId) { adminCalls.push(['detail', bookingId]); return { id: bookingId }; },
+    async getAdminOptions(bookingId, options) { adminCalls.push(['options', bookingId, options]); return { branches: [], employees: [] }; },
+    async mutateAdmin(bookingId, actorId, action) { adminCalls.push(['mutate', bookingId, actorId, action]); return { id: bookingId }; },
   };
   await start('order', createOrderApp({ repository, config }));
   const cookie = config.cookieName + '=' + issueToken(keys, config, '1', 'test-domain-session');
+  const adminCookie = config.cookieName + '=' + issueToken(keys, config, '1', 'test-admin-session', undefined, 'ADMIN');
   const send = async (path, body, authenticated = true) => {
     const response = await fetch(config.urls.order + path, {
-      method: 'POST', headers: { 'Content-Type': 'application/json', Origin: config.origin, ...(authenticated ? { Cookie: cookie } : {}) },
+      method: 'POST', headers: { 'Content-Type': 'application/json', Origin: path.includes('/admin/') ? config.origins.admin : config.origin, ...(authenticated ? { Cookie: authRole === 'ADMIN' ? adminCookie : cookie } : {}) },
       body: JSON.stringify(body),
+    });
+    return { status: response.status, body: await response.json() };
+  };
+  const getAdmin = async (path, authenticated = true) => {
+    const response = await fetch(config.urls.order + path, {
+      headers: { Origin: config.origins.admin, ...(authenticated ? { Cookie: authRole === 'ADMIN' ? adminCookie : cookie } : {}) },
     });
     return { status: response.status, body: await response.json() };
   };
@@ -371,6 +400,16 @@ test('Order HTTP validates calendar/input and fails closed on out-of-sync assign
       assert.equal(created, before + 2);
     } finally { offeredService = service; }
   });
+  await t.test('optional verified routing region is accepted without becoming required or inferred from the address', async () => {
+    const body = input();
+    body.contact.region = 'Phường thử nghiệm';
+    const response = await send('/api/v1/orders', body);
+    assert.equal(response.status, 201);
+    assert.equal(lastCreateInput.contact.region, 'Phường thử nghiệm');
+    const withoutRegion = input();
+    assert.equal((await send('/api/v1/orders', withoutRegion)).status, 201);
+    assert.equal(Object.hasOwn(lastCreateInput.contact, 'region'), false);
+  });
   await t.test('rental and family cleaning enforce house details server-side; care and maintenance allow omitted details', async () => {
     const before = created;
     try {
@@ -420,5 +459,45 @@ test('Order HTTP validates calendar/input and fails closed on out-of-sync assign
     assert.equal(result.status, 201);
     assert.equal(result.body.data.staffId, '2');
     assert.equal(cancelled, 1);
+  });
+  await t.test('admin routes require the backend ADMIN role and expose filtered service-order actions', async () => {
+    authRole = 'CUSTOMER';
+    assert.equal((await getAdmin('/api/v1/admin/orders')).status, 403);
+    authRole = 'ADMIN';
+    const list = await getAdmin('/api/v1/admin/orders?decisionState=NEEDS_ADMIN&branchId=1&from=2030-01-01&to=2030-01-31&reason=địa%20chỉ');
+    assert.equal(list.status, 200, JSON.stringify(list.body));
+    assert.equal(adminCalls.at(-1)[0], 'list');
+    assert.equal(adminCalls.at(-1)[1].decisionState, 'NEEDS_ADMIN');
+    assert.equal(adminCalls.at(-1)[1].branchId, '1');
+    const options = await getAdmin('/api/v1/admin/orders/4/options?scheduledAt=2030-01-02T02%3A00%3A00.000Z&durationMinutes=90');
+    assert.equal(options.status, 200);
+    assert.deepEqual(options.body.data, { branches: [], employees: [] });
+    assert.deepEqual(adminCalls.at(-1), ['options', '4', { scheduledAt: '2030-01-02T02:00:00.000Z', durationMinutes: 90 }]);
+    assert.equal((await getAdmin('/api/v1/admin/orders/4/options?durationMinutes=1.5')).status, 400);
+    assert.equal((await getAdmin('/api/v1/admin/orders/4/options?unknown=value')).status, 400);
+    const invalid = await send('/api/v1/admin/orders/4/decisions', { action: 'cancel', reason: '' });
+    assert.equal(invalid.status, 400);
+    const mutation = await send('/api/v1/admin/orders/4/decisions', { action: 'cancel', reason: 'Admin quyết định hủy' });
+    assert.equal(mutation.status, 200);
+    assert.equal(adminCalls.at(-1)[0], 'mutate');
+    assert.equal(adminCalls.at(-1)[2], '1');
+    assert.equal(adminCalls.at(-1)[3].action, 'cancel');
+    const update = await send('/api/v1/admin/orders/4/decisions', {
+      action: 'update',
+      reason: 'Cập nhật địa chỉ theo xác nhận của khách',
+      name: 'Khách hàng',
+      address: '12 Nguyễn Trãi',
+      region: '',
+    });
+    assert.equal(update.status, 200);
+    assert.deepEqual(adminCalls.at(-1)[3], {
+      action: 'update',
+      reason: 'Cập nhật địa chỉ theo xác nhận của khách',
+      name: 'Khách hàng',
+      address: '12 Nguyễn Trãi',
+      region: '',
+    });
+    authRole = 'CUSTOMER';
+    assert.equal((await getAdmin('/api/v1/admin/orders', false)).status, 401);
   });
 });

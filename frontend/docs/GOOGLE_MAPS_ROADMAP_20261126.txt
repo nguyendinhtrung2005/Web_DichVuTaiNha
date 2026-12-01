@@ -1,0 +1,65 @@
+CLEANHOME — GOOGLE MAPS PLATFORM: LỘ TRÌNH VÀ ĐIỂM DỪNG KEY
+Ngày26/11/2026. Worktree Unified Integration, branch fix/cleanhome-unified-integration.
+TRẠNG THÁI: BLOCKED_GOOGLE_KEY_OWNER_CONFIGURATION. Đã chuẩn bị code, chưa gọi Maps SDK/API thật, chưa tạo Google Cloud/billing/key.
+
+1. Kiểm kê từ code thực tế
+Staff: Next16.3.6/React19/TypeScript; Leaflet1.9.4 + raster tiles (OSM canonical ở dev, production cần cấu hình provider). StaffBranchMap chỉ hiển thị chi nhánh được cấp quyền qua BFF, tọa độ decimal string và GeoJSON serviceArea. Không lấy vị trí thiết bị hoặc theo dõi nhân viên. Giữ nguyên loader, attribution, marker, keyboard, tile-error/retry của Leaflet.
+Customer: booking/profile/contact nhập địa chỉ văn bản; Order lưu address_snapshot. User Service hiện lấy addresses.address_text; API chưa gửi tọa độ/PlaceID cho form. Không tìm thấy picker Google, geocoding hoặc browser geolocation đang chạy. Booking/Payment payload không đổi.
+Admin: xem địa chỉ booking, chọn chi nhánh và nhân viên điều phối. Chưa có bản đồ editor hoặc live location. Giữ staffing policy, dispatch và automation006.
+Schema QA fingerprint từ mốcCash có addresses.latitude/longitude và branches.latitude/longitude decimal(10,7), bookings.address_snapshotJSON; employees gắn branch_id, không phải bảng theo dõiGPS. Không thay schema/DB. Tọa độ địa chỉ có trong schema không đồng nghĩa frontend/API đã tích hợp chúng.
+
+2. API nào cần bật
+BẮT BUỘC cho bản đồ đọc chuẩn bị trong lượt này: Maps JavaScript API. Data layer hiển thị point/GeoJSON có sẵn; không cần bật Places/Geocoding/Routes chỉ để vẽ dữ liệu đó.
+TÙY CHỌN: Places API(New) nếu chốt autocomplete/chọn địa điểm Customer; Geocoding API nếu thật sự cần đổi địa chỉ văn bản thành tọa độ ngoài kết quả Places; Routes API nếu chốt nghiệp vụ đường đi/ETA. Hiện chưa bật hoặc gọi các API này.
+CHƯA CẦN: Geolocation API, Map Tiles API, Maps Embed, Street View, Address Validation, Android/iOS SDK. Browser GPS là quyền riêng, không tự xin quyền để mở bản đồ chi nhánh.
+Nguồn Data layer: https://developers.google.com/maps/documentation/javascript/datalayer
+Nguồn Places(New): https://developers.google.com/maps/documentation/javascript/place-autocomplete-new
+
+3. Code đã chuẩn bị
+Core google-maps-config.mjs: GOOGLE_MAPS_ENABLED phải true rõ ràng và browser key có cấu trúc hợp lệ; mặc địnhnull. Điều này chỉ kiểm tra cú pháp, không xác nhận key Google hợp lệ.
+Core google-maps.ts: SDK loader single-flight, exact https://maps.googleapis.com/maps/api/js, callback async, versionquarterly, vi/VN, không nạp thêm Places/geometry/routes; xử lý network/timeout/auth và key conflict; không log raw URL/key. Adapter Data layer chỉ lấy point và polygon đã sanitize, không Feature properties hoặc dữ liệu Customer/Payment.
+GoogleBranchMap: chỉ nạp SDK sau “Mở bản đồ”; thiếu geometry giữ thông báo; timeout/error/retry; chờ idle trước trạng thái ready; giữ tên/địa chỉ văn bản, cleanup khi rời trang. Không có tọa độ giả.
+StaffMapProvider chọn Google khi config.provider=google; trường hợp cũ vẫn dùng StaffBranchMap Leaflet. Hai caller khu vực đã nối provider. Không đổi Customer/Admin booking hoặc Backend.
+Google maps35MOCK_PASS; typecheck3frontendPASS. SDK doubles không chứng minh có quyền/billing/quota thật. Chưa production build hoặc Google browserE2E ở giai đoạn này.
+Nguồn loader chính thức: https://developers.google.com/maps/documentation/javascript/load-maps-js-api
+
+4. Bạn tự thao tác trong Google Cloud
+a) Đăng nhập tài khoản của bạn; tạo/chọn project riêng cho CleanHome QA.
+b) Với standard API key, tự liên kết billing sau khi đọc giá. Không có thao tác billing tự động từ code.
+c) Vào APIs & Services/Library, chỉ Enable Maps JavaScript API.
+d) Vào Google Maps Platform/Keys & Credentials, Create credentials/API key; đặt tên theo Staff QA.
+e) Lưu key cục bộ ngoài Git; thực hiện restrictions ngay, rồi đặt budget/quota ở mục6.
+Nguồn setup: https://developers.google.com/maps/documentation/javascript/get-api-key
+Tài liệu Google hiện còn có Maps Demo Key cho prototype không billing, nhưng tính năng bị giới hạn. Chưa kiểm chứng Data layer của CleanHome với loại key này; nếu chọn, bạn tự đăng ký và xác nhận riêng, không tự dùng demo key hoặc ví dụ trên mạng.
+
+5. Giới hạn key và file cấu hình
+Application restrictions=Websites(HTTP referrers); API restrictions=Maps JavaScript API duy nhất ở giai đoạn này.
+Cho StaffQA hiện đã xác minh port3402 trong settings: http://localhost:3402/* và http://127.0.0.1:3402/*. Chỉ thêm localhost:3002 nếu thật sự dùng npm dev Staff mặc định. CổngCustomer3401/Admin3403 chưa cần thêm vào key Staff vì chưa có map ở các trang đó; dùng key riêng khi triển khai từng app.
+Chưa xác minh domain test công khai. Không tự thêm cleanhome.vn, *.domain, wildcardtoànInternet hoặc domain ví dụ. Sau khi có hostnameHTTPS thực, thêm đúng origin/port phù hợp; không giới hạn chỉ một URL sâu vì Referer cross-origin có thể bỏ path.
+Browser SDK key sẽ xuất hiện trong trình duyệt/script request, kể cả nạp qua server props. Bảo vệ bằng referrer/API restrictions; không coi server env là cách giấu browser key. Không cấp quyền webservice/server cho cùng key.
+Giai đoạn này không cần backend key. Khi sau này dùng Geocoding/Routes qua server, dùng key riêng server-only, giới hạn API và IP egress thực tế; không dùng referrer-key cho server.
+Nguồn security: https://developers.google.com/maps/api-security-best-practices
+File mẫu không có key: frontend/apps/staff/google-maps.env.example.
+Các biến code đọc: STAFF_MAPS_PROVIDER=google; GOOGLE_MAPS_ENABLED=true; GOOGLE_MAPS_BROWSER_API_KEY=<key được duyệt>; STAFF_MAPS_ENABLED=false vẫn khóa hoàn toàn. Mẫu trong Git giữ tiles/false/blank, không có key thật.
+Bạn có thể lưu file cấu hình riêng trênD/E rồi chỉ cung cấp đường dẫn và xác nhận đã restrict. Hoặc dùng .env.local riêng của Staff app sau khi chắc chắn file bịgitignore. Không gửi key trong chat hoặc ảnh. Chưa cần NEXT_PUBLIC_GOOGLE_* hay backend key.
+QUYẾT ĐỊNH MỚI 26/11/2026: tạm hoãn Google REAL E2E. WrapperUnifiedQA dùng Leaflet với raster OSM canonical và ép GOOGLE_MAPS_ENABLED=false; giữ code Google đã chuẩn bị. Chỉ sau khi người dùng cung cấp cấu hình được duyệt mới xem xét opt-in Google riêng trong tiến trìnhQA; không đổi biến Windows, production hoặc Payment.
+
+6. Chi phí và kiểm soát
+Giá Global PAYG kiểmtra26/11/2026: Dynamic Maps miễn phí10.000event/tháng, bậc tính phí đầu7USD/1.000event. Ví dụ12.000map event vào đúng bậc này xấp xỉ14USD, chưa thuế/chiếtkhấu và SKUkhác. Không phải cam kết không phát sinh phí.
+Geocoding và RoutesEssentials mỗi loại có cap10.000 rồi5USD/1.000 ở bậc đầu; AutocompleteRequests cap10.000 rồi2,83USD/1.000, nhưng PlacesDetails/fieldmask/session có SKU riêng. Không bật chúng khi chưa dùng.
+Nguồn giá: https://developers.google.com/maps/billing-and-pricing/pricing
+Bạn tự đặt quota thấp phù hợp một buổi demo trong Maps Platform/Quotas, chỉ với metric Console thực sự cho chỉnh; giữ on-demand, không retry/poll tự động, tắt key/API sau QA nếu cần. Quota được chia theo API/project, không suy từ một key thành ngân sách tiền cứng.
+Nguồn quota: https://developers.google.com/maps/documentation/javascript/usage-and-billing
+Tạo budget QA và alert50/80/100% theo mức bạn chấp nhận. Alerts-only không tự ngắt tính phí; không coi cảnh báo là hardcap. Chỉ dựa spendcap nếu Console/service thực sự hỗ trợ và đã được bạn duyệt; không tự thiết lập thao tác cắt billing.
+Nguồn: https://docs.cloud.google.com/billing/docs/how-to/budgets
+
+7. Sau khi bạn xác nhận key cục bộ
+DỪNG hiện tại để chờ xác nhận, không thử key giả hoặc key bên thứ ba.
+Sau xác nhận: kiểm tra file có/không, không in key; kiểm tra referrer/API restriction do bạn xác nhận; opt-in riêngStaffQA; watchdogC>8,63GiB/RAM>=3GiB; mở map thật, đối chiếu tọa độ/GeoJSON, mạng/auth/referrer/quota, F5/retry/navigation/mobile/bàn phím.
+Kiểm tra quyền A/B và BFF vẫn chỉ trả chi nhánh hợp lệ; không thêm vị trí hay danh sách nhân viên vào requestGoogle. CustomerBooking/Payment và AdminDispatch regression cần giữ.
+Chỉ ghi GOOGLE_MAPS_REAL_PASS khi SDK Google và browser/API thật đạt. Places/GPS/Routes chưa được gọi thì ghi NOT_RUN hoặc NOT_IMPLEMENTED riêng.
+Địa chỉ autocomplete sau này cần chốt DTO/lưuPlaceID/tọađộ/xác nhận củaCustomer/quy tắc lưu dữ liệu Google; không tự chọn chi nhánh hoặc đổi staffing dựa geocode chưa duyệt.
+
+8. Độc lập Payment
+Cash REAL_PASS được giữ ở evidence riêng. Bank chờ bộ cấu hình/fixtureQA được duyệt; VNPay chờ merchant/IPN. GoogleMaps không thay PaymentV2/bank/vnpay flags, ledger/migration008, credentials, dữ liệuMySQL hoặc lịch sửGit. Khôngcommit/push.
+Roadmap máy đọc: qa/unified/google-maps-roadmap.json.

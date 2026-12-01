@@ -1,3 +1,5 @@
+import { createApp as createStaffApp } from "./app.staff.js";
+export { createLoginGuard } from "./app.staff.js";
 import { randomBytes, randomUUID, createHash } from 'node:crypto';
 import { createHttpApp, HttpError, reply } from '../../shared/http.js';
 import { object, text, phone, email } from '../../shared/validation.js';
@@ -5,7 +7,7 @@ import { hashPassword, verifyPassword, validatePassword } from '../../shared/pas
 import { createSigningKeys, issueToken, verifyToken, readSessionCookie, sessionCookie } from '../../shared/auth-tokens.js';
 import { userDto } from '../../shared/user-dto.js';
 
-export function createApp({ repository, config }) {
+function createPortalApp({ repository, config }) {
   const keys = createSigningKeys(config);
   const roleNames = { CUSTOMER: 'customer', EMPLOYEE: 'staff', ADMIN: 'admin' };
   const sessions = new Map(), attempts = new Map();
@@ -93,9 +95,17 @@ export function createApp({ repository, config }) {
     { method: 'GET', path: '/api/v1/portal-auth/session', auth: 'portal', handler: ({ principal }) => principal.user },
     { method: 'POST', path: '/api/v1/auth/logout', handler: ({ req, res, body }) => {
       object(body, []);
-      try { const claims = verifyToken(readSessionCookie(req, config.cookieName), keys.jwks, config); sessions.delete(claims.sid); } catch (error) { if (!(error instanceof HttpError)) throw error; }
+      try { const claims = verifyToken(readSessionCookie(req, config.cookieName), keys.jwks, config, ['CUSTOMER', 'EMPLOYEE', 'ADMIN']); sessions.delete(claims.sid); } catch (error) { if (!(error instanceof HttpError)) throw error; }
       res.setHeader('Set-Cookie', sessionCookie(config, '', 0));
       return { loggedOut: true };
     } },
   ] });
+}
+
+// Runtime selection is fixed by trusted bootstrap arguments, never by request input.
+export function createApp(options) {
+  if (!options || typeof options !== "object") throw new TypeError("Application options required");
+  if (Object.hasOwn(options, "service")) return createStaffApp(options);
+  if (Object.hasOwn(options, "repository") && Object.hasOwn(options, "config")) return createPortalApp(options);
+  throw new TypeError("Unsupported application bootstrap contract");
 }

@@ -1,0 +1,10 @@
+# No authtoken/API key here. Owner-local DPAPI -> child environment only.
+version: "3"
+agent:
+  web_addr: false
+  console_ui: false
+  log: false
+  remote_management: false
+  update_check: false
+# CLI --url is the owner's real assigned HTTPS dev domain.
+# Only http://127.0.0.1:8088 is forwarded, never a backend/database port.

@@ -1,0 +1,8 @@
+import type {DirectoryKind} from './admin-directory-api'
+import type {WriteAction} from './admin-mutations-api'
+export interface PendingAdminCommand {operationId:string;actorId:string;kind:DirectoryKind;action:WriteAction;target:string|null}
+type StorageLike=Pick<Storage,'getItem'|'setItem'|'removeItem'>
+const key=(actor:string,kind:DirectoryKind)=>`cleanhome.admin.pending.${actor}.${kind}`
+export function readPendingAdminCommand(storage:StorageLike,actor:string,kind:DirectoryKind):PendingAdminCommand|null{const raw=storage.getItem(key(actor,kind));if(!raw)return null;let r:PendingAdminCommand;try{r=JSON.parse(raw)}catch{throw Error('Mã thao tác đang chờ không đọc được. Không gửi thao tác mới.')}if(!r||r.actorId!==actor||r.kind!==kind||!/^[a-f0-9-]{36}$/.test(r.operationId)||!['create','update','status','moderation','verification'].includes(r.action)||r.target!==null&&!/^[1-9]\d{0,18}$/.test(r.target)||Object.keys(r).some(k=>!['operationId','actorId','kind','action','target'].includes(k)))throw Error('Mã thao tác chưa hợp lệ. Cần xác minh trước khi cập nhật.');return r}
+export function rememberAdminCommand(storage:StorageLike,command:PendingAdminCommand){const old=readPendingAdminCommand(storage,command.actorId,command.kind);if(old&&old.operationId!==command.operationId)throw Error('Còn thao tác chưa xác minh.');storage.setItem(key(command.actorId,command.kind),JSON.stringify({operationId:command.operationId,actorId:command.actorId,kind:command.kind,action:command.action,target:command.target}))}
+export function forgetAdminCommand(storage:StorageLike,actor:string,kind:DirectoryKind,operationId:string){if(readPendingAdminCommand(storage,actor,kind)?.operationId===operationId)storage.removeItem(key(actor,kind))}

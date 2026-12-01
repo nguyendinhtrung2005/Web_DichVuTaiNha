@@ -1,5 +1,8 @@
 "use client"
 
+import { PORTAL_API_ENABLED } from "@/lib/env"
+import { AdminDirectory } from "./admin-directory-remote"
+
 import { useEffect, useLayoutEffect, useRef, useState, type FormEvent, type ReactNode } from "react"
 import { AreaLink as Link } from "@/components/shared/area-routes"
 import { CheckIcon, EyeIcon, EyeOffIcon, InfoIcon, MessageSquareIcon, RotateCcwIcon, StarIcon } from "lucide-react"
@@ -48,6 +51,10 @@ function ReviewDetail({ review, state }: { review: Review; state: AppState }) {
 }
 
 export function AdminReviews() {
+  return PORTAL_API_ENABLED ? <AdminDirectory kind="reviews" /> : <AdminReviewsLocal />
+}
+
+function AdminReviewsLocal() {
   const context = useData()
   const { s, user, role } = context
   const [query, setQuery] = useState("")

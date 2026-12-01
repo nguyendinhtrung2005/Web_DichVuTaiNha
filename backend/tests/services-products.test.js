@@ -46,7 +46,9 @@ test('service DTO uses explicit taxonomy metadata and preserves legacy category 
 
 test('legacy catalog can list services before optional metadata migration without rewriting ids', async () => {
   const pool = {
-    async execute(sql) {
+    async execute(sql, values = []) {
+      if (sql.includes('COUNT(DISTINCT column_name) AS present') && ['product_orders', 'product_order_items'].includes(values[0])) return [[{ present: values.length - 1 }]];
+
       if (sql.includes('information_schema.columns')) return [[{ present: 0 }]];
       if (sql.startsWith('SELECT COUNT(*)')) return [[{ total: 1 }]];
       throw new Error('Unexpected query');
@@ -130,7 +132,9 @@ test('Catalog inventory reservation uses database price and rejects overselling'
     },
   };
   const repository = createCatalogRepository({
-    async execute(sql) {
+    async execute(sql, values = []) {
+      if (sql.includes('COUNT(DISTINCT column_name) AS present') && ['product_orders', 'product_order_items'].includes(values[0])) return [[{ present: values.length - 1 }]];
+
       if (sql.includes('information_schema.tables')) return [[{ present: 2 }]];
       throw new Error('Unexpected pool query');
     },
@@ -205,7 +209,9 @@ test('legacy service taxonomy matches category and service names without changin
 
 function servicePool(customerConfig) {
   return {
-    async execute(sql) { return sql.includes('information_schema.columns') ? [[{ present: 1 }]] : [[{ total: 1 }]]; },
+    async execute(sql, values = []) {
+      if (sql.includes('COUNT(DISTINCT column_name) AS present') && ['product_orders', 'product_order_items'].includes(values[0])) return [[{ present: values.length - 1 }]];
+ return sql.includes('information_schema.columns') ? [[{ present: 1 }]] : [[{ total: 1 }]]; },
     async query() {
       return [[{ id: '9', category_id: '8', category_name: 'Dịch vụ', name: 'Vệ sinh phòng trọ',
         description: 'Làm sạch theo yêu cầu.', unit: 'm²', base_price: '125000.50', duration_minutes: 60,
@@ -239,7 +245,9 @@ test('service metadata accepts bounded fractional quantities and rejects mislead
 test('Catalog readiness recovers after unavailable database and unapplied schema, checking only Catalog-owned tables', async () => {
   let checks = 0;
   const repository = createCatalogRepository({
-    async execute(sql) {
+    async execute(sql, values = []) {
+      if (sql.includes('COUNT(DISTINCT column_name) AS present') && ['product_orders', 'product_order_items'].includes(values[0])) return [[{ present: values.length - 1 }]];
+
       if (sql.includes('information_schema.tables')) {
         checks += 1;
         assert.ok(!sql.includes("'product_orders'") && !sql.includes("'product_order_items'"));
@@ -259,7 +267,9 @@ test('service metadata readiness retries after a transient query error and a mis
   let checks = 0;
   const selects = [];
   const repository = createCatalogRepository({
-    async execute(sql) {
+    async execute(sql, values = []) {
+      if (sql.includes('COUNT(DISTINCT column_name) AS present') && ['product_orders', 'product_order_items'].includes(values[0])) return [[{ present: values.length - 1 }]];
+
       if (sql.includes('information_schema.columns')) {
         checks += 1;
         if (checks === 1) throw new Error('synthetic metadata timeout');
@@ -277,13 +287,13 @@ test('service metadata readiness retries after a transient query error and a mis
 });
 
 test('Order product-schema readiness recovers without restarting its process', async () => {
-  let checks = 0;
+  let attempts = 0;
   const repository = createOrderRepository({
-    async execute(sql) {
-      if (sql.includes('information_schema.tables')) {
-        checks += 1;
-        if (checks === 1) throw new Error('synthetic database offline');
-        return [[{ present: checks === 2 ? 0 : 2 }]];
+    async execute(sql, values = []) {
+      if (sql.includes('COUNT(DISTINCT column_name) AS present')) {
+        if (values[0] === 'product_orders') attempts++;
+        if (attempts === 1 && values[0] === 'product_orders') throw new Error('synthetic database offline');
+        return [[{ present: attempts === 2 ? 0 : values.length - 1 }]];
       }
       return [[{ total: 0 }]];
     },
@@ -403,7 +413,9 @@ test('journal unique-key recovery reuses its held connection instead of waiting 
     },
   };
   const repository = createOrderRepository({
-    async execute(sql) {
+    async execute(sql, values = []) {
+      if (sql.includes('COUNT(DISTINCT column_name) AS present') && ['product_orders', 'product_order_items'].includes(values[0])) { assert.equal(acquired, 0); return [[{ present: values.length - 1 }]]; }
+
       if (sql.includes('information_schema.tables')) return [[{ present: 2 }]];
       if (sql.includes('information_schema.columns')) { assert.equal(acquired, 0); return [[{ dataType: 'varchar', nullable: 'YES', maxLength: 16 }]]; }
       if (sql.includes('information_schema.check_constraints')) { assert.equal(acquired, 0); return [[{ clause: "payment_method IS NULL OR payment_method IN ('CASH','TRANSFER')" }]]; }
@@ -494,8 +506,9 @@ test('operation-scoped Order reads and writes reuse one loaned pool connection a
     },
   };
   const repository = createOrderRepository({
-    async execute(sql) {
+    async execute(sql, values = []) {
       assert.equal(leased, false, 'A nested pool query would self-deadlock with pool size 1.');
+      if (sql.includes('COUNT(DISTINCT column_name) AS present') && ['product_orders', 'product_order_items'].includes(values[0])) return [[{ present: values.length - 1 }]];
       assert.ok(sql.includes('information_schema.tables')); return [[{ present: 2 }]];
     },
     async getConnection() {
@@ -517,9 +530,14 @@ test('an uncertain operation unlock destroys its session and a busy lock never i
   for (const mode of ['unlock-failed', 'busy']) {
     let destroyed = 0, released = 0, calls = 0;
     const repository = createOrderRepository({
-      async execute() { return [[{ present: 2 }]]; },
+      async execute(sql, values = []) {
+        if (sql.includes('COUNT(DISTINCT column_name) AS present') && ['product_orders', 'product_order_items'].includes(values[0])) return [[{ present: values.length - 1 }]];
+        return [[{ present: 2 }]];
+      },
       async getConnection() { return {
-        async execute(sql) {
+        async execute(sql, values = []) {
+      if (sql.includes('COUNT(DISTINCT column_name) AS present') && ['product_orders', 'product_order_items'].includes(values[0])) return [[{ present: values.length - 1 }]];
+
           if (sql.includes('GET_LOCK')) return [[{ acquired: mode === 'busy' ? '0' : '1' }]];
           throw new Error('Synthetic lost unlock acknowledgement.');
         },

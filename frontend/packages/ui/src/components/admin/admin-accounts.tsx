@@ -1,5 +1,8 @@
 "use client"
 
+import { PORTAL_API_ENABLED } from "@/lib/env"
+import { AdminDirectory } from "./admin-directory-remote"
+
 import { useEffect, useLayoutEffect, useRef, useState, type FormEvent, type ReactNode } from "react"
 import { AreaLink as Link } from "@/components/shared/area-routes"
 import { CheckIcon, InfoIcon, LockKeyholeIcon, PencilIcon, PlusIcon, RotateCcwIcon, UnlockKeyholeIcon, UserRoundIcon } from "lucide-react"
@@ -43,6 +46,10 @@ function DetailContent({ account, state }: { account: User; state: AppState }) {
 }
 
 export function AdminAccounts() {
+  return PORTAL_API_ENABLED ? <AdminDirectory kind="accounts" /> : <AdminAccountsLocal />
+}
+
+function AdminAccountsLocal() {
   const { s, user, role } = useData()
   const [query, setQuery] = useState("")
   const [accountRole, setAccountRole] = useState("")

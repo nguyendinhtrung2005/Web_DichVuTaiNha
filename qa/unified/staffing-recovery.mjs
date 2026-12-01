@@ -1,0 +1,54 @@
+import {writeQaArtifact} from './task-storage.mjs';
+// Real MySQL/HTTP recovery regression; only the ACK transport fault is deliberately injected.
+import fs from 'node:fs/promises';
+import {createHash,randomUUID} from 'node:crypto';
+import {createMysqlPool} from '../../backend/shared/mysql-pool.js';
+import {assertFixtureTarget} from '../../backend/scripts/customer-fixtures.js';
+import {loadQaEnvironment,qaRoot,readQaJson} from './runtime-config.mjs';
+import {runtime as staffRuntime} from '../../backend/staff-service/src/runtime.js';
+import {createApp as staffApp} from '../../backend/staff-service/src/app.js';
+import {OrderClient} from '../../backend/staff-service/src/order-client.js';
+const phase=process.argv[2];if(!['prepare-pending','recover-after-restart'].includes(phase))throw Error('QA_RECOVERY_ACTION_REQUIRED');
+const {env,settings}=await loadQaEnvironment(),pool=createMysqlPool(env),fixture=await readQaJson('reports/fixtures.json'),accounts=(await readQaJson('config/accounts.json')).accounts;
+let faultRuntime,faultServer;const report={at:new Date().toISOString(),phase,status:'NOT_RUN',checks:[],classification:'Real MySQL3309/HTTP; injected ACK503, not a real network outage'};let stage='preflight';
+const check=(name,ok,http)=>{report.checks.push({name,status:ok?'REAL_PASS':'FAIL',...(http?{http}:{})});if(!ok)throw Error('QA_RECOVERY_ASSERTION_FAILED');};
+const request=async(url,{method='GET',body,cookie,token,origin,key}={})=>{const r=await fetch(url,{method,headers:{...(body?{'Content-Type':'application/json'}:{}),...(cookie?{Cookie:cookie}:{}),...(token?{Authorization:'Bearer '+token}:{}),...(origin?{Origin:origin}:{}),...(key?{'Idempotency-Key':key}:{})},...(body?{body:JSON.stringify(body)}:{}),signal:AbortSignal.timeout(15000)});return{status:r.status,body:await r.json(),cookie:r.headers.get('set-cookie')?.split(';')[0]};};
+try{
+ await assertFixtureTarget(pool,env);const base=env.GATEWAY_URL+'/api/v1',orderBase=env.ORDER_SERVICE_URL;let state;
+ try{state=await readQaJson('reports/staffing-recovery-state.json');}catch(e){if(e.code!=='ENOENT'||phase!=='prepare-pending')throw e;state={requestKey:randomUUID(),planId:randomUUID(),scheduledAt:new Date(new Date(Date.now()+5*86400000).setUTCHours(2,0,0,0)).toISOString(),keys:[0,1].map(()=>Object.fromEntries(['ACCEPTED','IN_PROGRESS','DONE'].map(s=>[s,'qa-recovery-'+randomUUID()]))) };await fs.writeFile(qaRoot+'/reports/staffing-recovery-state.json',JSON.stringify(state,null,2),{flag:'wx'});}
+ const workers=[];for(const label of ['Staff A','Staff B']){const row=accounts.find(a=>a.label===label),r=await request('http://127.0.0.1:'+settings.ports.nativeAuth+'/api/v1/auth/login',{method:'POST',body:{phone:row.phone,password:row.password,role:'EMPLOYEE'}});check(label+' real login',r.status===200,r.status);workers.push({...row,token:r.body.accessToken});}
+ const readState=async()=>{const [booking]=await pool.execute('SELECT status FROM bookings WHERE id=?',[state.bookingId]),[assignments]=await pool.execute('SELECT id,status FROM assignments WHERE booking_id=? ORDER BY employee_id',[state.bookingId]),[history]=await pool.execute('SELECT note FROM booking_status_history WHERE booking_id=?',[state.bookingId]);return{booking:booking[0],assignments,events:history.flatMap(row=>{try{return[JSON.parse(row.note)];}catch{return[];}})};};
+ if(phase==='prepare-pending'){
+  const cookies={};for(const role of ['CUSTOMER','ADMIN']){const a=accounts.find(r=>r.role===role),r=await request(base+'/'+(role==='CUSTOMER'?'auth/login':'portal-auth/login'),{method:'POST',origin:env[role+'_ORIGIN'],body:{identifier:a.phone,password:a.password,...(role==='ADMIN'?{role:'admin'}:{})}});check(role+' real login',r.status===200,r.status);cookies[role]=r.cookie;}
+  stage='create';const service=await request(base+'/catalog/services/'+fixture.serviceId),created=await request(base+'/orders',{method:'POST',cookie:cookies.CUSTOMER,origin:env.CUSTOMER_ORIGIN,body:{requestKey:state.requestKey,serviceId:fixture.serviceId,quantity:1,expectedUnitPrice:service.body.data.price,scheduledAt:state.scheduledAt,specialRequest:fixture.marker+' ACK recovery',contact:{name:fixture.marker+' Contact',phone:'0391234567',address:fixture.marker+' synthetic test address',houseType:'can-ho',hasPets:false,area:60,rooms:2,floors:1}}});report.lastErrorCode=created.body.error?.code||null;check('Customer creates recovery fixture through API',[200,201].includes(created.status),created.status);state.bookingId=String(created.body.data.id);
+  stage='plan';const planned=await request(base+'/admin/orders/'+state.bookingId+'/staffing',{method:'PUT',cookie:cookies.ADMIN,origin:env.ADMIN_ORIGIN,body:{requiredStaffCount:2,employeeIds:workers.map(w=>w.employeeId),operationId:state.planId,reason:fixture.marker+' ACK recovery'}});report.lastErrorCode=planned.body.error?.code||null;check('Admin persists recovery plan',planned.status===200,planned.status);
+  const current=await readState();state.assignmentIds=current.assignments.map(a=>String(a.id));state.operationIds=state.assignmentIds.map((id,i)=>createHash('sha256').update(JSON.stringify([String(workers[i].userId),id,state.keys[i].DONE])).digest('hex'));
+  if(current.assignments.some(a=>a.status!=='ASSIGNED'))throw Error('QA_RECOVERY_FIXTURE_ALREADY_STARTED_NO_REWRITE');
+  state.beforeRestartPid=(await readQaJson('reports/backend-ready.json')).pid;await fs.writeFile(qaRoot+'/reports/staffing-recovery-state.json',JSON.stringify(state,null,2));
+  stage='start-fault-runtime';faultRuntime=staffRuntime({...env,MYSQL_CONNECTION_LIMIT:'2'});await faultRuntime.repository.assertSchema();let blockedAcks=0;
+  faultRuntime.service.orderClient=new OrderClient(faultRuntime.config.order,{fetchImpl:async(url,init)=>{
+   if(init.method==='POST'&&String(url).endsWith('/acknowledgement')&&state.operationIds.some(id=>String(url).includes('/'+id+'/'))){blockedAcks++;return Response.json({error:{code:'QA_INJECTED_ACK_FAILURE',message:'QA transport fault'}},{status:503});}
+   return fetch(url,init);
+  }});
+  faultServer=staffApp({...faultRuntime,statusUpdatesConfigured:true}).listen(0,'127.0.0.1');await new Promise(resolve=>faultServer.once('listening',resolve));const staffBase='http://127.0.0.1:'+faultServer.address().port+'/api/v1/staff/me/jobs/';
+  const update=(i,status)=>request(staffBase+state.assignmentIds[i]+'/status',{method:'PATCH',token:workers[i].token,body:{status},key:state.keys[i][status]});
+  stage='accept';for(let i=0;i<2;i++){const r=await update(i,'ACCEPTED');check('Actual Staff acceptance',r.status===200,r.status);}
+  stage='concurrent-start';const starts=await Promise.all([update(0,'IN_PROGRESS'),update(0,'IN_PROGRESS'),update(1,'IN_PROGRESS')]);report.lastStatuses=starts.map(r=>({http:r.status,code:r.body.error?.code||null}));check('Concurrent HTTP starts and duplicate operation succeed once',starts.every(r=>r.status===200));
+  stage='concurrent-done';const dones=await Promise.all([update(0,'DONE'),update(1,'DONE')]);report.lastStatuses=dones.map(r=>({http:r.status,code:r.body.error?.code||null}));check('Injected ACK failures yield202 without claiming synchronization',dones.every(r=>r.status===202&&r.body.data.transition.synchronization==='PENDING_ACKNOWLEDGEMENT'));check('Exactly two ACK faults injected',blockedAcks===2);
+  const pending=await readState();check('Both DONE are durable but booking remains IN_PROGRESS',pending.assignments.every(a=>a.status==='DONE')&&pending.booking.status==='IN_PROGRESS');check('No premature completion event',!pending.events.some(e=>e.type==='STAFF_TEAM_COMPLETED'));
+  const list=await request(orderBase+'/internal/v1/assignment-transitions/pending?limit=20',{token:env.ORDER_SERVICE_TOKEN});check('GET pending exposes both durable unacknowledged operations',list.status===200&&state.operationIds.every(id=>list.body.operations.some(o=>o.id===id)),list.status);
+  state.pendingOperations=list.body.operations.filter(o=>state.operationIds.includes(o.id));
+  for(const op of state.pendingOperations){const q=new URLSearchParams({assignmentId:op.assignmentId,employeeId:op.employeeId,actorUserId:op.actorUserId,fromStatus:op.fromStatus,toStatus:op.toStatus});const r=await fetch(orderBase+'/internal/v1/bookings/'+op.bookingId+'/assignment-transitions/'+op.id+'?'+q,{headers:{Authorization:'Bearer '+env.ORDER_SERVICE_TOKEN,'X-Actor-User-Id':op.actorUserId}});check('GET immutable pending DONE receipt remains IN_PROGRESS',r.status===200&&(await r.json()).booking.status==='IN_PROGRESS',r.status);}
+  state.phase='PENDING_ACK_DURABLE';await fs.writeFile(qaRoot+'/reports/staffing-recovery-state.json',JSON.stringify(state,null,2));
+ }else{
+  stage='verify-restart';const ready=await readQaJson('reports/backend-ready.json');check('Backend process really restarted',ready.pid!==state.beforeRestartPid&&ready.instanceId===settings.instanceId);
+  const before=await readState();check('Restart preserves physical DONE and pending booking',before.assignments.every(a=>a.status==='DONE')&&before.booking.status==='IN_PROGRESS');
+  const staffBase='http://127.0.0.1:'+settings.ports.nativeStaff+'/api/v1/staff/me/jobs/',update=i=>request(staffBase+state.assignmentIds[i]+'/status',{method:'PATCH',token:workers[i].token,body:{status:'DONE'},key:state.keys[i].DONE});
+  stage='retry';const retries=await Promise.all([update(0),update(1),update(1)]);report.lastStatuses=retries.map(r=>({http:r.status,code:r.body.error?.code||null}));check('Concurrent same-key retries recover ACK after restart',retries.every(r=>r.status===200&&r.body.data.transition.synchronization==='SYNCHRONIZED'&&r.body.data.transition.replayed===true));
+  const after=await readState();check('Final durable ACK completes booking once',after.booking.status==='COMPLETED'&&after.events.filter(e=>e.type==='STAFF_TEAM_COMPLETED').length===1);check('No duplicate native journal',after.events.filter(e=>e.kind==='cleanhome.staff-transition').length===6);
+  const pending=await request(orderBase+'/internal/v1/assignment-transitions/pending?limit=20',{token:env.ORDER_SERVICE_TOKEN});check('Recovery clears pending journal',pending.status===200&&!pending.body.operations.some(o=>state.operationIds.includes(o.id)),pending.status);
+  state.phase='RECOVERED';await fs.writeFile(qaRoot+'/reports/staffing-recovery-state.json',JSON.stringify(state,null,2));
+ }
+ report.status='PASS';delete report.lastErrorCode;
+}catch(error){report.status='FAIL';report.stage=stage;report.code=error.code||(/^[A-Z0-9_]+$/.test(error.message)?error.message:'QA_RECOVERY_FAILED');process.exitCode=1;}
+finally{if(faultServer)await new Promise(resolve=>faultServer.close(resolve));if(faultRuntime)await faultRuntime.pool.end().catch(()=>{});await pool.end();await writeQaArtifact('staffing-recovery-'+phase+'.json',JSON.stringify(report,null,2));console.log(JSON.stringify(report));}

@@ -1,5 +1,8 @@
 "use client"
 
+import { PORTAL_API_ENABLED } from "@/lib/env"
+import { AdminApiOverview } from "./admin-api-overview"
+
 import { useEffect, useState } from "react"
 import { AreaLink as Link } from "@/components/shared/area-routes"
 import { ArrowRightIcon, BriefcaseBusinessIcon, ClipboardListIcon, CreditCardIcon, DownloadIcon, RotateCcwIcon, UsersIcon } from "lucide-react"
@@ -24,7 +27,9 @@ function ReportBars({ items, denominator }: { items: { id: string; label: string
   </li>)}</ul>
 }
 
-export function AdminReports() {
+export function AdminReports() { return PORTAL_API_ENABLED ? <AdminApiOverview title="Báo cáo đơn dịch vụ" /> : <LegacyAdminReports /> }
+
+function LegacyAdminReports() {
   const { s, user, role } = useData()
   const [from, setFrom] = useState("")
   const [to, setTo] = useState("")

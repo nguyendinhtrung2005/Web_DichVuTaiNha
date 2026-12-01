@@ -1,6 +1,6 @@
 "use client"
 
-import { useEffect, useId, useRef, useState, type FormEvent } from "react"
+import { useCallback, useEffect, useId, useRef, useState, type FormEvent } from "react"
 import { CustomerImage as Image } from "./customer-image"
 import Link from "next/link"
 import { useRouter, useSearchParams } from "next/navigation"
@@ -15,10 +15,11 @@ import { Field, useData } from "../../common"
 import { HOUSE_TYPE_LABEL, TIME_SLOTS } from "@/lib/config"
 import { formatCurrency } from "@/lib/format"
 import { estimateDuration, estimatePrice } from "@/lib/mock-data"
-import type { HouseType, Order, Service, User, PaymentMethod } from "@/lib/types"
+import type { HouseType, Order, Service, User } from "@/lib/types"
 import { CLEANING_TYPE_LABEL, cleaningTypeOf, serviceRequiresHouseDetails } from "@/lib/service-taxonomy"
 import { saveBookingRequest, type BookingRequest } from "./booking-service"
 import { openBookingDraft } from "./booking-draft"
+import type {CheckoutMethod as PaymentMethod,PaymentFlow} from '@/lib/payment-ledger'
 import { CheckoutPayment } from "./checkout-payment"
 import { customerSnapshot, refreshCustomerService } from "@/lib/customer-api-store"
 import { bookingDateTime, firstInvalidBookingStep, localDateValue, validateBookingStep, type BookingErrors, type BookingValues } from "./booking-validation"
@@ -72,6 +73,9 @@ function BookingForm({ id, services, initialService, previous, draftRoute, user 
   const [submitError, setSubmitError] = useState("")
   const [uncertainSubmission, setUncertainSubmission] = useState(restored?.uncertain ?? false)
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>(restored?.attempt?.paymentMethod ?? restored?.paymentMethod ?? "cash")
+  const [paymentReady,setPaymentReady]=useState(false)
+  const [paymentFlow,setPaymentFlow]=useState<PaymentFlow|undefined>(restored?.attempt?.paymentFlow)
+  const paymentReadiness=useCallback((ready:boolean,flow?:PaymentFlow)=>{setPaymentReady(ready);setPaymentFlow(flow)},[])
   const [paymentPending, setPaymentPending] = useState(restored?.paymentPending ?? false)
   const [saving, setSaving] = useState(false)
   const [failedImage, setFailedImage] = useState<string | null>(null)
@@ -112,6 +116,7 @@ function BookingForm({ id, services, initialService, previous, draftRoute, user 
     event.preventDefault()
     if (submitLock.current) return
     const retry = uncertainSubmission ? bookingAttempt.current : null
+    if(step===3&&!retry&&!paymentReady){setSubmitError("Chưa xác minh được phương thức thanh toán. Vui lòng thử tải lại.");return}
     if (!retry) {
       const found = validateBookingStep(step, values, currentService)
       if (Object.keys(found).length) {
@@ -140,7 +145,7 @@ function BookingForm({ id, services, initialService, previous, draftRoute, user 
           contact: { name: values.name.trim(), phone: values.phone.trim(), address: values.address.trim(), houseType: values.houseType, ...(values.area.trim() ? { area: Number(values.area) } : {}), ...(values.rooms.trim() ? { rooms: Number(values.rooms) } : {}), ...(values.floors.trim() ? { floors: Number(values.floors) } : {}), hasPets: values.hasPets },
           scheduledAt: time.toISOString(),
           specialRequest: values.specialRequest.trim(),
-          paymentMethod,
+          paymentMethod, paymentFlow,
         }
       }
       if (!request.paymentMethod) request = { ...request, paymentMethod }
@@ -174,8 +179,8 @@ function BookingForm({ id, services, initialService, previous, draftRoute, user 
       bookingAttempt.current = null
       setUncertainSubmission(false)
       if (result.warning) toast.warning(result.warning)
-      else toast.success("Đã gửi yêu cầu đặt dịch vụ và lưu phương thức thanh toán mô phỏng")
-      router.push(`/don/${result.order.id}`)
+      else toast.success("Đã gửi yêu cầu đặt dịch vụ và lưu phương thức thanh toán")
+      if(result.checkoutUrl)window.location.assign(result.checkoutUrl);else router.push(`/don/${result.order.id}`)
     } catch {
       draftScope.save({ values, step, attempt: bookingAttempt.current, uncertain: true, paymentMethod, paymentPending })
       if (!mounted.current || !draftScope.isCurrent()) return
@@ -249,14 +254,14 @@ function BookingForm({ id, services, initialService, previous, draftRoute, user 
                     <ReviewBlock title="Thông tin thực hiện" onEdit={() => goToStep(1)}><p className="m-0 break-words font-medium text-foreground">{values.name} · {values.phone}</p><p className="m-0 mt-2 break-words text-sm leading-6 text-muted-foreground">{values.address}</p><p className="m-0 mt-2 text-sm leading-6 text-muted-foreground">{[HOUSE_TYPE_LABEL[values.houseType], values.area ? values.area + " m²" : "", values.rooms ? values.rooms + " phòng" : "", values.floors ? values.floors + " tầng" : "", values.hasPets ? "Có thú cưng" : ""].filter(Boolean).join(" · ")}</p></ReviewBlock>
                     <ReviewBlock title="Thời gian đề xuất và ghi chú" onEdit={() => goToStep(2)}><p className="m-0 font-medium text-foreground">{scheduled ? new Intl.DateTimeFormat("vi-VN", { timeZone: "Asia/Ho_Chi_Minh", dateStyle: "full", timeStyle: "short" }).format(scheduled) : "Chưa chọn thời gian"}</p><p className="m-0 mt-2 whitespace-pre-wrap break-words text-sm leading-6 text-muted-foreground">{values.specialRequest || "Không có ghi chú thêm."}</p></ReviewBlock>
                   </div>
-                  <CheckoutPayment value={paymentMethod} onChange={setPaymentMethod} disabled={saving || uncertainSubmission} />
-                  <div className="rounded-xl border border-blue-100 bg-blue-50 px-4 py-4 text-sm leading-6 text-foreground"><ClipboardListIcon aria-hidden="true" className="mb-2 size-5 text-primary" />Bấm lưu để gửi yêu cầu và ghi nhận phương thức thanh toán mô phỏng. Lịch hẹn cần được xác nhận; hệ thống chưa nhận tiền.</div>
+                  <CheckoutPayment value={paymentMethod} onChange={setPaymentMethod} onReady={paymentReadiness} disabled={saving || uncertainSubmission} />
+                  <div className="rounded-xl border border-blue-100 bg-blue-50 px-4 py-4 text-sm leading-6 text-foreground"><ClipboardListIcon aria-hidden="true" className="mb-2 size-5 text-primary" />Bấm lưu để gửi yêu cầu và ghi nhận phương thức thanh toán. Lịch hẹn cần được xác nhận; hệ thống chưa nhận tiền.</div>
                 </>}
               </fieldset>
               {submitError && <div role="alert" className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm leading-6 text-destructive">{submitError}</div>}
               <div className="flex flex-col gap-3 border-t border-border pt-6 sm:flex-row sm:justify-between">
                 {step > 0 ? <Button type="button" variant="outline" size="lg" disabled={saving || uncertainSubmission} onClick={() => goToStep(step - 1)} className="w-full sm:w-auto"><ArrowLeftIcon aria-hidden="true" />Quay lại</Button> : <Button variant="outline" size="lg" disabled={saving || uncertainSubmission} className="w-full sm:w-auto" render={<Link href="/dich-vu" />} nativeButton={false}>Chọn từ danh sách</Button>}
-                <Button type="submit" size="lg" className="w-full px-5 sm:w-auto" disabled={saving}>{saving ? <><LoaderCircleIcon aria-hidden="true" className="animate-spin motion-reduce:animate-none" />Đang lưu yêu cầu…</> : uncertainSubmission ? <>Gửi lại để xác nhận<RefreshCwIcon aria-hidden="true" /></> : step === 3 ? <>Lưu yêu cầu<CheckIcon aria-hidden="true" /></> : <>Tiếp theo<ArrowRightIcon aria-hidden="true" /></>}</Button>
+                <Button type="submit" size="lg" className="w-full px-5 sm:w-auto" disabled={saving || (step===3&&!paymentReady&&!uncertainSubmission)}>{saving ? <><LoaderCircleIcon aria-hidden="true" className="animate-spin motion-reduce:animate-none" />Đang lưu yêu cầu…</> : uncertainSubmission ? <>Gửi lại để xác nhận<RefreshCwIcon aria-hidden="true" /></> : step === 3 ? <>Lưu yêu cầu<CheckIcon aria-hidden="true" /></> : <>Tiếp theo<ArrowRightIcon aria-hidden="true" /></>}</Button>
               </div>
             </form>
           </CardContent>

@@ -1,6 +1,6 @@
 import type { BookingRequest } from "./booking-service"
 import type { BookingValues } from "./booking-validation"
-import type { PaymentMethod } from "@/lib/types"
+import type { CheckoutMethod as PaymentMethod,PaymentFlow } from "@/lib/payment-ledger"
 
 export type BookingDraft = {
   values: BookingValues
@@ -8,6 +8,7 @@ export type BookingDraft = {
   attempt: BookingRequest | null
   uncertain: boolean
   paymentMethod?: PaymentMethod
+  paymentFlow?: PaymentFlow
   paymentPending?: boolean
 }
 

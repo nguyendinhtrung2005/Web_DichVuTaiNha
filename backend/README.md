@@ -1,4 +1,8 @@
+> Bàn giao 01/12/2026: hướng dẫn cài mới và trạng thái hiện hành tại [SETUP_LOCAL](../docs/SETUP_LOCAL.md) và [PROJECT_STATUS](../docs/PROJECT_STATUS.md). Các tài khoản/cổng/kết quả cũ dưới đây là lịch sử; không phải credentials MySQL QA hiện hành.
+
 # CleanHome Customer API
+
+> Chính sách tích hợp hiện tại: giữ luồng tạo đơn Customer trên main làm mặc định, gồm kiểm tra giá, thời lượng và chi nhánh tiếp nhận đã cấu hình. Automation 006 mặc định OFF; API Admin phụ thuộc schema mới phải kiểm tra schema và trả lỗi rõ ràng khi chưa sẵn sàng. Không tự chạy migration hoặc tự động phân công nhân viên.
 
 Bảng đối chiếu 8 Use Case, file thay đổi, API và kết quả kiểm thử ngày 07/11/2026: [Customer Use Case verification](docs/customer-use-case-verification.md).
 
@@ -20,7 +24,7 @@ Terminal backend, tại thư mục backend:
     npm.cmd run check:db
     npm.cmd run start:customer
 
-Giữ nguyên DB credentials trong file riêng .env. Điền CUSTOMER_DEFAULT_BRANCH_ID bằng ID chi nhánh ACTIVE do owner Staff cung cấp; không đoán ID. Đặt `STAFF_ORIGIN` và `ADMIN_ORIGIN` khớp origin trình duyệt tương ứng. Database trống sẽ trả catalog rỗng thật, và đặt lịch chưa thực hiện được khi chưa có dịch vụ/chi nhánh. Dữ liệu fixture kiểm thử được dọn sau mỗi lần chạy, không để lại làm seed demo.
+Giữ DB credentials trong file riêng .env. CUSTOMER_DEFAULT_BRANCH_ID phải là chi nhánh ACTIVE đã được xác nhận; Customer /orders tiếp tục dùng luồng main và không cần migration 006. Admin /admin/orders đọc được dữ liệu legacy, trả capabilities.dispatch=false khi thiếu 006; thao tác điều phối và lọc queue cần 006, không tự chạy migration. /product-orders giữ riêng khỏi booking dịch vụ.
 
 Terminal frontend, tại thư mục frontend:
 
@@ -43,7 +47,9 @@ Sau khi đã có quyền dùng fixture trên DB local, có thể chạy `$env:AL
 
 Customer chọn phương thức thanh toán mô phỏng ngay trong bước kiểm tra đặt dịch vụ và form mua sản phẩm. Dịch vụ dùng API Payment hiện có, lỗi sau tạo lịch sẽ thử lại đúng key/booking; sản phẩm gửi thêm `paymentMethod` vào POST `/product-orders` và cần migration 004. Migration này đã được duyệt/áp dụng riêng trên DB local; môi trường khác cần duyệt riêng. Xem [luồng thanh toán trong checkout](docs/customer-checkout-payment.md). Không có chuyển tiền thật hoặc PAID giả; đơn cũ không bị tự gán phương thức.
 
-Contract bổ sung xác nhận giá đã được chủ nhiệm xác nhận owner duyệt: đặt lịch gửi `expectedUnitPrice`, mua sản phẩm gửi trường này trong từng item. Giá khác server yêu cầu khách xem và xác nhận lại; API không lấy giá client để tính tiền. Booking mới chỉ nhận các giờ bắt đầu trên giao diện (giờ Việt Nam); dữ liệu/replay cũ được giữ tương thích. Xem [hoàn thiện luồng Customer](docs/customer-flow-corrections.md) để biết DTO, retry và giới hạn liên vai trò. Cần khởi động lại backend và frontend/build lại cùng phiên bản khi dùng thay đổi này; client cũ thiếu giá xác nhận không được tạo đơn mới. Không cần migration hoặc biến môi trường mới.
+Contract bổ sung xác nhận giá đã được chủ nhiệm xác nhận owner duyệt: đặt lịch gửi `expectedUnitPrice`, mua sản phẩm gửi trường này trong từng item. Giá khác server yêu cầu khách xem và xác nhận lại; API không lấy giá client để tính tiền. Booking mới chỉ nhận các giờ bắt đầu trên giao diện (giờ Việt Nam); dữ liệu/replay cũ được giữ tương thích. Xem [hoàn thiện luồng Customer](docs/customer-flow-corrections.md) để biết DTO, retry và giới hạn liên vai trò. Cần khởi động lại backend và frontend/build lại cùng phiên bản khi dùng thay đổi này; client cũ thiếu giá xác nhận không được tạo đơn mới. Customer không tự xác nhận hoặc tự phân công; queue/điều phối Admin cần migration 006.
+
+Luồng quyết định booking, queue quản trị, mapping vận hành, quyền hiện có và migration/test 006 được ghi tại [tự động xác nhận và điều phối đơn dịch vụ](docs/service-order-automation.md). `/product-orders` tiếp tục độc lập.
 
 Contract endpoint, DTO và giới hạn: [docs/customer-api-contract.md](docs/customer-api-contract.md). Public prefix /api/v1. Auth nhận identifier là số điện thoại hoặc email; đăng ký email tùy chọn. Người dùng chỉ truy cập dữ liệu của mình; input role/userId/status/price bị từ chối. JSON errors nhất quán, không trả stack/SQL/credential.
 

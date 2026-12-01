@@ -1,5 +1,6 @@
 "use client"
 
+import {CustomerAddressMvp} from "./customer-address-mvp"
 import { useEffect, useLayoutEffect, useRef, useState, type ChangeEvent, type FormEvent, type ReactNode } from "react"
 import Link from "next/link"
 import { CalendarDaysIcon, CameraIcon, InfoIcon, LoaderCircleIcon, MapPinIcon, PencilIcon, UserRoundIcon } from "lucide-react"
@@ -234,6 +235,7 @@ function ProfileContent({ user }: { user: User }) {
         <div className="min-w-0"><h2 className="m-0 break-words text-xl leading-8 font-semibold sm:text-2xl">{user.name}</h2><p className="m-0 mt-2 break-all text-sm leading-7 text-muted-foreground">{user.email}</p><Badge variant="outline" className="mt-3 border-blue-200 bg-white px-2.5 py-1.5 text-primary">Khách hàng</Badge></div>
       </section>
 
+      <CustomerAddressMvp key={user.id} user={user}/>
       <div className="grid min-w-0 items-start gap-7 lg:grid-cols-[minmax(0,1fr)_20rem] lg:gap-8">
         <Card className="min-w-0 overflow-visible rounded-2xl shadow-none ring-border [--card-spacing:--spacing(6)]">
           <CardHeader><div className="flex flex-col items-start gap-4 sm:flex-row sm:items-center sm:justify-between"><h2 className="m-0 text-lg leading-7 font-semibold">{editing ? "Chỉnh sửa thông tin" : "Thông tin cá nhân"}</h2>{!editing && <Button ref={editButton} variant="outline" className="w-full sm:w-auto" onClick={startEditing}><PencilIcon data-icon="inline-start" aria-hidden="true" />Chỉnh sửa thông tin</Button>}</div></CardHeader>

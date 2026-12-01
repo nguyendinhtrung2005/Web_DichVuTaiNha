@@ -1,4 +1,4 @@
-import type { HouseType, JobStatus, OrderStatus, PaymentMethod, PaymentStatus, ServiceCategory, ServiceGroup } from "./types"
+import type { AdminServiceGroup, HouseType, JobStatus, OrderStatus, PaymentMethod, PaymentStatus, ServiceCategory, ServiceGroup } from "./types"
 
 /**
  * Quy tắc hủy mẫu, có thể cấu hình khi có chính sách thực tế.
@@ -40,6 +40,13 @@ export const SERVICE_GROUP_LABEL: Record<ServiceGroup, string> = {
   "cham-soc": "Chăm sóc",
   "bao-duong": "Bảo dưỡng",
 }
+
+export const ADMIN_SERVICE_GROUPS: readonly { id: AdminServiceGroup; label: string }[] = [
+  { id: "ve-sinh-nha-o", label: "Vệ sinh nhà ở" },
+  { id: "ve-sinh-phong-tro", label: "Vệ sinh phòng trọ" },
+  { id: "cham-soc", label: "Chăm sóc" },
+  { id: "bao-duong", label: "Bảo dưỡng" },
+]
 
 export const ORDER_STATUS_LABEL: Record<OrderStatus, string> = {
   pending: "Chờ xác nhận",

@@ -1,8 +1,8 @@
 # Contract Admin/Staff và báo cáo trạng thái đơn dịch vụ
 
-**Trạng thái:** APPROVED cho phạm vi triển khai local; API chỉ được gọi `VERIFIED` sau kiểm thử HTTP/MySQL  
-**Phê duyệt:** Chủ nhiệm xác nhận contract này ngày 09/11/2026 sau khi xác nhận owner liên quan đã duyệt. Migration được phép chuẩn bị nhưng không được tự chạy trên CSDL.  
-**Phạm vi:** đồng bộ đơn dịch vụ giữa Customer, Admin và Staff; báo cáo chỉ gồm đơn dịch vụ. Chức năng mua sản phẩm vẫn được giữ, nhưng nằm ngoài báo cáo này.  
+**Trạng thái:** APPROVED cho phạm vi triển khai local; API chỉ được gọi `VERIFIED` sau kiểm thử HTTP/MySQL
+**Phê duyệt:** Chủ nhiệm xác nhận contract này ngày 09/11/2026 sau khi xác nhận owner liên quan đã duyệt. Migration được phép chuẩn bị nhưng không được tự chạy trên CSDL.
+**Phạm vi:** đồng bộ đơn dịch vụ giữa Customer, Admin và Staff; báo cáo chỉ gồm đơn dịch vụ. Chức năng mua sản phẩm vẫn được giữ, nhưng nằm ngoài báo cáo này.
 **Môi trường mục tiêu:** local. Không bao gồm thanh toán thật, triển khai production hoặc tự áp dụng migration CSDL.
 
 ## 1. Hiện trạng đã kiểm tra
@@ -83,7 +83,7 @@ Owner cần chốt liệu báo cáo có cần thêm lọc theo ngày lịch th�
 
 ### 3.3 Staff — danh sách và chi tiết công việc được giao
 
-`GET /api/v1/staff/jobs?from=&to=&status=&page=1&pageSize=20&q=&sort=schedule-asc`  
+`GET /api/v1/staff/jobs?from=&to=&status=&page=1&pageSize=20&q=&sort=schedule-asc`
 `GET /api/v1/staff/jobs/:bookingId`
 
 - Chỉ nhân viên đã xác thực được truy cập.

@@ -40,10 +40,11 @@ test('Order completed-booking provider uses EXISTS and only returns IDs without 
 test('Review aggregate reads only owned review rows and rejects invalid stored scores', async () => {
   let valid = true;
   const repository = createReviewRepository({ async execute(sql, values) {
+    if(sql.includes('information_schema.TABLES'))return [[{present:1}]];
     assert.match(sql, /FROM reviews WHERE booking_id IN \(\?,\?\)/);
     assert.deepEqual(values, ['5', '6']);
     return [[valid ? { count: '2', ratingSum: '9', minRating: 4, maxRating: 5 } : { count: '2', ratingSum: '9', minRating: 0, maxRating: 9 }]];
-  } });
+  } },{admin:{schemaReady:async()=>true}});
   assert.deepEqual(await repository.summarizeBookings(['5', '6']), { count: 2, ratingSum: 9 });
   valid = false;
   await assert.rejects(repository.summarizeBookings(['5', '6']), (error) => error.status === 503);

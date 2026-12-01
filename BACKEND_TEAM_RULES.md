@@ -1,7 +1,7 @@
 # CleanHome — Quy tắc phát triển Frontend & Backend thống nhất cho nhóm 3 người
 
-> **Phiên bản:** 3.0 · **Ngày cập nhật:** 30/10/2026 · **Trạng thái:** bản quy chuẩn đề xuất chờ nhóm phê duyệt  
-> **Áp dụng cho:** tất cả thành viên và AI coding assistant (Codex, Claude Code, …) khi sửa Frontend, Backend và phần tích hợp CleanHome.  
+> **Phiên bản:** 3.0 · **Ngày cập nhật:** 30/10/2026 · **Trạng thái:** bản quy chuẩn đề xuất chờ nhóm phê duyệt
+> **Áp dụng cho:** tất cả thành viên và AI coding assistant (Codex, Claude Code, …) khi sửa Frontend, Backend và phần tích hợp CleanHome.
 > **Nguyên tắc cốt lõi:** **Mỗi thành viên phụ trách trọn vẹn frontend và backend cho một vai trò; dùng chung service/dữ liệu qua hợp đồng đã duyệt; mỗi bảng có một owner ghi; bảo vệ code đã nghiệm thu của cả ba thành viên.**
 
 ## 0. Cách sử dụng tài liệu

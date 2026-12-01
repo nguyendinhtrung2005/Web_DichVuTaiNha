@@ -16,12 +16,12 @@ try {
     await pool.query('SELECT 1');
     if (['auth', 'user'].includes(name) && !await checkCustomerEmailSchema(pool)) throw new Error('Email migration required');
     const { createRepository } = await import('../' + folders[name] + '/src/repository.js');
-    repository = createRepository(pool);
+    repository = createRepository(pool, config);
   }
   const { createApp } = await import('../' + folders[name] + '/src/app.js');
   const port = Number(process.env[name.toUpperCase() + '_PORT'] || defaultPorts[name]);
   if (!Number.isInteger(port) || port < 1 || port > 65535) throw new Error('Invalid port');
-  server = await listen(createApp({ repository, config }), port, config.host);
+  server = await listen(createApp({ repository, config, pool }), port, config.host);
   process.stdout.write(name + ': http://' + config.host + ':' + server.address().port + '\n');
   for (const signal of ['SIGINT', 'SIGTERM']) process.once(signal, async () => {
     await closeServer(server);

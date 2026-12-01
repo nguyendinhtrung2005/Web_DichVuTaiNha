@@ -1,13 +1,13 @@
-import { scrypt as derive, randomBytes, timingSafeEqual } from 'node:crypto';
-import { promisify } from 'node:util';
+import { randomBytes, timingSafeEqual } from 'node:crypto';
 import { HttpError } from './http.js';
-const scrypt = promisify(derive);
-let active = 0;
-async function deriveKey(password, salt) {
-  if (active >= 4) throw new HttpError(429, 'AUTH_BUSY', 'Có nhiều yêu cầu xác thực. Vui lòng thử lại.');
-  active += 1;
-  try { return await scrypt(password, salt, 32, { N: 32768, r: 8, p: 1, maxmem: 64 * 1024 * 1024 }); }
-  finally { active -= 1; }
+import { derivePasswordKey, parsePasswordHash, ScryptCapacityError } from './password-scrypt.js';
+let dummyHashPromise;
+async function deriveKey(password, salt, profile = 'LEGACY') {
+  try { return await derivePasswordKey(password, salt, profile); }
+  catch (error) {
+    if (error instanceof ScryptCapacityError) throw new HttpError(429, error.code, error.message);
+    throw error;
+  }
 }
 export function validatePassword(value, minimum = 8) {
   if (typeof value !== 'string' || value.length < minimum || value.length > 128 || Buffer.byteLength(value) > 256 || value.includes('\0')) {
@@ -16,15 +16,18 @@ export function validatePassword(value, minimum = 8) {
   return value;
 }
 export async function hashPassword(password) {
-  const salt = randomBytes(16);
-  const key = await deriveKey(password, salt);
-  return 'scrypt$32768$8$1$' + salt.toString('base64url') + '$' + key.toString('base64url');
+  const salt = randomBytes(16), key = await deriveKey(password, salt);
+  try { return 'scrypt$32768$8$1$' + salt.toString('base64url') + '$' + key.toString('base64url'); }
+  finally { key.fill(0); }
+}
+async function dummyHash() {
+  if (!dummyHashPromise) dummyHashPromise = hashPassword(randomBytes(32).toString('base64url')).catch(error => { dummyHashPromise = undefined; throw error; });
+  return dummyHashPromise;
 }
 export async function verifyPassword(password, encoded) {
-  const parts = String(encoded).split('$');
-  if (parts.length !== 6 || parts.slice(0, 4).join('$') !== 'scrypt$32768$8$1') return false;
-  const salt = Buffer.from(parts[4], 'base64url'), expected = Buffer.from(parts[5], 'base64url');
-  if (salt.length !== 16 || expected.length !== 32) return false;
-  const actual = await deriveKey(password, salt);
-  return timingSafeEqual(actual, expected);
+  if (typeof password !== 'string' || Buffer.byteLength(password, 'utf8') > 512) return false;
+  const parsed = parsePasswordHash(encoded), work = parsed ?? parsePasswordHash(await dummyHash());
+  const actual = await deriveKey(password, work.salt, work.profile);
+  try { const equal = timingSafeEqual(actual, work.expected); return parsed !== null && equal; }
+  finally { actual.fill(0); }
 }

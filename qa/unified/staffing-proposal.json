@@ -1,0 +1,39 @@
+{
+  "status": "APPLIED_AND_REAL_VERIFIED_ONLY_ON_ISOLATED_QA",
+  "scope": "Manual Admin staffing, QA opt-in only; never infer required staff from quantity or observed assignment count",
+  "legacy": "Bookings with null snapshot continue returning409 STAFFING_POLICY_REQUIRED for start/DONE; historical journal replay and ACK remain available",
+  "schema": "007 additive applied only on attested3309; no backfill. Production OFF; automation006 OFF.",
+  "planning": "Admin explicitly supplies required count1-20 and exactly that many distinct employees. Freeze immutable snapshot and assignment IDs in one transaction after branch/skills/availability/overlap checks. Never overwrite an existing assignment",
+  "start": "Every planned worker must have physically committed ACCEPTED/IN_PROGRESS/DONE; wrong membership, duplicate/inactive worker or pending cancellation fails closed",
+  "individualDone": "A worker may finish their own assignment while peers continue. A DONE PUT receipt must leave booking IN_PROGRESS",
+  "finalization": "Only the ACK transaction for the last physically DONE assignment may set booking COMPLETED, after every planned DONE receipt is acknowledged. Persist a separate completion history event. Immutable PUT receipts remain snapshots at transition time",
+  "recovery": "Pending ACK remains durable after failure; retry same key; finalization and ACK update share the booking transaction. Feature disabled mid-flight must not silently acknowledge an unfinished staffing completion",
+  "unchanged": [
+    "Customer create API and default branch",
+    "Automation006 OFF",
+    "Payment/refund/income policy",
+    "Auth roles/JWT/cookie expiry",
+    "Protected databases3306/3307/3308"
+  ],
+  "pendingFiles": [],
+  "approvalReason": "User explicitly approved Admin snapshot, all-accepted start, personal DONE and atomic final ACK, delivered in small phases with regression after each.",
+  "acceptanceTestsRequired": [
+    "legacy policy remains409",
+    "A cannot start while B assigned",
+    "both accepted allow start",
+    "A DONE cannot complete booking",
+    "last DONE before ACK still IN_PROGRESS",
+    "last ACK atomically completes booking",
+    "ACK lost or rollback recovery",
+    "same-key concurrency and no duplicate completion event",
+    "A/B ownership",
+    "invalid/missing/duplicate/replaced worker fails closed",
+    "featureOFF preserves legacy and pending recovery"
+  ],
+  "remaining": [
+    "Replacement/reschedule/cancellation for frozen plans",
+    "Real MySQL process-crash/commit failure and load testing",
+    "Production policy/enablement review; automation006 remainsOFF"
+  ],
+  "browserAcceptance": "REAL_PASS Customer/Admin/Staff through real BFF/services/MySQL; production-bundle smoke20checksPASS"
+}

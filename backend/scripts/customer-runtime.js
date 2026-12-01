@@ -16,9 +16,9 @@ export async function startCustomerStack({ env = process.env, repositories = {},
   };
   try {
     for (const name of serviceNames) {
-      let repository = repositories[name];
+      let repository = repositories[name], pool;
       if (name !== 'gateway' && !repository) {
-        const pool = createMysqlPool(env); pools.push(pool);
+        pool = createMysqlPool(env); pools.push(pool);
         await pool.query('SELECT 1');
         if (name === 'auth') {
           if (!await checkCustomerEmailSchema(pool)) throw new Error('Cần migration 001_users_email được duyệt trước khi chạy Customer.');
@@ -29,7 +29,7 @@ export async function startCustomerStack({ env = process.env, repositories = {},
       const { createApp } = await import('../' + folders[name] + '/src/app.js');
       const port = ports[name] ?? Number(env[name.toUpperCase() + '_PORT'] || defaultPorts[name]);
       if (!Number.isInteger(port) || port < 0 || port > 65535) throw new Error('Cổng không hợp lệ cho ' + name);
-      servers[name] = await listen(createApp({ repository, config }), port, config.host);
+      servers[name] = await listen(createApp({ repository, config, pool }), port, config.host);
       config.urls[name] = 'http://' + config.host + ':' + servers[name].address().port;
     }
     return { config, urls: config.urls, servers, close };

@@ -1,0 +1,47 @@
+CLEANHOME — NGHIỆM THU DEMO 26/11/2026 (Asia/Saigon)
+
+Kết luận: PARTIAL_DEMO_ACCEPTANCE. Đã hoàn tất vòng kiểm tra hiện tại và sửa4 nhóm lỗi có bằng chứng. Chưa coi toàn bộ website là hoàn chỉnh hoặc production-ready.
+
+1. Sửa thực tế
+- Leaflet là bản đồ QA mặc định; Google tắt, code Google được giữ nguyên.
+- Tổng quan/báo cáo Admin lấy số liệu từ API, bỏ fallback doanh thu/số đơn local khi API mode bật. Giữ implementation demo cũ cho chế độ tắt API.
+- Nối /san-pham và /don-mua[/id] tới component Admin sẵn có. Không mở guard fulfillment/refund.
+- Wrapper MySQL chỉ báo ready sau authenticated SELECT xác minh instance/schema. Lần khởi động thật cần2probe, tránh ECONNREFUSED do process đã sống nhưng MySQL chưa sẵn sàng.
+
+2. Bằng chứng mới
+- Backend660 MOCK_PASS;9 integration SKIP mặc định (không có phạm vi ghi fixture mới).2 SQL read-only thực tế đã chạy riêng cho một test skipped.
+- Frontend279 MOCK_PASS; QA/config/readiness59 PASS. Tổng998 kiểm tra nhẹ PASS; không tính lặp các lượt kiểm thử.
+- API/MySQL 80 REAL_PASS chỉ đọc;2 SQL leaf cases REAL_PASS.
+- Chrome production 107 BROWSER_REAL_PASS: Customer 32, Admin 38, Staff 37. Có login/F5/logout,HttpOnly,role,390/1440 px; không lỗi JavaScript/bundle hoặc request ghi nghiệp vụ ngoài ý muốn.
+- Leaflet marker chi nhánh thật từ API và 4 tile HTTP 200;Google calls 0.
+- Typecheck và Webpack production build 3/3 PASS trên snapshot riêng E. TEMP/cache/log/Chrome QA nằm trên D. Không build trong worktree WIP.
+- 337 legacy giữ nguyênID/nội dung;49 InnoDB, 72 FK, 29 CHECK, 0 vi phạm;008 vẫn APPLIED,không chạy migration. Backup,clone,restore checksum khớp cũ.
+- Cash FULL_E2E_REAL_PASS40 API/MySQL + 5 restart + 21 Chrome là bằng chứng giữ lại từ lượt trước; không chạy lại thanh toán ghi dữ liệu trong lượt này.
+
+3. Giới hạn cần xử lý
+- Admin tài khoản/dịch vụ/moderation/lịch vẫn có local/demo adapter; không xem thao tác lưu local là API_REAL_PASS.
+- QA có 0 product/0 product_order; mới nghiệm thu danh sách rỗng. CRUD và luồng mua hàng mới cần fixture được phê duyệt riêng.
+- Thu nhập Staff trả 503 INCOME_POLICY_NOT_AVAILABLE; không tự cấu hình mức tiền. Area/headcount API báo unsupported.
+- Refresh/phiên 30 ngày OFF; phiên Portal chưa tồn tại qua Auth restart. Profile/password/shift/KPI/review writes chưa đủ contract.
+- Product fulfillment/cancel/restock/refund/payout còn guard. Không tự tạo chính sách tài chính.
+- Bank Transfer thiếu cấu hình nhận tiền được duyệt; VNPay thiếu merchant/IPN;Google realE2E được chủ dự án tạm hoãn. Không phải điều kiện để tiếp tục Leaflet/Cash/demo hiện có.
+- QA reschedule flag đãtrue từ trước; checksum settings giữ nguyên. Không bật cancellation,PaymentV2,automation006,production hoặc ghi đổi lịch trong lượt này.
+
+4. Năm việc ưu tiên tiếp
+(1) Duyệt fixture mới xuyên suốt đăng ký Customer→booking mới→Admin chốt 2 nhân viên→Staff→COMPLETED; cleanup exactID.
+(2) Nối các màn hình quản trị còn local với API thật và nghiệm thu phân quyền.
+(3) Chốt fulfillment/cancel/restock/refund sản phẩm và fixture sản phẩm riêng.
+(4) Chốt cấu hình policy thu nhập Staff, field bộ lọc và fixture thông báo ghi/refresh.
+(5) Nghiệm thu persistence/Auth refresh và tài liệu triển khai; không tự bật production.
+
+Ma trận chi tiết: qa/unified/demo-acceptance-20261126.json.
+Bằng chứng cục bộ: D:\CleanHome_Unified_QA_Tasks\system-acceptance-20261126-56d981cb.
+Không commit/push, không thay schema/data nghiệp vụ, không thay 15 worktree bảo vệ hoặc 10 ERD. QA đã dừng bình thường sau kiểm tra.
+
+5. Kết quả bảo toàn cuối
+HEAD 9476482, branch fix/cleanhome-unified-integration; 69 modified + 82 untracked, 0 staged, 0 unmerged. 142 WIP ban đầu giữ đủ:135 file nguyên hash,7 file chỉ cập nhật hunk đã khai báo. Toàn bộ 15 worktree và 10 ERD khớp baseline. Không có secret QA trong WIP được kiểm tra. Whitespace PASS.
+Tài nguyên sau shutdown (GiB): C 13.719, D 103.608, E 16.174, RAM khả dụng 4.869. Watchdog không kích hoạt; baseline và ngưỡng giữ nguyên.
+Phạm vi fixture mới đang là đề xuất chưa được duyệt: xem fresh-core-fixture-approval-proposal.json trong thư mục bằng chứng D. Chưa tạo tài khoản/booking/assignment mới.
+
+BỔ SUNG NGHIỆM THU LỊCH ADMIN — 26/11/2026
+Lịch Admin đã thay AppState local bằng API GET hiện hữu và đạt53 API/MySQL REAL_PASS,27 Chrome REAL_PASS; lỗi503 giả lập là1 MOCK_PASS riêng.170 frontend common MOCK_PASS, typecheck/build3/3 PASS. Đội nhiều người, employeeId khác userId, giờ Việt Nam, F5/retry và5breakpoint đã kiểm chứng.337 legacy, schema, backup/clone/restore không đổi. Xem qa/unified/ADMIN_CALENDAR_ACCEPTANCE_20261126.txt. Các màn hình tài khoản/dịch vụ/moderation còn chưa kết nối đầy đủ. Chưa chạy fixture ghi mới khi chưa được duyệt.

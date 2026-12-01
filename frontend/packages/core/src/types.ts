@@ -2,6 +2,7 @@ export type Role = "customer" | "staff" | "admin"
 
 export type ServiceCategory = "dinh-ky" | "chuyen-sau" | "noi-that" | "thiet-bi"
 export type ServiceGroup = "ve-sinh" | "cham-soc" | "bao-duong"
+export type AdminServiceGroup = "ve-sinh-nha-o" | "ve-sinh-phong-tro" | "cham-soc" | "bao-duong"
 export type CleaningType = "phong-tro" | "nha-gia-dinh" | "khac"
 export type ServicePricingMode = "fixed" | "reference" | "survey"
 
@@ -12,6 +13,7 @@ export interface Service {
   category: ServiceCategory
   categoryName?: string
   group?: ServiceGroup
+  adminGroup?: AdminServiceGroup
   groupName?: string
   cleaningType?: CleaningType
   pricingMode?: ServicePricingMode
@@ -66,6 +68,8 @@ export interface ProductOrderItem {
 }
 
 export interface ProductOrder {
+  delivery?: {required:boolean;mode:"STAFF_REQUIRED"|"ADMIN_ATTESTED";status?:import("./product-delivery").ProductDeliveryStatus|null;deliveredAt?:string|null}
+  fulfillment?: import("./product-fulfillment").ProductFulfillment | null
   id: string
   code: string
   customerId: string
@@ -76,6 +80,8 @@ export interface ProductOrder {
   createdAt: string
   updatedAt: string
   errorCode?: string
+  paymentFlow?: 'ledger_v2'
+  paymentChoice?: import('./payment-ledger').CheckoutMethod
   payment?: { method: PaymentMethod; status: "not_started" | "unpaid" | "pending"; simulated: true } | null
 }
 
@@ -103,6 +109,7 @@ export interface OrderContact {
   name: string
   phone: string
   address: string
+  region?: string
   houseType: HouseType
   area?: number
   rooms?: number
@@ -144,10 +151,14 @@ export interface Order {
   quantity: number
   contact: OrderContact
   scheduledAt: string
-  durationMinutes: number
+  durationMinutes: number | null
   specialRequest: string
   price: number
   status: OrderStatus
+  branchId?: string | null
+  decisionState?: string
+  decisionSource?: string
+  decisionReason?: string
   staffId?: string
   jobStatus?: JobStatus
   cancelRequest?: CancelRequest
@@ -187,6 +198,8 @@ export interface Payment {
 }
 
 export interface Review {
+  moderationState?: "PENDING" | "APPROVED" | "REJECTED" | null
+  legacyUnmoderated?: boolean
   id: string
   orderId: string
   customerId: string

@@ -1,0 +1,260 @@
+{
+  "date": "2026-11-27",
+  "scope": "Admin CRUD and review moderation guarded QA implementation",
+  "status": "PARTIAL_CODE_MOCK_PASS_WRITE_REAL_NOT_RUN",
+  "contract": "backend/docs/admin-directory-write-v1.md",
+  "evidenceRoot": "D:\\CleanHome_Unified_QA_Tasks\\admin-crud-20261127-4a7c31d8",
+  "baseReadAcceptance": "qa/unified/admin-directory-acceptance-20261126.json",
+  "acceptedHistoricalEvidence": {
+    "adminRead": "39 API/MySQL REAL_PASS retained; not a write test",
+    "fullflow": "FULLFLOW_E2E_REAL_PASS retained",
+    "cash": "CASH_FULL_E2E_REAL_PASS retained",
+    "legacyRows": 337,
+    "migration008": "APPLIED retained, not rerun"
+  },
+  "functions": [
+    {
+      "feature": "Accounts",
+      "implemented": [
+        "create Customer",
+        "edit profile without role/password escalation",
+        "disable non-Admin/non-self with Staff-open-assignment guard",
+        "actor-bound operation receipt recovery"
+      ],
+      "mockStatus": "MOCK_PASS",
+      "apiMySqlWrite": "NOT_RUN_REQUIRES_DDL_AND_FIXTURE_APPROVAL",
+      "browser": "NOT_RUN",
+      "blocked": [
+        "Staff provisioning policy choice",
+        "reactivation/session-revocation contract"
+      ]
+    },
+    {
+      "feature": "Services",
+      "implemented": [
+        "create explicit canonical policy",
+        "edit preserve omitted customerConfig",
+        "hide/show without removing history",
+        "idempotency/CAS/audit"
+      ],
+      "mockStatus": "MOCK_PASS",
+      "apiMySqlWrite": "NOT_RUN_REQUIRES_DDL_AND_FIXTURE_APPROVAL",
+      "browser": "NOT_RUN"
+    },
+    {
+      "feature": "Reviews",
+      "implemented": [
+        "Admin approve/reject guarded",
+        "Customer atomic review/moderation insertion",
+        "public excludes PENDING/REJECTED independent of Admin write flag",
+        "own-history status without internal decision reason",
+        "partial-schema fail closed"
+      ],
+      "mockStatus": "MOCK_PASS",
+      "apiMySqlWrite": "NOT_RUN_REQUIRES_POLICY_DDL_AND_FIXTURE_APPROVAL",
+      "browser": "NOT_RUN",
+      "blocked": [
+        "new-review preapproval vs visibility policy choice"
+      ]
+    }
+  ],
+  "tests": {
+    "backend": {
+      "classification": "MOCK_PASS",
+      "pass": 109,
+      "fail": 0,
+      "skip": 0
+    },
+    "frontend": {
+      "classification": "MOCK_PASS",
+      "pass": 68,
+      "fail": 0,
+      "skip": 0
+    },
+    "additionalFormRecoveryCases": {
+      "status": "NOT_RUN_RESOURCE_GUARD",
+      "preparedCases": 4
+    },
+    "typecheck": {
+      "admin": "BLOCKED_RAM_BELOW_3_GIB",
+      "customer": "NOT_RUN_AFTER_RESOURCE_GUARD",
+      "staff": "NOT_RUN_AFTER_RESOURCE_GUARD"
+    },
+    "build": "NOT_RUN_RAM_HEADROOM",
+    "chrome": "NOT_RUN_NO_FRESH_BUILD_OR_WRITE_PERMISSION",
+    "realMysql": "NOT_RUN_QA_OFF",
+    "rawChecks": [
+      {
+        "name": "crud-backend-v3-4a7c31d8",
+        "status": "PASS",
+        "classification": "MOCK_PASS",
+        "exitCode": 0,
+        "counts": {
+          "tests": 109,
+          "pass": 109,
+          "fail": 0,
+          "skipped": 0
+        },
+        "code": null,
+        "command": [
+          "node",
+          "--max-old-space-size=384",
+          "--test",
+          "--test-isolation=none",
+          "--test-concurrency=1",
+          "--test-reporter=tap",
+          "tests/admin-write-engine.test.js",
+          "tests/admin-crud.test.js",
+          "tests/admin-crud-http.test.js",
+          "tests/admin-schema.test.js",
+          "tests/admin-review-moderation.test.js",
+          "tests/admin-directory.test.js",
+          "tests/admin-customer-compat.test.js",
+          "tests/admin-report-auth.test.js",
+          "tests/service-review-summary.test.js",
+          "tests/services-products.test.js",
+          "service-service/test/admin-products.test.js"
+        ],
+        "minRam": 3802710016,
+        "googleOrVnpayRealCalls": 0,
+        "realMySQLUsed": false
+      },
+      {
+        "name": "crud-frontend-v3-4a7c31d8",
+        "status": "PASS",
+        "classification": "MOCK_PASS",
+        "exitCode": 0,
+        "counts": {
+          "tests": 68,
+          "pass": 68,
+          "fail": 0,
+          "skipped": 0
+        },
+        "code": null,
+        "command": [
+          "node",
+          "--max-old-space-size=384",
+          "--test",
+          "--test-isolation=none",
+          "--test-concurrency=1",
+          "--test-reporter=tap",
+          "tests/admin-mutations.unit.test.mjs",
+          "tests/admin-directory.unit.test.mjs",
+          "tests/admin-api-overview.unit.test.mjs",
+          "tests/admin-booking-filters.unit.test.mjs",
+          "tests/customer-commerce-session.unit.test.mjs",
+          "tests/customer-use-cases.unit.test.mjs"
+        ],
+        "minRam": 3572391936,
+        "googleOrVnpayRealCalls": 0,
+        "realMySQLUsed": false
+      },
+      {
+        "name": "crud-typecheck-admin-v3-4a7c31d8",
+        "status": "BLOCKED",
+        "classification": "BLOCKED",
+        "exitCode": 1,
+        "counts": {},
+        "code": "RAM_BELOW_3_GIB",
+        "command": [
+          "node",
+          "--max-old-space-size=512",
+          "node_modules/typescript/bin/tsc",
+          "-p",
+          "apps/admin/tsconfig.json",
+          "--noEmit",
+          "--incremental",
+          "--tsBuildInfoFile",
+          "D:\\CleanHome_Unified_QA_Tasks\\admin-crud-20261127-4a7c31d8\\admin-v3.tsbuildinfo"
+        ],
+        "minRam": 3213975552,
+        "googleOrVnpayRealCalls": 0,
+        "realMySQLUsed": false
+      }
+    ]
+  },
+  "ddl": {
+    "proposal": "databases/proposals/009_admin_crud_review_moderation.DRAFT.sql",
+    "sha256": "a979d53dca3a86753ca7753bf712132a8db987ab14915d2d73962910c6b92881",
+    "newTables": 2,
+    "newFKs": 3,
+    "newChecks": 5,
+    "state": "DRAFT_NOT_APPLIED",
+    "approvalRequired": true,
+    "freshMysqlSchemaRead": "NOT_RUN; compared to attested metadata offline"
+  },
+  "resourceGate": {
+    "status": "BLOCKED_RAM_BELOW_3_GIB",
+    "fixedBaselineUnchanged": true,
+    "thresholdRamGiB": 3,
+    "thresholdCGiB": 8.63,
+    "maxCDropBytes": 536870912,
+    "latestThreeSamples": [
+      {
+        "at": "2026-11-27T10:07:40.678510+00:00",
+        "cFree": 15518482432,
+        "dFree": 46410895360,
+        "eFree": 15742959616,
+        "freeMemory": 3033915392
+      },
+      {
+        "at": "2026-11-27T10:07:43.679102+00:00",
+        "cFree": 15517609984,
+        "dFree": 46410895360,
+        "eFree": 15742959616,
+        "freeMemory": 3032100864
+      },
+      {
+        "at": "2026-11-27T10:07:46.679946+00:00",
+        "cFree": 15514468352,
+        "dFree": 46410895360,
+        "eFree": 15742959616,
+        "freeMemory": 2927382528
+      }
+    ],
+    "ownedQAProcessesRemaining": false,
+    "mysql3309": "OFF"
+  },
+  "unchangedFlags": {
+    "AdminCrud": "OFF_DEFAULT",
+    "staffCreate": "BLOCKED_DEFAULT",
+    "reviewMode": "OFF_DEFAULT",
+    "PaymentV2": "OFF_OUTSIDE_PRIOR_ISOLATED_QA",
+    "automation006": "OFF",
+    "GoogleProvider": "DEFERRED; Leaflet retained",
+    "bankTransfer": "NOT_CONFIGURED",
+    "vnpay": "NOT_CONFIGURED",
+    "cancellationRescheduling": "NO_CHANGE"
+  },
+  "newFixturesCreated": false,
+  "databaseWritesPerformed": false,
+  "git": {
+    "head": "9476482699e81e0e517a9b2edbd683e97813acf0",
+    "branch": "fix/cleanhome-unified-integration",
+    "commitOrPush": false,
+    "finalAudit": "SEE_PRIVATE_preservation-audit.json",
+    "modified": 82,
+    "untracked": 118,
+    "staged": 0,
+    "unmerged": 0,
+    "originalWipPresent": 175,
+    "originalWipChangedWithVerifiedBackups": 16,
+    "previouslyCleanFilesModified": 3,
+    "newFilesCreated": 22
+  },
+  "remainingPriority": [
+    "Owner review policy/Staff-create choice; independently approve DDL clone rehearsal and chosen Admin write-fixture slice",
+    "Restore stable RAM headroom, run pending recovery tests/typecheck and source-matching Admin/Customer builds; then approved MySQL/Chrome CRUD tests",
+    "Define/verify product fulfillment, cancellation and stock-restoration state machine before removing PRODUCT_FULFILLMENT_POLICY_REQUIRED",
+    "Specify Staff income rates/team allocation/payable ledger and preserve original /thu-nhap helper failure evidence; no payout assumption",
+    "Approve/test refresh persistence, refund/payout and external payment/provider setup separately; keep guards and existing accepted flows"
+  ],
+  "originalIncomeHelperFailure": {
+    "status": "FAIL_EVIDENCE_RETAINED",
+    "route": "/thu-nhap",
+    "cause": "NOT_DETERMINED",
+    "transportReproducerIsBusinessE2E": false
+  },
+  "nextIteration": "qa/unified/admin-contract-acceptance-20261127.json",
+  "policySnapshotHistorical": true
+}

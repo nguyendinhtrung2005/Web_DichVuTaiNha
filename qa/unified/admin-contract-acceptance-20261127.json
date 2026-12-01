@@ -1,0 +1,162 @@
+{
+  "date": "2026-11-27",
+  "scope": "Final Admin CRUD/review/Staff verification contracts",
+  "status": "READY_FOR_CONTRACT_AND_DDL_CLONE_REVIEW_SOURCE_WRITE_NOT_APPROVED",
+  "contract": "backend/docs/admin-crud-contract-20261127.md",
+  "evidenceRoot": "D:\\CleanHome_Unified_QA_Tasks\\admin-contract-20261127-b640a2d9",
+  "baselineWip": {
+    "head": "9476482699e81e0e517a9b2edbd683e97813acf0",
+    "modified": 82,
+    "untracked": 118,
+    "staged": 0,
+    "unmerged": 0
+  },
+  "approvedDecisions": {
+    "newReview": "PENDING",
+    "legacyPublic": "HIDDEN_UNTIL_VALID_AUDITED_APPROVAL",
+    "legacyBackfill": false,
+    "staffNew": "PENDING/INACTIVE",
+    "staffFirstVerification": "atomic VERIFIED/ACTIVE for newly provisioned receipt-backed EMPLOYEE only",
+    "legacyReactivation": "GUARDED",
+    "adminRoleEscalation": "FORBIDDEN",
+    "adminAccountsProtected": "ALL_INCLUDING_SELF_AND_LAST"
+  },
+  "implementedNotYetRealVerified": [
+    "Strict review public SQL with exact committed audit link",
+    "No legacy unmoderated insert fallback for new review",
+    "Legacy Admin/private read without automatic approval",
+    "Staff verification API/UI/provenance/CAS/transaction",
+    "Native+Portal VERIFIED eligibility gates",
+    "Native uncertain session discard; journal/FSM/ACK unchanged"
+  ],
+  "tests": {
+    "historicalBaseline": {
+      "backendMockPass": 109,
+      "frontendMockPass": 68,
+      "currentCodeAcceptance": false
+    },
+    "currentMockRegression": "MOCK_PASS",
+    "currentTypecheck": "NOT_RUN_RESOURCE_HEADROOM",
+    "build": "NOT_RUN",
+    "chrome": "NOT_RUN",
+    "mysqlWrite": "NOT_RUN_NO_DDL_OR_FIXTURE_PERMISSION",
+    "staticSqlReview": "STATIC_REVIEW_PASS",
+    "authTestsRepeated": false,
+    "backendMockPass": 131,
+    "staffNativeMockPass": 186,
+    "frontendMockPass": 74,
+    "currentFail": 0,
+    "currentSkip": 0,
+    "oldNativeFailEvidenceRetained": true,
+    "finalResultsFile": "D:\\CleanHome_Unified_QA_Tasks\\admin-contract-20261127-b640a2d9\\final-test-results.json"
+  },
+  "resourceGuard": {
+    "fixedBaseline": "D:/CleanHome_Unified_QA_Tasks/fullflow-e2e-20261126-6c4ce949/task-resource-baseline.json",
+    "baselineReset": false,
+    "ramHardMinimumGiB": 3,
+    "cHardMinimumGiB": 8.63,
+    "maxBaselineCDropBytes": 536870912,
+    "unitAdmissionIsNotAWatchdogThresholdChange": true,
+    "newQaServicesStarted": false,
+    "lowMemoryJobs": {
+      "heapMiB": 128,
+      "nativeBudgetMiB": 256,
+      "frontendPerFileBudgetMiB": 320,
+      "watchdogThresholdsUnchanged": true,
+      "noServiceMysqlChromeBuild": true
+    },
+    "closeoutSamples": "D:/CleanHome_Unified_QA_Tasks/admin-contract-20261127-b640a2d9/resources-closeout.json"
+  },
+  "ddl": {
+    "state": "DRAFT_NOT_EXECUTED",
+    "sql": "databases/proposals/009_admin_crud_review_moderation.DRAFT.sql",
+    "sha256": "4ba9e92f9c1ba53f59bcd3707a3ab2863c6514a6704ce7a31329cab00b5a4c09",
+    "newTables": 2,
+    "newForeignKeys": 4,
+    "newChecks": 6,
+    "newUniqueDecisionIndex": true,
+    "proposedClone": "cleanhome_admincrud_ddlcheck_20261127_b640a2d9",
+    "cloneNameAbsenceVerified": false,
+    "currentSourceSchemaRead": "NOT_RUN_QA_OFF",
+    "sourceApplyApprovalRequested": false,
+    "cloneConstraintFixtureProposal": {
+      "reviewsMax": 2,
+      "receiptsMax": 1,
+      "moderationMax": 2,
+      "persistentRows": 0,
+      "finalRollback": true,
+      "parentCopiesReadOnly": true,
+      "approval": "PENDING"
+    }
+  },
+  "fixtures": {
+    "state": "PROPOSAL_ONLY",
+    "createdIds": [],
+    "scope": "qa/unified/ADMIN_CRUD_QA_APPROVAL_SCOPE.txt",
+    "groups": {
+      "A": {
+        "users": 3,
+        "employees": 1,
+        "successfulReceipts": 6
+      },
+      "S": {
+        "service_categories": 1,
+        "services": 1,
+        "successfulReceipts": 4,
+        "actor": "reuse approved ADMIN_A or separately approved bootstrap"
+      },
+      "R": {
+        "usesActiveActorsFromA": true,
+        "employee_availability": 2,
+        "bookings": 2,
+        "booking_items": 2,
+        "assignments": 2,
+        "booking_status_historyMax": 12,
+        "paymentsMax": 2,
+        "paymentsState": "CASH/PENDING_ONLY",
+        "reviews": 2,
+        "review_moderation": 2,
+        "successfulDecisionReceipts": 4,
+        "syntheticLegacyReviewSetupRequiresApproval": true,
+        "staff_assignment_transition_operations": 0,
+        "notifications": 0,
+        "booking_decision_history": 0
+      }
+    }
+  },
+  "acceptedEvidenceRetained": [
+    "CASH_FULL_E2E_REAL_PASS",
+    "FULLFLOW_E2E_REAL_PASS",
+    "Migration008_APPLIED",
+    "337legacy baseline; no writes this iteration"
+  ],
+  "flagsChanged": false,
+  "dependenciesAdded": false,
+  "commitPushMergeResetClean": false,
+  "remainingOwnerDecisions": [
+    "Review proposed clone DDL/fixture scopes after fresh regression evidence",
+    "Choose A/S/R test slice and separately approve QA Admin/bootstrap/legacy-simulation fixture inserts",
+    "Any future branch-specific Admin scopes require new contract; current RBAC is ADMIN",
+    "No general Staff legacy reactivation or verification revocation policy is implied"
+  ],
+  "topFiveBlockers": [
+    "Fresh target/schema/legacy/backup preflight on QA3309 under stable resources",
+    "Separate approval + real restore/DDL/checks on the unused named clone",
+    "Source apply and A/S/R fixture write approval only after clone REAL_PASS",
+    "Fresh typecheck/build and Admin/Customer/Staff browser/write E2E",
+    "Focused real Staff eligibility/transaction/journal regression with exact cleanup; no general legacy reactivation policy"
+  ],
+  "gitFinal": {
+    "status": "PRESERVATION_AUDIT_PASS",
+    "head": "9476482699e81e0e517a9b2edbd683e97813acf0",
+    "branch": "fix/cleanhome-unified-integration",
+    "modified": 97,
+    "untracked": 122,
+    "staged": 0,
+    "unmerged": 0,
+    "baselineWipPresent": 200,
+    "protectedWorktrees": 15,
+    "erdArtifacts": 10,
+    "evidence": "D:/CleanHome_Unified_QA_Tasks/admin-contract-20261127-b640a2d9/preservation-audit.json"
+  }
+}

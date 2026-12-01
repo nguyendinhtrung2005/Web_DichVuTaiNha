@@ -1,0 +1,122 @@
+{
+  "version": 1,
+  "date": "2026-11-26",
+  "worktree": "CleanHome_Unified_Integration",
+  "branch": "fix/cleanhome-unified-integration",
+  "status": "PAUSED_GOOGLE_REAL_E2E_USE_LEAFLET",
+  "googleMapsRealPass": false,
+  "googleMapsKeyConfiguredByAgent": false,
+  "googleBillableApiCallsByAgent": 0,
+  "paymentDependency": false,
+  "paymentBankVnpayConfigurationChanged": false,
+  "inventory": [
+    {
+      "role": "staff",
+      "current": "Leaflet1.9.4 with configured raster tiles/OSM; BFF assigned branch point + GeoJSON serviceArea; on-demand, no GPS",
+      "prepared": "Selectable Google Maps JavaScript read-only provider; reuses branchPoint/servicePolygon and current auth/API",
+      "status": "MOCK_PASS"
+    },
+    {
+      "role": "customer",
+      "current": "Manual booking/contact/profile text address; server address_snapshot; no map picker or geocoding contract exposed",
+      "prepared": "Shared Google config/SDK/component available; no booking request/schema changes",
+      "futureOptional": "Places API(New) for autocomplete; need approved DTO for confirmed place/coordinates and privacy/storage policy"
+    },
+    {
+      "role": "admin",
+      "current": "Booking address and branch/staff dispatch options; no current map editor or staff live tracking",
+      "prepared": "Shared adapter ready for approved read-only location data; current dispatch unaffected",
+      "futureOptional": "Map view after branch/booking coordinate API exposure; routing only if explicitly required"
+    }
+  ],
+  "apis": {
+    "requiredNow": [
+      "Maps JavaScript API"
+    ],
+    "optionalNotEnabled": [
+      "Places API(New)",
+      "Geocoding API",
+      "Routes API"
+    ],
+    "notNeededNow": [
+      "Geolocation API",
+      "Map Tiles API",
+      "Maps Embed API",
+      "Address Validation API",
+      "Street View",
+      "Maps SDK for Android/iOS"
+    ]
+  },
+  "configuration": {
+    "STAFF_MAPS_PROVIDER": "tiles by default; google only after owner approval",
+    "GOOGLE_MAPS_ENABLED": "false by default; true only after approved local key configuration",
+    "GOOGLE_MAPS_BROWSER_API_KEY": "blank; browser-visible restricted SDK key, not a secret server key",
+    "STAFF_MAPS_ENABLED": "true for canonical Leaflet QA only; GOOGLE_MAPS_ENABLED remainsfalse",
+    "backendGoogleKeyRequiredNow": false,
+    "futureBackendKey": "Separate server-only key, exact APIs and server egress IP restrictions if backend web services are approved"
+  },
+  "verifiedLocalOrigins": {
+    "staffQA": [
+      "http://localhost:3402",
+      "http://127.0.0.1:3402"
+    ],
+    "customerQA": [
+      "http://localhost:3401",
+      "http://127.0.0.1:3401"
+    ],
+    "adminQA": [
+      "http://localhost:3403",
+      "http://127.0.0.1:3403"
+    ],
+    "defaultStaffDevPort": 3002,
+    "publicTestDomainVerified": false
+  },
+  "phases": [
+    {
+      "phase": "Inventory and architecture",
+      "status": "DONE"
+    },
+    {
+      "phase": "Prepare optional provider/loader/adapter/errors and regression",
+      "status": "MOCK_PASS",
+      "mapsTests": 35,
+      "frontendTypecheck": {
+        "staff": "PASS",
+        "customer": "PASS",
+        "admin": "PASS"
+      }
+    },
+    {
+      "phase": "Owner creates/configures/restricts key locally",
+      "status": "PAUSED_BY_OWNER",
+      "mandatoryStop": true
+    },
+    {
+      "phase": "Real Google Maps/browser/network/quota authorization tests",
+      "status": "NOT_RUN_OWNER_DEFERRED"
+    },
+    {
+      "phase": "Optional customer Places/address UX, admin locations, routes",
+      "status": "NOT_IMPLEMENTED_NOT_ENABLED",
+      "requires": "Explicit feature/API/data contract decision after read-only map acceptance"
+    }
+  ],
+  "regressionAcceptanceAfterKey": [
+    "Owner confirms key file path/config, allowed origins/APIs and cost limits; no key in chat",
+    "Opt in process-scoped QA only; retain C>8.63GiB/RAM>=3GiB watchdog",
+    "Open Staff assigned branch map and compare exact point/service polygon; missing coords do not invent data",
+    "Inspect actual Google auth/referrer/billing/quota/network errors without logging key",
+    "F5/navigation/retry/concurrent map mounts/accessibility/mobile390+1440",
+    "Customer booking/payment and Admin dispatch regression; location authorization remains unchanged",
+    "No extra services or backend/schema changes without approved contract"
+  ],
+  "guide": "frontend/docs/GOOGLE_MAPS_ROADMAP_20261126.txt",
+  "ownerDecision": {
+    "date": "2026-11-26",
+    "googleRealE2E": "DEFERRED",
+    "leafletDefault": true,
+    "vnpayCredentials": "NOT_CONFIGURED",
+    "googleCodeRetained": true,
+    "billingEnabledByAgent": false
+  }
+}
