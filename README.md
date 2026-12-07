@@ -32,7 +32,78 @@ npm.cmd --prefix backend/staff-service ci
 ```
 
 Đọc [SETUP_LOCAL](docs/SETUP_LOCAL.md) trước khi cấu hình database/credentials. Các cổng npm mặc định là Customer 3001, Staff 3002, Admin 3003, Gateway 4000; cổng 3401/3402/3403/4300 của owner là profile QA riêng.
+## Chay Du an
+Mở 4 terminal PowerShell riêng biệt trong VS Code. Mỗi terminal chạy một lệnh.
+Terminal 1 – Kiểm tra database
+Backend
 
+npm.cmd --prefix backend run check:db
+Terminal 2 – Khởi chạy backend
+Backend
+
+npm.cmd --prefix backend run start:customer
+
+
+Lệnh này khởi chạy Gateway và các portal services:
+- Gateway: 4000
+- Auth: 4001
+- User: 4002
+- Catalog: 4003
+- Order: 4004
+- Staff: 4005
+- Payment: 4006
+- Review: 4007
+- Terminal 3 – Giao diện Customer
+  Frontend
+npm.cmd --prefix frontend run dev:customer
+
+
+
+Terminal 4 – Giao diện Admin
+Frontend
+
+npm.cmd --prefix frontend run dev:admin
+
+
+
+Lưu ý: start:customer không tự tạo database, không chạy migration và không seed dữ liệu. Nó cũng chưa khởi chạy Native Staff stack. 
+GitHub
+Staff có kiến trúc riêng, sử dụng Native Auth và Native Staff BFF. Bạn cần cấu hình thêm ba backend service.
+
+Trước hết, tạo key nếu chưa tồn tại:
+npm.cmd --prefix backend/auth-service run generate:keys
+
+
+Sau đó cấu hình .env riêng trong:
+- backend/auth-service
+- backend/order-service
+- backend/staff-service
+Các cổng phải thống nhất như sau:
+Service	Cổng
+Native Auth	4401
+Native Order	4404
+Native Staff	4405
+
+Đồng thời cấu hình các biến JWT, JWKS, service token và database theo đúng mục 4 của tài liệu. Không tự tạo token giả hoặc dùng key production.
+
+Khởi tạo session/key BFF cho giao diện Staff:
+npm.cmd --prefix frontend/apps/staff run auth:init
+
+
+Sau đó mở thêm 4 terminal:
+npm.cmd --prefix backend/auth-service start
+
+
+npm.cmd --prefix backend/order-service start
+
+
+npm.cmd --prefix backend/staff-service start
+
+
+npm.cmd --prefix frontend run dev:staff
+
+
+Staff cần tài khoản có thông tin xác thực tương thích với Native Auth; dữ liệu mock không chứng minh đăng nhập thành công
 ## Giới hạn bàn giao
 
 Cash, booking fullflow, Admin CRUD và reserve/release có REAL_PASS lịch sử. Product010 đã DDL/restore trên clone nhưng Product FULL E2E chưa đạt; Staff011 và Catalog012 còn proposal/acceptance. Google/VNPay/Bank chờ cấu hình. Refund/payout và hủy đơn đã trả tiền vẫn khóa. Không dùng tài khoản demo localStorage cũ làm tài khoản MySQL.
