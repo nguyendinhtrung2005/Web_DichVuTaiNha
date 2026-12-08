@@ -62,7 +62,8 @@ export async function createFixture(pool, { label, status = 'CONFIRMED', assignm
     for (const [index, id] of people.employeeIds.entries()) if (!employees.some(row => String(row.id) === id && String(row.userId) === people.actorUserIds[index] && String(row.branchId) === people.branchId && row.status === 'ACTIVE')) fail('Expected QA employee/user/branch linkage is missing.')
     const [branches] = await connection.execute('SELECT id FROM branches WHERE id = ?', [people.branchId])
     if (branches.length !== 1) fail('Expected QA branch is missing.')
-    const [services] = await connection.execute('SELECT id, name, unit, base_price AS price, is_active AS active FROM services WHERE id = ?', [people.serviceId])
+    const [services] = await connection.execute(`SELECT s.id, s.name, s.unit, s.base_price AS price, s.is_active AS active, c.name AS categoryName
+      FROM services s JOIN service_categories c ON c.id = s.category_id WHERE s.id = ?`, [people.serviceId])
     if (services.length !== 1 || Number(services[0].active) !== 1 || !/^\d+(?:\.\d{1,2})?$/.test(String(services[0].price))) fail('Expected active QA service is missing or invalid.')
     const service = services[0], marker = randomUUID(), createdAt = new Date(Math.floor(Date.now() / 1000) * 1000).toISOString()
     const now = Date.parse(createdAt), address = JSON.stringify({ _cleanhome_order_qa: marker, label: label.trim(), source: 'order-service-integration' })
@@ -72,7 +73,8 @@ export async function createFixture(pool, { label, status = 'CONFIRMED', assignm
       VALUES (?, ?, ?, ?, ?, ?, ?)`, [people.customerId, people.branchId, address, sqlTime(now + 86400000), sqlTime(now + 93600000), status, String(service.price)])
     const bookingId = String(booking.insertId)
     const [item] = await connection.execute(`INSERT INTO booking_items
-      (booking_id, service_id, service_name_snapshot, quantity, unit_price, unit_snapshot) VALUES (?, ?, ?, ?, ?, ?)`, [bookingId, people.serviceId, service.name, '1.00', String(service.price), service.unit])
+      (booking_id, service_id, service_name_snapshot, service_category_snapshot, quantity, unit_price, unit_snapshot)
+      VALUES (?, ?, ?, ?, ?, ?, ?)`, [bookingId, people.serviceId, service.name, service.categoryName, '1.00', String(service.price), service.unit])
     const assignmentIds = []
     for (const [index, employeeId] of people.employeeIds.entries()) {
       const assignmentStatus = assignmentStatuses[index]

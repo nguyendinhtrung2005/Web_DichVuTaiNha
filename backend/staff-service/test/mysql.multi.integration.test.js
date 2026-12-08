@@ -25,7 +25,7 @@ async function snapshot(repository) {
       FROM assignments WHERE id IN (${placeholders(jobIds)}) ORDER BY id`, jobIds)
     const [bookings] = await connection.execute(`SELECT id, customer_id, branch_id, scheduled_start, scheduled_end, status, total_amount, address_snapshot
       FROM bookings WHERE id IN (${placeholders(bookingIds)}) ORDER BY id`, bookingIds)
-    const [items] = await connection.execute(`SELECT id, booking_id, service_id, service_name_snapshot, quantity, unit_price, unit_snapshot
+    const [items] = await connection.execute(`SELECT id, booking_id, service_id, service_name_snapshot, service_category_snapshot, quantity, unit_price, unit_snapshot
       FROM booking_items WHERE booking_id IN (${placeholders(bookingIds)}) ORDER BY id`, bookingIds)
     return { assignments, bookings, items }
   })

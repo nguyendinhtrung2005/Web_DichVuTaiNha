@@ -103,11 +103,11 @@ function context(value) {
   if (value.items !== undefined) {
     if (!Array.isArray(value.items)) throw badResponse()
     result.items = value.items.map(item => {
-      if (!record(item) || !entityId(item.serviceId) || !text(item.serviceName) || !text(item.unit)
+      if (!record(item) || !entityId(item.serviceId) || !text(item.serviceName) || !text(item.categoryName) || !text(item.unit)
         || !((typeof item.quantity === 'number' && Number.isFinite(item.quantity) && item.quantity > 0)
           || (typeof item.quantity === 'string' && /^\d+(?:\.\d+)?$/.test(item.quantity) && Number(item.quantity) > 0))
         || (item.scope !== undefined && !(item.scope === null || text(item.scope)))) throw badResponse()
-      return { serviceId: String(item.serviceId), serviceName: item.serviceName, unit: item.unit, quantity: item.quantity,
+      return { serviceId: String(item.serviceId), serviceName: item.serviceName, categoryName: item.categoryName, unit: item.unit, quantity: item.quantity,
         ...(item.scope === undefined ? {} : { scope: item.scope }) }
     })
   }

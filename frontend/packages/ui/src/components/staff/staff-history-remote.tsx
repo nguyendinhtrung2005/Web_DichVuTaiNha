@@ -17,7 +17,7 @@ type StaffAuth = NonNullable<ReturnType<typeof useStaffAuth>>
 type HistoryResult = { key: string; data: RemoteStaffJobsPayload | null; error: string; loading: boolean }
 
 function HistoryServices({ job }: { job: RemoteStaffJob }) {
-  return job.services.length ? <ul className="staff-history-services">{job.services.map((service, index) => <li key={service.serviceId + ":" + index}><p>{service.name || "Chưa có tên dịch vụ"}</p><span>{service.quantity}{service.unit ? " " + service.unit : ""}</span></li>)}</ul> : <p>Chưa có thông tin dịch vụ</p>
+  return job.services.length ? <ul className="staff-history-services">{job.services.map((service, index) => <li key={service.serviceId + ":" + index}><p>{service.name || "Chưa có tên dịch vụ"}</p><span>{service.categoryName}</span><span>{service.quantity}{service.unit ? " " + service.unit : ""}</span></li>)}</ul> : <p>Chưa có thông tin dịch vụ</p>
 }
 function HistoryTimes({ job }: { job: RemoteStaffJob }) {
   return <dl className="staff-history-times"><div><dt>Lịch hẹn</dt><dd>{job.scheduledAt ? <time dateTime={job.scheduledAt}>{formatStaffScheduleTime(job.scheduledAt)}</time> : "Chưa có lịch hẹn"}</dd></div><div><dt>Kết thúc ghi nhận</dt><dd>{job.checkOutAt ? <time dateTime={job.checkOutAt}>{formatStaffScheduleTime(job.checkOutAt)}</time> : "Chưa có thông tin"}</dd></div></dl>

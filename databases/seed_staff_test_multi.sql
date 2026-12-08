@@ -150,10 +150,11 @@ WHERE DATABASE() = 'cleanhome_staff_test' AND @cleanhome_staff_multi_allowed = 1
   ) AS existing_multi_booking_shared);
 
 INSERT INTO cleanhome_staff_test.booking_items
-  (id, booking_id, service_id, entitlement_id, service_name_snapshot, quantity, unit_price, unit_snapshot)
-SELECT 9109104, b.id, s.id, NULL, s.name, 2.00, 100000.00, 'giờ'
+  (id, booking_id, service_id, entitlement_id, service_name_snapshot, service_category_snapshot, quantity, unit_price, unit_snapshot)
+SELECT 9109104, b.id, s.id, NULL, s.name, c.name, 2.00, 100000.00, 'giờ'
 FROM cleanhome_staff_test.bookings b
 JOIN cleanhome_staff_test.services s ON s.id = 9109006
+JOIN cleanhome_staff_test.service_categories c ON c.id = s.category_id
 WHERE DATABASE() = 'cleanhome_staff_test' AND @cleanhome_staff_multi_allowed = 1
   AND b.id = 9109103 AND b.customer_id = 9109001 AND b.branch_id = 9109003
   AND JSON_UNQUOTE(JSON_EXTRACT(b.address_snapshot, '$._cleanhome_fixture')) = 'cleanhome-staff-uc9-uc12-multi-v1'
@@ -164,10 +165,11 @@ WHERE DATABASE() = 'cleanhome_staff_test' AND @cleanhome_staff_multi_allowed = 1
   ) AS existing_multi_item_b);
 
 INSERT INTO cleanhome_staff_test.booking_items
-  (id, booking_id, service_id, entitlement_id, service_name_snapshot, quantity, unit_price, unit_snapshot)
-SELECT 9109112, b.id, s.id, NULL, s.name, 2.00, 100000.00, 'giờ'
+  (id, booking_id, service_id, entitlement_id, service_name_snapshot, service_category_snapshot, quantity, unit_price, unit_snapshot)
+SELECT 9109112, b.id, s.id, NULL, s.name, c.name, 2.00, 100000.00, 'giờ'
 FROM cleanhome_staff_test.bookings b
 JOIN cleanhome_staff_test.services s ON s.id = 9109006
+JOIN cleanhome_staff_test.service_categories c ON c.id = s.category_id
 WHERE DATABASE() = 'cleanhome_staff_test' AND @cleanhome_staff_multi_allowed = 1
   AND b.id = 9109111 AND b.customer_id = 9109001 AND b.branch_id = 9109003
   AND JSON_UNQUOTE(JSON_EXTRACT(b.address_snapshot, '$._cleanhome_fixture')) = 'cleanhome-staff-uc9-uc12-multi-v1'
@@ -178,10 +180,11 @@ WHERE DATABASE() = 'cleanhome_staff_test' AND @cleanhome_staff_multi_allowed = 1
   ) AS existing_multi_item_early);
 
 INSERT INTO cleanhome_staff_test.booking_items
-  (id, booking_id, service_id, entitlement_id, service_name_snapshot, quantity, unit_price, unit_snapshot)
-SELECT 9109122, b.id, s.id, NULL, s.name, 2.00, 100000.00, 'giờ'
+  (id, booking_id, service_id, entitlement_id, service_name_snapshot, service_category_snapshot, quantity, unit_price, unit_snapshot)
+SELECT 9109122, b.id, s.id, NULL, s.name, c.name, 2.00, 100000.00, 'giờ'
 FROM cleanhome_staff_test.bookings b
 JOIN cleanhome_staff_test.services s ON s.id = 9109006
+JOIN cleanhome_staff_test.service_categories c ON c.id = s.category_id
 WHERE DATABASE() = 'cleanhome_staff_test' AND @cleanhome_staff_multi_allowed = 1
   AND b.id = 9109121 AND b.customer_id = 9109001 AND b.branch_id = 9109003
   AND JSON_UNQUOTE(JSON_EXTRACT(b.address_snapshot, '$._cleanhome_fixture')) = 'cleanhome-staff-uc9-uc12-multi-v1'
@@ -192,10 +195,11 @@ WHERE DATABASE() = 'cleanhome_staff_test' AND @cleanhome_staff_multi_allowed = 1
   ) AS existing_multi_item_late);
 
 INSERT INTO cleanhome_staff_test.booking_items
-  (id, booking_id, service_id, entitlement_id, service_name_snapshot, quantity, unit_price, unit_snapshot)
-SELECT 9109132, b.id, s.id, NULL, s.name, 2.00, 100000.00, 'giờ'
+  (id, booking_id, service_id, entitlement_id, service_name_snapshot, service_category_snapshot, quantity, unit_price, unit_snapshot)
+SELECT 9109132, b.id, s.id, NULL, s.name, c.name, 2.00, 100000.00, 'giờ'
 FROM cleanhome_staff_test.bookings b
 JOIN cleanhome_staff_test.services s ON s.id = 9109006
+JOIN cleanhome_staff_test.service_categories c ON c.id = s.category_id
 WHERE DATABASE() = 'cleanhome_staff_test' AND @cleanhome_staff_multi_allowed = 1
   AND b.id = 9109131 AND b.customer_id = 9109001 AND b.branch_id = 9109003
   AND JSON_UNQUOTE(JSON_EXTRACT(b.address_snapshot, '$._cleanhome_fixture')) = 'cleanhome-staff-uc9-uc12-multi-v1'

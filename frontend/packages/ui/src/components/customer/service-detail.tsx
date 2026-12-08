@@ -23,7 +23,7 @@ import { formatCurrency } from "@/lib/format"
 import type { Service } from "@/lib/types"
 import { ProductSuggestions } from "@/components/customer/product-pages"
 import { ServiceRatingSummary } from "./service-rating-summary"
-import { CLEANING_TYPE_LABEL, cleaningTypeOf, serviceGroupOf, serviceGroupLabel, serviceRequiresHouseDetails } from "@/lib/service-taxonomy"
+import { serviceGroupOf, serviceGroupLabel, serviceRequiresHouseDetails } from "@/lib/service-taxonomy"
 
 const PREPARATION = [
   {
@@ -126,7 +126,6 @@ export function ServiceDetail({
           {serviceGroupLabel(service)}
         </Badge>
         {service.categoryName && service.categoryName !== service.groupName && <p className="m-0 mb-2 text-sm text-muted-foreground">Danh mục: {service.categoryName}</p>}
-        {cleaningTypeOf(service) && <p className="m-0 mb-2 text-sm font-medium text-muted-foreground">{CLEANING_TYPE_LABEL[cleaningTypeOf(service)!]}</p>}
         <h1 className="m-0 break-words text-3xl leading-tight font-bold tracking-tight md:text-4xl">{service.name}</h1>
         <p className="m-0 mt-4 text-base leading-7 text-muted-foreground md:text-lg md:leading-8">{service.shortDesc}</p>
         <div className="mt-6 flex flex-col items-start gap-4 lg:hidden">

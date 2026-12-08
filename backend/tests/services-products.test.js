@@ -5,7 +5,7 @@ import { createApp as createCatalogApp } from '../service-service/src/app.js';
 import { createRepository as createCatalogRepository } from '../service-service/src/repository.js';
 import { createApp as createOrderApp, createProductInput, reconcileProductPurchase } from '../order-service/src/app.js';
 import { createRepository as createOrderRepository } from '../order-service/src/repository.js';
-import { legacyGroup, legacyCleaningType, normalized, legacyGroupSql, legacyCleaningTypeSql } from '../service-service/src/service-taxonomy.js';
+import { serviceGroup, cleaningTypeForGroup, normalized, serviceGroupSql } from '../service-service/src/service-taxonomy.js';
 import { HttpError, closeServer, listen } from '../shared/http.js';
 
 const config = {
@@ -37,11 +37,11 @@ test('service DTO uses explicit taxonomy metadata and preserves legacy category 
   assert.equal(result.items[0].id, '17');
   assert.equal(result.items[0].slug, '17');
   assert.equal(result.items[0].category, '3');
-  assert.equal(result.items[0].groupName, 'Vệ sinh');
-  assert.equal(result.items[0].cleaningType, 'phong-tro');
+  assert.equal(result.items[0].groupName, 'Vệ sinh nhà ở');
+  assert.equal(result.items[0].cleaningType, 'nha-gia-dinh');
   assert.equal(result.items[0].pricingMode, 'survey');
   assert.deepEqual(result.items[0].scope, ['Phòng trọ']);
-  assert.ok(calls.some(({ sql, values }) => sql.includes('JSON_EXTRACT(s.customer_config') && values.includes('ve-sinh') && values.includes('phong-tro')));
+  assert.ok(calls.some(({ sql, values }) => sql.includes("IN ('ve-sinh-phong-tro', 've-sinh-nha-o')") && values.includes('phong-tro')));
 });
 
 test('legacy catalog can list services before optional metadata migration without rewriting ids', async () => {
@@ -194,17 +194,17 @@ test('product-order reads require a customer session before reaching the reposit
   assert.equal(listCalls, 0);
 });
 
-test('legacy service taxonomy matches category and service names without changing stored identifiers', () => {
+test('service taxonomy classifies four groups and retains legacy cleaning metadata compatibility', () => {
   assert.equal(normalized('  Chăm-sóc_ĐỊNH KỲ '), ' cham soc dinh ky ');
-  assert.equal(legacyGroup('Nhóm khác', 'Bảo dưỡng máy lạnh'), 'bao-duong');
-  assert.equal(legacyGroup('Vệ sinh thiết bị', 'Chăm sóc cây'), 'cham-soc');
-  assert.equal(legacyGroup('Vệ sinh phòng trọ', 'Theo giờ'), 've-sinh');
-  assert.equal(legacyCleaningType('Vệ sinh phòng trọ', 'Theo giờ', 've-sinh'), 'phong-tro');
-  assert.equal(legacyCleaningType('Dịch vụ', 'Vệ sinh nhà ở gia đình', 've-sinh'), 'nha-gia-dinh');
-  assert.equal(legacyCleaningType('Dịch vụ', 'Bảo dưỡng thiết bị phòng trọ', 'bao-duong'), undefined);
-  for (const expression of [legacyGroupSql, legacyCleaningTypeSql]) {
-    assert.ok(expression.includes("CONCAT_WS(' ', c.name, s.name)") && expression.includes('COLLATE utf8mb4_unicode_ci'));
-  }
+  assert.equal(serviceGroup('Nhóm khác', 'Bảo dưỡng máy lạnh'), 'bao-duong');
+  assert.equal(serviceGroup('Vệ sinh thiết bị', 'Chăm sóc cây'), 'cham-soc');
+  assert.equal(serviceGroup('Vệ sinh phòng trọ', 'Theo giờ'), 've-sinh-phong-tro');
+  assert.equal(cleaningTypeForGroup('ve-sinh-phong-tro'), 'phong-tro');
+  assert.equal(cleaningTypeForGroup('ve-sinh-nha-o'), 'nha-gia-dinh');
+  assert.equal(cleaningTypeForGroup('bao-duong'), undefined);
+  const expression = serviceGroupSql(true);
+  assert.ok(expression.includes("CONCAT_WS(' ', c.name, s.name)") && expression.includes('COLLATE utf8mb4_unicode_ci'));
+  for (const group of ['ve-sinh-phong-tro', 've-sinh-nha-o', 'cham-soc', 'bao-duong']) assert.ok(expression.includes(group));
 });
 
 function servicePool(customerConfig) {
@@ -235,7 +235,7 @@ test('service metadata accepts bounded fractional quantities and rejects mislead
   for (const patch of [
     { group: 'unknown' }, { minQuantity: null }, { minQuantity: 1.001 }, { minQuantity: 0.001 }, { defaultQuantity: 1 },
     { baseMinutes: -1 }, { pricingMode: null }, { pricingMode: 'paid' },
-    { group: 'cham-soc', cleaningType: 'phong-tro' }, { scope: ['Lau sàn', 1] },
+    { group: 'cham-soc', cleaningType: 'invalid' }, { scope: ['Lau sàn', 1] },
   ]) {
     await assert.rejects(createCatalogRepository(servicePool({ ...valid, ...patch })).list({ page: 1, limit: 10 }),
       (error) => error.status === 503 && error.code === 'INVALID_CATALOG_DATA');

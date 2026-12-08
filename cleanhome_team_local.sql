@@ -873,4 +873,14 @@ CREATE TABLE review_moderation (
  CONSTRAINT ck_review_moderation_decision CHECK((state='PENDING' AND decided_by IS NULL AND reason IS NULL AND decision_operation_id IS NULL) OR (state IN ('APPROVED','REJECTED') AND decided_by IS NOT NULL AND reason IS NOT NULL AND CHAR_LENGTH(TRIM(reason))>=3 AND decision_operation_id IS NOT NULL))
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 -- Legacy reviews remain unchanged and private until an explicit audited Admin decision.
+
+-- MIGRATION 010_booking_service_category_snapshot.sql
+-- Additive backfill: preserve the service category visible when each booking was created.
+ALTER TABLE booking_items ADD COLUMN service_category_snapshot VARCHAR(100) NULL AFTER service_name_snapshot;
+UPDATE booking_items bi
+JOIN services s ON s.id = bi.service_id
+JOIN service_categories c ON c.id = s.category_id
+SET bi.service_category_snapshot = c.name
+WHERE bi.service_category_snapshot IS NULL;
+ALTER TABLE booking_items MODIFY service_category_snapshot VARCHAR(100) NOT NULL;
 -- New Customer reviews are PENDING; never backfill or auto-approve legacy.

@@ -110,6 +110,22 @@ Staff cần tài khoản có thông tin xác thực tương thích với Native 
 Cash, booking fullflow, Admin CRUD và reserve/release có REAL_PASS lịch sử. Product010 đã DDL/restore trên clone nhưng Product FULL E2E chưa đạt; Staff011 và Catalog012 còn proposal/acceptance. Google/VNPay/Bank chờ cấu hình. Refund/payout và hủy đơn đã trả tiền vẫn khóa. Không dùng tài khoản demo localStorage cũ làm tài khoản MySQL.
 
 Không đưa `.env`, private keys, DPAPI, database dump, logs hoặc dữ liệu người dùng vào Git. `docker-compose.yml` hiện chỉ là placeholder; đây chưa phải bản triển khai một lệnh.
+## VN pay
+Gán vô backend .env
+
+PAYMENT_V2_ENABLED=true
+VNPAY_ENABLED=true
+VNPAY_ENVIRONMENT=sandbox
+VNPAY_TMN_CODE=KU0U0WNO
+VNPAY_HASH_SECRET=LJUJXGMSCNSDUCWLBNSDEZPXZBJWKMUV
+VNPAY_PAYMENT_URL=https://sandbox.vnpayment.vn/paymentv2/vpcpay.html
+
+CUSTOMER_ORIGIN=http://localhost:3001
+VNPAY_RETURN_URL=http://localhost:3001/thanh-toan/ket-qua
+VNPAY_IPN_URL=https://taylor-missions-survivors-dim.trycloudflare.com/api/v1/payment-ledger/vnpay/ipn
+
+Mở terminal khác và chạy:
+cloudflared tunnel --url http://127.0.0.1:4000
 
 ## Database Local Trung
 - TÀI KHOẢN DEMO (mật khẩu: 123456)

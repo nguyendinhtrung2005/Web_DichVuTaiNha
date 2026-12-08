@@ -145,10 +145,11 @@ WHERE DATABASE() = 'cleanhome_staff_test' AND @cleanhome_staff_seed_allowed = 1
   ) AS existing_booking);
 
 INSERT INTO cleanhome_staff_test.booking_items
-  (id, booking_id, service_id, entitlement_id, service_name_snapshot, quantity, unit_price, unit_snapshot)
-SELECT 9109009, b.id, s.id, NULL, s.name, 2.00, 100000.00, 'giờ'
+  (id, booking_id, service_id, entitlement_id, service_name_snapshot, service_category_snapshot, quantity, unit_price, unit_snapshot)
+SELECT 9109009, b.id, s.id, NULL, s.name, c.name, 2.00, 100000.00, 'giờ'
 FROM cleanhome_staff_test.bookings b
 JOIN cleanhome_staff_test.services s ON s.id = 9109006
+JOIN cleanhome_staff_test.service_categories c ON c.id = s.category_id
 WHERE DATABASE() = 'cleanhome_staff_test' AND @cleanhome_staff_seed_allowed = 1
   AND b.id = 9109007 AND b.customer_id = 9109001 AND b.branch_id = 9109003
   AND JSON_UNQUOTE(JSON_EXTRACT(b.address_snapshot, '$._cleanhome_fixture')) = 'cleanhome-staff-uc9-uc12-v1'

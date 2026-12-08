@@ -74,8 +74,8 @@ export function parseJobsResponse(payload, query) {
     seen.add(job.assignmentId)
     const services = job.services.map(service => {
       if (!object(service) || !id(service.serviceId) || !text(service.name) || !text(service.unit)
-        || !decimal(service.quantity) || !decimal(service.unitPrice)) invalid()
-      return { serviceId: service.serviceId, name: service.name, unit: service.unit, quantity: service.quantity, unitPrice: service.unitPrice }
+        || !text(service.categoryName) || !decimal(service.quantity) || !decimal(service.unitPrice)) invalid()
+      return { serviceId: service.serviceId, name: service.name, categoryName: service.categoryName, unit: service.unit, quantity: service.quantity, unitPrice: service.unitPrice }
     })
     if (query.serviceId && !services.some(service => service.serviceId === query.serviceId)) invalid()
     if (query.from && (!job.scheduledAt || !job.expectedEndAt || Date.parse(job.scheduledAt) >= Date.parse(query.to + 'T00:00:00+07:00') + 86400000

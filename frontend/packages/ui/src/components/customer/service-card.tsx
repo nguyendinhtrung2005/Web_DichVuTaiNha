@@ -7,7 +7,7 @@ import { ArrowRightIcon } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card"
 import { Badge } from "@/components/ui/badge"
-import { CLEANING_TYPE_LABEL, cleaningTypeOf, serviceGroupLabel } from "@/lib/service-taxonomy"
+import { serviceGroupLabel } from "@/lib/service-taxonomy"
 import { formatCurrency } from "@/lib/format"
 import type { Service } from "@/lib/types"
 
@@ -33,7 +33,6 @@ export function ServiceCard({ service, showBooking = false, headingLevel = "h3" 
       </div>
       <CardHeader className="gap-3">
         {service.categoryName && service.categoryName !== service.groupName && <p className="m-0 text-xs text-muted-foreground">{service.categoryName}</p>}
-        {cleaningTypeOf(service) && <p className="m-0 text-xs font-medium text-primary">{CLEANING_TYPE_LABEL[cleaningTypeOf(service)!]}</p>}
         <CardTitle><Heading className={`m-0 text-lg leading-6 font-semibold${showBooking ? " min-h-12" : ""}`}>{service.name}</Heading></CardTitle>
         <CardDescription className="line-clamp-2 min-h-12 leading-6">{service.shortDesc}</CardDescription>
       </CardHeader>

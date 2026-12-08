@@ -47,7 +47,7 @@ test('transition accepts only the explicit step body and bounded idempotency key
 
 test('DTO preserves snapshots, multiple services and decimal/BIGINT precision without leaking account data', () => {
   const source = structuredClone(row)
-  const items = [{ serviceId: '9007199254740995', serviceName: 'Tên snapshot', unit: 'giờ', quantity: '1.50', unitPrice: '1234567890.12' }, { serviceId: '5', serviceName: 'Dịch vụ thứ hai', unit: 'lần', quantity: '1.00', unitPrice: '10.00' }]
+  const items = [{ serviceId: '9007199254740995', serviceName: 'Tên snapshot', categoryName: 'Vệ sinh nhà ở', unit: 'giờ', quantity: '1.50', unitPrice: '1234567890.12' }, { serviceId: '5', serviceName: 'Dịch vụ thứ hai', categoryName: 'Bảo dưỡng', unit: 'lần', quantity: '1.00', unitPrice: '10.00' }]
   const dto = jobDto(row, items)
   assert.equal(dto.assignmentId, row.id); assert.equal(dto.orderId, row.bookingId)
   assert.equal(dto.services.length, 2); assert.equal(dto.services[0].unitPrice, '1234567890.12')

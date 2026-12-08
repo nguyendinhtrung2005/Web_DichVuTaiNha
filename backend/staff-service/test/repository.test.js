@@ -63,11 +63,11 @@ test('assignment ownership is always bound for detail; absence returns null', as
 })
 
 test('service snapshots batch is parameterized, deduplicated and preserves decimal strings', async () => {
-  const f = fixture([[{ bookingId: '101', serviceId: '8', serviceName: 'Tên snapshot', unit: 'giờ', quantity: '2.50', unitPrice: '100000.00' }]])
+  const f = fixture([[{ bookingId: '101', serviceId: '8', serviceName: 'Tên snapshot', categoryName: 'Vệ sinh nhà ở', unit: 'giờ', quantity: '2.50', unitPrice: '100000.00' }]])
   assert.equal((await f.repository.getBookingItems(['101', '101', '102'])).get('101')[0].quantity, '2.50')
   const command = f.log.find(item => item.kind === 'execute')
   assert.deepEqual(command.values, ['101', '102']); assert.match(command.sql, /IN \(\?, \?\)/)
-  assert.match(command.sql, /service_name_snapshot AS serviceName/); assert.doesNotMatch(command.sql, /JOIN services/)
+  assert.match(command.sql, /service_name_snapshot AS serviceName/); assert.match(command.sql, /service_category_snapshot AS categoryName/); assert.doesNotMatch(command.sql, /JOIN services/)
   const empty = fixture(); assert.equal((await empty.repository.getBookingItems([])).size, 0); assert.equal(empty.log.length, 0)
 })
 
@@ -131,6 +131,8 @@ test('uncertain commit stays sanitized and destroys the session without rollback
 test('schema check fails safely on missing/incompatible schema; no DDL is issued', async () => {
   const f = fixture([[{ version: '8.0.42' }], [], [], [], []])
   await assert.rejects(f.repository.assertSchema(), error => error.status === 503 && error.code === 'DATABASE_SCHEMA_INCOMPATIBLE' && error.details.missing.includes('assignments.status'))
+  const missingSnapshot = fixture([[{ version: '8.0.42' }], [], [], [], []])
+  await assert.rejects(missingSnapshot.repository.assertSchema(), error => error.code === 'DATABASE_SCHEMA_INCOMPATIBLE' && error.details.missing.includes('booking_items.service_category_snapshot'))
   assert.doesNotMatch(f.log.map(item => item.sql || '').join(' '), /CREATE TABLE|ALTER TABLE|FOREIGN_KEY_CHECKS|DROP |TRUNCATE /i)
   const inaccessible = fixture([new Error('private connection details')])
   await assert.rejects(inaccessible.repository.assertSchema(), error => error.code === 'DATABASE_UNAVAILABLE' && !error.message.includes('private'))
@@ -159,6 +161,7 @@ test('schema metadata from the original DDL is accepted; incompatible defaults/i
   for (const version of ['5.7.44', '10.11.7-MariaDB']) await assert.rejects(fixture(metadata(version)).repository.assertSchema(), { code: 'DATABASE_SCHEMA_INCOMPATIBLE' })
   const badDefault = columns.map(row => row.TABLE_NAME === 'assignments' && row.COLUMN_NAME === 'status' ? { ...row, COLUMN_DEFAULT: 'WAITING' } : row)
   await assert.rejects(fixture(metadata('8.0.42', badDefault)).repository.assertSchema(), error => error.details.incompatible.includes('assignments.status.default'))
+  await assert.rejects(fixture(metadata('8.0.42', columns.filter(row => row.COLUMN_NAME !== 'service_category_snapshot'))).repository.assertSchema(), error => error.details.missing.includes('booking_items.service_category_snapshot'))
   await assert.rejects(fixture(metadata('8.0.42', columns, indexes.filter(row => row.TABLE_NAME !== 'assignments'))).repository.assertSchema(), { code: 'DATABASE_SCHEMA_INCOMPATIBLE' })
   await assert.rejects(fixture(metadata('8.0.42', columns, indexes, [])).repository.assertSchema(), { code: 'DATABASE_SCHEMA_INCOMPATIBLE' })
 })

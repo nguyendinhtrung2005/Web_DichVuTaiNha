@@ -124,6 +124,7 @@ function orderDto(row, itemRows, historyRows) {
   });
   const items = itemRows.map((item) => ({
     id: String(item.id), serviceId: String(item.service_id), serviceName: item.service_name_snapshot,
+    categoryName: item.service_category_snapshot,
     quantity: Number(item.quantity), unit: item.unit_snapshot, unitPrice: Number(item.unit_price),
   }));
   const scheduledAt = iso(row.scheduled_start);
@@ -137,7 +138,8 @@ function orderDto(row, itemRows, historyRows) {
   const price = Number(row.total_amount);
   if ((!queueWithoutDuration && durationMinutes === null) || (durationMinutes !== null && (!Number.isSafeInteger(durationMinutes) || durationMinutes < 1))
     || !Number.isFinite(price) || price < 0
-    || items.some((item) => !Number.isFinite(item.quantity) || item.quantity <= 0 || !Number.isFinite(item.unitPrice) || item.unitPrice < 0)) throw badData();
+    || items.some((item) => typeof item.categoryName !== 'string' || !item.categoryName || item.categoryName.length > 100
+      || !Number.isFinite(item.quantity) || item.quantity <= 0 || !Number.isFinite(item.unitPrice) || item.unitPrice < 0)) throw badData();
   return {
     id: String(row.id), code: `DH${String(row.id).padStart(6, '0')}`, customerId: String(row.customer_id),
     branchId: row.branch_id == null ? null : String(row.branch_id),
@@ -157,7 +159,7 @@ async function hydrate(client, rows) {
   const ids = rows.map((row) => String(row.id));
   const placeholders = ids.map(() => '?').join(',');
   const [items] = await client.execute(
-    `SELECT id, booking_id, service_id, service_name_snapshot, quantity, unit_price, unit_snapshot
+    `SELECT id, booking_id, service_id, service_name_snapshot, service_category_snapshot, quantity, unit_price, unit_snapshot
      FROM booking_items WHERE booking_id IN (${placeholders}) ORDER BY id`, ids,
   );
   const [history] = await client.execute(
@@ -1204,9 +1206,9 @@ export function createRepository(pool, options = {}) {
              VALUES (?, ?, ?, ?, ?, 'PENDING', ?)`, requestValues);
         const bookingId = String(result.insertId);
         await connection.execute(
-          `INSERT INTO booking_items (booking_id, service_id, entitlement_id, service_name_snapshot, quantity, unit_price, unit_snapshot)
-           VALUES (?, ?, NULL, ?, ?, ?, ?)`,
-          [bookingId, service.id, service.name, input.quantity, service.price.toFixed(2), service.unit],
+          `INSERT INTO booking_items (booking_id, service_id, entitlement_id, service_name_snapshot, service_category_snapshot, quantity, unit_price, unit_snapshot)
+           VALUES (?, ?, NULL, ?, ?, ?, ?, ?)`,
+          [bookingId, service.id, service.name, service.categoryName, input.quantity, service.price.toFixed(2), service.unit],
         );
         await connection.execute(
           `INSERT INTO booking_status_history (booking_id, changed_by, status, note) VALUES (?, ?, 'PENDING', ?)`,

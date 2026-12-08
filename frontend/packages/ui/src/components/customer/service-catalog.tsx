@@ -7,7 +7,7 @@ import { Card, CardContent } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
 import { ServiceCard } from "@/components/customer/service-card"
 import { SERVICE_GROUP_LABEL } from "@/lib/config"
-import { CLEANING_TYPE_LABEL, SERVICE_GROUPS } from "@/lib/service-taxonomy"
+import { SERVICE_GROUPS } from "@/lib/service-taxonomy"
 import { searchCustomerServices } from "@/lib/customer-service-search"
 import type { Service } from "@/lib/types"
 
@@ -17,33 +17,32 @@ export function ServiceCatalog({ services }: { services: Service[] }) {
   const id = useId()
   const [query, setQuery] = useState("")
   const [category, setCategory] = useState("")
-  const [cleaningType, setCleaningType] = useState("")
   const [sort, setSort] = useState("")
   const [retry, setRetry] = useState(0)
   const activeServices = useMemo(() => services.filter((service) => service.status === "active"), [services])
-  const searchKey = JSON.stringify([query, category, cleaningType])
+  const searchKey = JSON.stringify([query, category])
   const [search, setSearch] = useState<{ key: string; items: Service[]; error?: string }>(() => ({ key: searchKey, items: activeServices }))
   useEffect(() => {
     let cancelled = false
     const controller = new AbortController()
-    if (!query.trim() && !category && !cleaningType) {
+    if (!query.trim() && !category) {
       setSearch({ key: searchKey, items: activeServices })
       return
     }
     const timer = setTimeout(() => {
-      void searchCustomerServices({ query, group: category, cleaningType }, controller.signal).then(
+      void searchCustomerServices({ query, group: category, cleaningType: "" }, controller.signal).then(
         (items) => { if (!cancelled) setSearch({ key: searchKey, items }) },
         (error: unknown) => { if (!cancelled) setSearch({ key: searchKey, items: [], error: error instanceof Error ? error.message : "Chưa thể tìm dịch vụ. Vui lòng thử lại." }) },
       )
     }, 250)
     return () => { cancelled = true; clearTimeout(timer); controller.abort() }
-  }, [query, category, cleaningType, searchKey, activeServices, retry])
+  }, [query, category, searchKey, activeServices, retry])
   const searching = search.key !== searchKey
   const result = useMemo(() => {
     return [...search.items].sort((a, b) => sort === "up" ? a.price - b.price : sort === "down" ? b.price - a.price : 0)
   }, [search.items, sort])
-  const hasFilters = Boolean(query || category || cleaningType || sort)
-  const resetFilters = () => { setQuery(""); setCategory(""); setCleaningType(""); setSort("") }
+  const hasFilters = Boolean(query || category || sort)
+  const resetFilters = () => { setQuery(""); setCategory(""); setSort("") }
 
   return (
     <section className="mx-auto w-full max-w-6xl px-4 py-10 sm:px-6 md:py-14" aria-labelledby={`${id}-heading`}>
@@ -58,7 +57,7 @@ export function ServiceCatalog({ services }: { services: Service[] }) {
 
       <Card className="mb-8 rounded-2xl bg-slate-50/80 shadow-none ring-border [--card-spacing:--spacing(5)] sm:[--card-spacing:--spacing(6)]">
         <CardContent>
-          <form role="search" aria-label="Tìm và lọc dịch vụ" className="grid min-w-0 gap-4 sm:grid-cols-2 xl:grid-cols-[minmax(0,1.3fr)_1fr_1fr_1fr]" onSubmit={(event) => { event.preventDefault(); setSearch({ key: "", items: [] }); setRetry((value) => value + 1) }}>
+          <form role="search" aria-label="Tìm và lọc dịch vụ" className="grid min-w-0 gap-4 sm:grid-cols-2 xl:grid-cols-[minmax(0,1.3fr)_1fr_1fr]" onSubmit={(event) => { event.preventDefault(); setSearch({ key: "", items: [] }); setRetry((value) => value + 1) }}>
             <div className="min-w-0">
               <label htmlFor={`${id}-query`} className="mb-2 block text-sm font-semibold">Tìm dịch vụ</label>
               <div className="relative">
@@ -69,15 +68,9 @@ export function ServiceCatalog({ services }: { services: Service[] }) {
             </div>
             <div className="min-w-0">
               <label htmlFor={`${id}-category`} className="mb-2 block text-sm font-semibold">Nhóm dịch vụ</label>
-              <select id={`${id}-category`} name="category" className={selectClassName} value={category} onChange={(event) => { setCategory(event.target.value); if (event.target.value && event.target.value !== "ve-sinh") setCleaningType("") }} aria-controls={`${id}-results`}>
+              <select id={`${id}-category`} name="category" className={selectClassName} value={category} onChange={(event) => setCategory(event.target.value)} aria-controls={`${id}-results`}>
                 <option value="">Tất cả nhóm dịch vụ</option>
                 {SERVICE_GROUPS.map((value) => <option key={value} value={value}>{SERVICE_GROUP_LABEL[value]}</option>)}
-              </select>
-            </div>
-            <div className="min-w-0">
-              <label htmlFor={`${id}-cleaning-type`} className="mb-2 block text-sm font-semibold">Loại vệ sinh</label>
-              <select id={`${id}-cleaning-type`} className={selectClassName} value={cleaningType} onChange={(event) => setCleaningType(event.target.value)} disabled={Boolean(category && category !== "ve-sinh")} aria-controls={`${id}-results`}>
-                <option value="">Tất cả loại vệ sinh</option>{Object.entries(CLEANING_TYPE_LABEL).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
               </select>
             </div>
             <div className="min-w-0">
@@ -88,7 +81,7 @@ export function ServiceCatalog({ services }: { services: Service[] }) {
                 <option value="down">Giá giảm dần</option>
               </select>
             </div>
-            <Button type="submit" className="sm:col-span-2 xl:col-span-4">Tìm kiếm<SearchIcon aria-hidden="true" className="size-4" /></Button>
+            <Button type="submit" className="sm:col-span-2 xl:col-span-3">Tìm kiếm<SearchIcon aria-hidden="true" className="size-4" /></Button>
           </form>
         </CardContent>
       </Card>

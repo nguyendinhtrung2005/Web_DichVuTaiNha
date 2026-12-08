@@ -28,7 +28,7 @@ function dependencies() {
       return { items: structuredClone(list.slice((query.page - 1) * query.pageSize, query.page * query.pageSize)), total: list.length }
     },
     async findJob(employeeId, id) { const row = rows.get(id); return row?.employeeId === employeeId ? structuredClone(row) : null },
-    async getBookingItems(ids) { return new Map(ids.map(id => [id, [{ serviceId: '11', serviceName: 'Dịch vụ kiểm thử', unit: 'giờ', quantity: '2.00', unitPrice: '100.00' }]])) },
+    async getBookingItems(ids) { return new Map(ids.map(id => [id, [{ serviceId: '11', serviceName: 'Dịch vụ kiểm thử', categoryName: 'Vệ sinh nhà ở', unit: 'giờ', quantity: '2.00', unitPrice: '100.00' }]])) },
     async withLockedAssignment(employeeId, id, callback) {
       const prior = locks.get(id) || Promise.resolve()
       let release

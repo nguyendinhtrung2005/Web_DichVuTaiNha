@@ -11,7 +11,7 @@ const schema = {
   employee_availability: { id: 'bigint', employee_id: 'bigint', starts_at: 'timestamp', ends_at: 'timestamp', status: 'varchar' },
   assignments: { id: 'bigint', booking_id: 'bigint', employee_id: 'bigint', assigned_at: 'timestamp', check_in_at: 'timestamp', check_out_at: 'timestamp', status: 'varchar' },
   bookings: { id: 'bigint', customer_id: 'bigint', scheduled_start: 'timestamp', scheduled_end: 'timestamp', address_snapshot: 'json', status: 'varchar' },
-  booking_items: { id: 'bigint', booking_id: 'bigint', service_id: 'bigint', service_name_snapshot: 'varchar', quantity: 'decimal', unit_price: 'decimal', unit_snapshot: 'varchar' },
+  booking_items: { id: 'bigint', booking_id: 'bigint', service_id: 'bigint', service_name_snapshot: 'varchar', service_category_snapshot: 'varchar', quantity: 'decimal', unit_price: 'decimal', unit_snapshot: 'varchar' },
   services: { id: 'bigint', name: 'varchar', unit: 'varchar' },
   booking_status_history: { id: 'bigint', booking_id: 'bigint', changed_by: 'bigint', status: 'varchar', note: 'text', created_at: 'timestamp' },
   notifications: { id: 'bigint', user_id: 'bigint', booking_id: 'bigint', content: 'text', read_at: 'timestamp', created_at: 'timestamp' },
@@ -237,11 +237,11 @@ export class MysqlStaffRepository {
     if (!ids.length) return new Map()
     return this.connection(async connection => {
       const [rows] = await connection.execute(`SELECT booking_id AS bookingId, service_id AS serviceId,
-        service_name_snapshot AS serviceName, unit_snapshot AS unit, quantity, unit_price AS unitPrice
+        service_name_snapshot AS serviceName, service_category_snapshot AS categoryName, unit_snapshot AS unit, quantity, unit_price AS unitPrice
         FROM booking_items WHERE booking_id IN (${placeholders(ids)}) ORDER BY booking_id, id`, ids)
       const result = new Map(ids.map(id => [id, []]))
       for (const row of rows) {
-        result.get(String(row.bookingId))?.push({ serviceId: String(row.serviceId), serviceName: row.serviceName, unit: row.unit, quantity: String(row.quantity), unitPrice: String(row.unitPrice) })
+        result.get(String(row.bookingId))?.push({ serviceId: String(row.serviceId), serviceName: row.serviceName, categoryName: row.categoryName, unit: row.unit, quantity: String(row.quantity), unitPrice: String(row.unitPrice) })
       }
       return result
     })

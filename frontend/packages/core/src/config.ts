@@ -36,14 +36,15 @@ export const CATEGORY_LABEL: Record<ServiceCategory, string> = {
   "thiet-bi": "Vệ sinh thiết bị",
 }
 export const SERVICE_GROUP_LABEL: Record<ServiceGroup, string> = {
-  "ve-sinh": "Vệ sinh",
+  "ve-sinh-phong-tro": "Vệ sinh phòng trọ",
+  "ve-sinh-nha-o": "Vệ sinh nhà ở",
   "cham-soc": "Chăm sóc",
   "bao-duong": "Bảo dưỡng",
 }
 
 export const ADMIN_SERVICE_GROUPS: readonly { id: AdminServiceGroup; label: string }[] = [
-  { id: "ve-sinh-nha-o", label: "Vệ sinh nhà ở" },
   { id: "ve-sinh-phong-tro", label: "Vệ sinh phòng trọ" },
+  { id: "ve-sinh-nha-o", label: "Vệ sinh nhà ở" },
   { id: "cham-soc", label: "Chăm sóc" },
   { id: "bao-duong", label: "Bảo dưỡng" },
 ]

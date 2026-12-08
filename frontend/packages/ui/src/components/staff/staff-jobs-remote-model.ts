@@ -16,7 +16,7 @@ export type RemoteStaffJob = {
   expectedEndAt: string | null
   durationMinutes: number | null
   contact: { name: string | null; address: string | null }
-  services: { serviceId: string; name: string; unit: string; quantity: string; unitPrice: string }[]
+  services: { serviceId: string; name: string; categoryName: string; unit: string; quantity: string; unitPrice: string }[]
   checkInAt: string | null
   checkOutAt: string | null
   assignedAt: string | null
@@ -62,9 +62,9 @@ function parseJob(value: unknown): RemoteStaffJob | null {
   if (value.databaseStatus !== databaseStatus || value.jobStatus !== jobStatus) return null
   const services: RemoteStaffJob["services"] = []
   for (const item of value.services) {
-    if (!record(item) || !identifier(item.serviceId) || typeof item.name !== "string" || typeof item.unit !== "string" || !decimal(item.quantity) || !decimal(item.unitPrice)) return null
+    if (!record(item) || !identifier(item.serviceId) || typeof item.name !== "string" || typeof item.categoryName !== "string" || typeof item.unit !== "string" || !decimal(item.quantity) || !decimal(item.unitPrice)) return null
     // Keep DECIMAL strings intact; do not recalculate booking prices from the catalog.
-    services.push({ serviceId: item.serviceId, name: item.name, unit: item.unit, quantity: item.quantity, unitPrice: item.unitPrice })
+    services.push({ serviceId: item.serviceId, name: item.name, categoryName: item.categoryName, unit: item.unit, quantity: item.quantity, unitPrice: item.unitPrice })
   }
   return {
     id: value.id, assignmentId: value.assignmentId, orderId: value.orderId, jobCode: null, orderCode: null,

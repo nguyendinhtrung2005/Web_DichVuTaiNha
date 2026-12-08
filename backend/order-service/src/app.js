@@ -496,14 +496,15 @@ function createPortalApp({ repository, config, productDelivery = repository.prod
           || !Number.isSafeInteger(service.baseMinutes) || service.baseMinutes < 0
           || !Number.isFinite(service.minQuantity) || service.minQuantity < 0.01 || service.minQuantity > 100000
           || Math.abs(service.minQuantity * 100 - Math.round(service.minQuantity * 100)) > 0.000001
-          || typeof service.name !== 'string' || !service.name || typeof service.unit !== 'string' || !service.unit) {
+          || typeof service.name !== 'string' || !service.name || typeof service.categoryName !== 'string' || !service.categoryName || service.categoryName.length > 100
+          || typeof service.unit !== 'string' || !service.unit) {
           throw new HttpError(503, 'INVALID_CATALOG_DATA', 'Dữ liệu dịch vụ chưa sẵn sàng để đặt lịch.');
         }
         if (input.quantity < service.minQuantity) throw invalid('quantity', 'Số lượng nhỏ hơn mức tối thiểu của dịch vụ.');
         if (Math.round(input.expectedUnitPrice * 100) !== Math.round(service.price * 100)) {
           throw new HttpError(409, 'PRICE_CHANGED', 'Đơn giá dịch vụ đã thay đổi. Vui lòng tải giá mới, xem lại và xác nhận.');
         }
-        if (service.group === 've-sinh' && ['phong-tro', 'nha-gia-dinh'].includes(service.cleaningType)) {
+        if (['ve-sinh-phong-tro', 've-sinh-nha-o'].includes(service.group)) {
           for (const field of ['area', 'rooms', 'floors']) {
             if (input.contact[field] === undefined) throw invalid(`contact.${field}`, 'Vui lòng cung cấp đầy đủ diện tích, số phòng và số tầng.');
           }

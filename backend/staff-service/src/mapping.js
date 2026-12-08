@@ -44,7 +44,7 @@ export function jobDto(row, items = [], detail = false) {
     scheduledAt: start, expectedEndAt: end,
     durationMinutes: start && end ? (Date.parse(end) - Date.parse(start)) / 60000 : null,
     contact, services: items.map(item => ({
-      serviceId: String(item.serviceId), name: item.serviceName, unit: item.unit,
+      serviceId: String(item.serviceId), name: item.serviceName, categoryName: item.categoryName, unit: item.unit,
       quantity: String(item.quantity), unitPrice: String(item.unitPrice),
     })),
     checkInAt: iso(row.checkInAt), checkOutAt: iso(row.checkOutAt), assignedAt: iso(row.assignedAt),

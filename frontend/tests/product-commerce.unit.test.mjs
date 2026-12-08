@@ -18,7 +18,7 @@ function load(file, dependencies = {}) {
   }, { filename: file });
   return module.exports;
 }
-const labels = { SERVICE_GROUP_LABEL: { 've-sinh': 'Vệ sinh', 'cham-soc': 'Chăm sóc', 'bao-duong': 'Bảo dưỡng' } };
+const labels = { SERVICE_GROUP_LABEL: { 've-sinh-phong-tro': 'Vệ sinh phòng trọ', 've-sinh-nha-o': 'Vệ sinh nhà ở', 'cham-soc': 'Chăm sóc', 'bao-duong': 'Bảo dưỡng' } };
 
 test('booking draft recovers only for its customer and route, including the exact uncertain request', () => {
   const memory = load('ui/src/components/customer/booking-draft.ts');
@@ -69,7 +69,7 @@ test('completed bookings clear their route draft and cancellation guidance never
 const taxonomy = load('core/src/service-taxonomy.ts', { './config': labels });
 const service = (patch = {}) => ({ id: 'dv-01', category: 'dinh-ky', name: 'Dọn nhà theo giờ', shortDesc: 'Dọn nhà', description: 'Nhà ở', status: 'active', ...patch });
 
-test('three service groups and cleaning filters preserve legacy identifiers and categories', () => {
+test('four service groups preserve legacy identifiers and support the legacy cleaning filter', () => {
   const services = [
     service(),
     service({ id: 'room', name: 'Vệ sinh phòng trọ', group: 've-sinh', cleaningType: 'phong-tro' }),
@@ -77,11 +77,14 @@ test('three service groups and cleaning filters preserve legacy identifiers and 
     service({ id: 'machine', name: 'Vệ sinh máy lạnh', category: 'thiet-bi' }),
   ];
   const before = JSON.stringify(services);
-  assert.equal(taxonomy.serviceGroupOf(services[0]), 've-sinh');
+  assert.equal(taxonomy.serviceGroupOf(services[0]), 've-sinh-nha-o');
+  assert.equal(taxonomy.serviceGroupOf(services[1]), 've-sinh-phong-tro');
   assert.equal(taxonomy.serviceGroupOf(services[2]), 'cham-soc');
   assert.equal(taxonomy.serviceGroupOf(services[3]), 'bao-duong');
   assert.equal(taxonomy.cleaningTypeOf(services[0]), 'nha-gia-dinh');
-  assert.deepEqual(plain(taxonomy.filterCustomerServices(services, { cleaningType: 'phong-tro' })).map((entry) => entry.id), ['room']);
+  assert.deepEqual(plain(taxonomy.filterCustomerServices(services, { group: 've-sinh-phong-tro' })).map((entry) => entry.id), ['room']);
+  assert.deepEqual(plain(taxonomy.filterCustomerServices(services, { group: 've-sinh-nha-o' })).map((entry) => entry.id), ['dv-01']);
+  assert.deepEqual(plain(taxonomy.filterCustomerServices(services, { group: 've-sinh' })).map((entry) => entry.id), ['dv-01', 'room']);
   assert.deepEqual(plain(taxonomy.filterCustomerServices(services, { group: 'bao-duong' })).map((entry) => entry.id), ['machine']);
   assert.deepEqual(plain(taxonomy.filterCustomerServices(services, { query: 'phong tro' })).map((entry) => entry.id), ['room']);
   assert.equal(taxonomy.serviceGroupOf(service({ group: 'cham-soc', category: 'thiet-bi' })), 'cham-soc', 'Explicit metadata wins over legacy category.');

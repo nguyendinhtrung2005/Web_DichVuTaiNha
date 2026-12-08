@@ -23,7 +23,7 @@ async function originalSnapshot(pool) {
     await connection.query("SET SESSION time_zone = '+00:00'")
     const [bookings] = await connection.execute(`SELECT id, customer_id, branch_id, address_snapshot, scheduled_start, scheduled_end, status, total_amount FROM bookings WHERE id IN (${placeholders(originalBookingIds)}) ORDER BY id`, originalBookingIds)
     const [assignments] = await connection.execute(`SELECT id, booking_id, employee_id, status, assigned_at, check_in_at, check_out_at FROM assignments WHERE id IN (${placeholders(originalAssignmentIds)}) ORDER BY id`, originalAssignmentIds)
-    const [items] = await connection.execute(`SELECT id, booking_id, service_id, service_name_snapshot, quantity, unit_price, unit_snapshot FROM booking_items WHERE booking_id IN (${placeholders(originalBookingIds)}) ORDER BY id`, originalBookingIds)
+    const [items] = await connection.execute(`SELECT id, booking_id, service_id, service_name_snapshot, service_category_snapshot, quantity, unit_price, unit_snapshot FROM booking_items WHERE booking_id IN (${placeholders(originalBookingIds)}) ORDER BY id`, originalBookingIds)
     const [history] = await connection.execute(`SELECT id, booking_id, changed_by, status, note, created_at FROM booking_status_history WHERE booking_id IN (${placeholders(originalBookingIds)}) ORDER BY id`, originalBookingIds)
     return { bookings, assignments, items, history }
   } finally { connection.release() }

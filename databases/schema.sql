@@ -193,6 +193,7 @@ booking_id            BIGINT        NOT NULL COMMENT 'Mã đơn đặt dịch v�
 service_id            BIGINT        NOT NULL COMMENT 'Mã dịch vụ',
 entitlement_id        BIGINT        NULL COMMENT 'Mã quyền sử dụng',
 service_name_snapshot VARCHAR(150)  NOT NULL COMMENT 'Tên dịch vụ tại thời điểm đặt',
+service_category_snapshot VARCHAR(100) NOT NULL COMMENT 'Nhóm dịch vụ tại thời điểm đặt',
 quantity              DECIMAL(10,2) NOT NULL COMMENT 'Số lượng',
 unit_price            DECIMAL(12,2) NOT NULL COMMENT 'Đơn giá',
 unit_snapshot         VARCHAR(20)   NOT NULL COMMENT 'Đơn vị tại thời điểm chốt',

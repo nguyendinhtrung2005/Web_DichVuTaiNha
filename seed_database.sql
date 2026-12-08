@@ -1,10 +1,10 @@
 -- =====================================================================
 -- SEED DỮ LIỆU DEMO - HỆ THỐNG DỊCH VỤ VỆ SINH TẠI NHÀ (MySQL 8.0+)
--- Chỉ dùng cho DB local/demo MỚI, chạy SAU khi đã tạo schema (32 bảng gốc).
+-- Chỉ dùng cho DB local/demo MỚI, chạy SAU schema mới hoặc migration 010.
 -- KHÔNG chạy trên DB đã có dữ liệu thật (script chỉ INSERT, id cố định).
 -- Mật khẩu của TẤT CẢ tài khoản demo: 123456
 -- password_hash dùng định dạng Scrypt của backend/shared/passwords.js.
--- Chỉ dùng các cột của 32 bảng gốc => chạy được dù đã/chưa apply migration.
+-- Cần booking_items.service_category_snapshot từ schema mới hoặc migration 010.
 -- =====================================================================
 SET NAMES utf8mb4;
 USE `cleanhome_team_local`;   -- đổi tên nếu DB của bạn khác (vd: dich_vu_ve_sinh)
@@ -53,16 +53,17 @@ INSERT INTO employee_availability (id, employee_id, starts_at, ends_at, status) 
 -- 6. service_categories
 INSERT INTO service_categories (id, name, description, is_active) VALUES
 (1, 'Vệ sinh nhà ở',            'Dọn dẹp, lau chùi nhà cửa, căn hộ định kỳ', TRUE),
-(2, 'Tổng vệ sinh chuyên sâu',  'Vệ sinh toàn diện sau xây dựng, sau sửa chữa, đón Tết', TRUE),
-(3, 'Thiết bị & nội thất',      'Vệ sinh máy lạnh, máy giặt, giặt ghế sofa', TRUE);
+(2, 'Chăm sóc',                 'Các dịch vụ chăm sóc nội thất và vật dụng trong nhà', TRUE),
+(3, 'Bảo dưỡng',                'Vệ sinh, bảo dưỡng thiết bị gia dụng', TRUE),
+(4, 'Vệ sinh phòng trọ',        'Các dịch vụ vệ sinh dành cho phòng trọ', TRUE);
 
 -- 7. services
 INSERT INTO services (id, category_id, name, description, unit, base_price, duration_minutes, is_active) VALUES
 (1, 1, 'Dọn dẹp nhà theo giờ',        'Nhân viên dọn dẹp, lau sàn, vệ sinh bếp và phòng tắm theo giờ', 'giờ', 70000.00,  120, TRUE),
 (2, 1, 'Vệ sinh căn hộ theo m2',      'Vệ sinh toàn bộ căn hộ, tính theo diện tích sàn', 'm2', 15000.00, 240, TRUE),
-(3, 2, 'Tổng vệ sinh sau xây dựng',   'Làm sạch bụi bẩn, vết sơn, xi măng sau thi công', 'm2', 25000.00, 360, TRUE),
+(3, 1, 'Tổng vệ sinh sau xây dựng',   'Làm sạch bụi bẩn, vết sơn, xi măng sau thi công', 'm2', 25000.00, 360, TRUE),
 (4, 3, 'Vệ sinh máy lạnh',            'Vệ sinh dàn lạnh, dàn nóng, kiểm tra gas', 'máy', 150000.00, 60, TRUE),
-(5, 3, 'Giặt ghế sofa',               'Giặt hút bụi, khử khuẩn ghế sofa vải/nỉ', 'bộ', 350000.00, 90, TRUE),
+(5, 2, 'Giặt ghế sofa',               'Giặt hút bụi, khử khuẩn ghế sofa vải/nỉ', 'bộ', 350000.00, 90, TRUE),
 (6, 3, 'Vệ sinh máy giặt',            'Tẩy cặn lồng giặt, vệ sinh ống xả và khay xà phòng', 'máy', 250000.00, 60, TRUE);
 
 -- 8. skills
@@ -125,14 +126,14 @@ INSERT INTO bookings (id, customer_id, branch_id, address_snapshot, scheduled_st
    '2026-12-07 13:00:00', '2026-12-07 15:00:00', 'IN_PROGRESS', 0.00);
 
 -- 16. booking_items
-INSERT INTO booking_items (id, booking_id, service_id, entitlement_id, service_name_snapshot, quantity, unit_price, unit_snapshot) VALUES
-(1, 1, 1, NULL, 'Dọn dẹp nhà theo giờ',      3.00,  70000.00,  'giờ'),
-(2, 2, 4, NULL, 'Vệ sinh máy lạnh',          2.00, 150000.00,  'máy'),
-(3, 2, 6, NULL, 'Vệ sinh máy giặt',          1.00, 250000.00,  'máy'),
-(4, 3, 2, NULL, 'Vệ sinh căn hộ theo m2',   60.00,  15000.00,  'm2'),
-(5, 4, 5, NULL, 'Giặt ghế sofa',             1.00, 350000.00,  'bộ'),
-(6, 5, 1, NULL, 'Dọn dẹp nhà theo giờ',      2.00,  70000.00,  'giờ'),
-(7, 6, 1, 1,    'Dọn dẹp nhà theo giờ',      2.00,      0.00,  'giờ');
+INSERT INTO booking_items (id, booking_id, service_id, entitlement_id, service_name_snapshot, service_category_snapshot, quantity, unit_price, unit_snapshot) VALUES
+(1, 1, 1, NULL, 'Dọn dẹp nhà theo giờ',      'Vệ sinh nhà ở', 3.00,  70000.00,  'giờ'),
+(2, 2, 4, NULL, 'Vệ sinh máy lạnh',          'Bảo dưỡng', 2.00, 150000.00,  'máy'),
+(3, 2, 6, NULL, 'Vệ sinh máy giặt',          'Bảo dưỡng', 1.00, 250000.00,  'máy'),
+(4, 3, 2, NULL, 'Vệ sinh căn hộ theo m2',   'Vệ sinh nhà ở', 60.00,  15000.00,  'm2'),
+(5, 4, 5, NULL, 'Giặt ghế sofa',             'Chăm sóc', 1.00, 350000.00,  'bộ'),
+(6, 5, 1, NULL, 'Dọn dẹp nhà theo giờ',      'Vệ sinh nhà ở', 2.00,  70000.00,  'giờ'),
+(7, 6, 1, 1,    'Dọn dẹp nhà theo giờ',      'Vệ sinh nhà ở', 2.00,      0.00,  'giờ');
 
 -- 17. assignments
 INSERT INTO assignments (id, booking_id, employee_id, assigned_at, check_in_at, check_out_at, status) VALUES

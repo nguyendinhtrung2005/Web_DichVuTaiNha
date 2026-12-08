@@ -10,9 +10,9 @@ import { requireStaffingPolicy } from '../shared/staffing-policy.js';
 
 const contact = { name: 'Synthetic recipient', phone: '0900000000', address: 'Synthetic test address', houseType: 'can-ho', hasPets: false };
 const input = { serviceId: '1', quantity: 1, contact, scheduledAt: '2030-01-02T02:00:00.000Z', specialRequest: '', expectedUnitPrice: 1000 };
-const service = { id: '1', name: 'Synthetic service', price: 1000, unit: 'job', minutesPerUnit: 60, baseMinutes: 0 };
+const service = { id: '1', name: 'Synthetic service', categoryName: 'Vệ sinh nhà ở', price: 1000, unit: 'job', minutesPerUnit: 60, baseMinutes: 0 };
 const booking = () => ({ id: '1', customer_id: '1', branch_id: '1', address_snapshot: JSON.stringify({ version: 1, contact, specialRequest: '' }), scheduled_start: new Date(input.scheduledAt), scheduled_end: new Date('2030-01-02T03:00:00Z'), total_amount: '1000.00', status: 'PENDING', customer_request_hash: 'must-not-leak' });
-const item = { id: '1', booking_id: '1', service_id: '1', service_name_snapshot: service.name, quantity: 1, unit_price: 1000, unit_snapshot: 'job' };
+const item = { id: '1', booking_id: '1', service_id: '1', service_name_snapshot: service.name, service_category_snapshot: service.categoryName, quantity: 1, unit_price: 1000, unit_snapshot: 'job' };
 const history = { booking_id: '1', changed_by: '1', status: 'PENDING', note: JSON.stringify({ version: 1, type: 'CUSTOMER_ORDER_CREATED' }), created_at: new Date(input.scheduledAt) };
 function readPool({ automation = false, row = booking(), products = true } = {}) {
   const calls = [];

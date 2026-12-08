@@ -54,7 +54,7 @@ test('real Staff HTTP/JWT integration; dependencies must be running and tokens s
     employees: await sql('SELECT id, user_id, status, branch_id FROM employees ORDER BY id'),
     services: await sql('SELECT id, category_id, base_price, duration_minutes, is_active FROM services ORDER BY id'),
     bookingAmountsAndSchedules: await sql('SELECT id, customer_id, branch_id, scheduled_start, scheduled_end, total_amount FROM bookings ORDER BY id'),
-    items: await sql('SELECT id, booking_id, service_id, service_name_snapshot, quantity, unit_price, unit_snapshot FROM booking_items ORDER BY id'),
+    items: await sql('SELECT id, booking_id, service_id, service_name_snapshot, service_category_snapshot, quantity, unit_price, unit_snapshot FROM booking_items ORDER BY id'),
     bookings: await sql('SELECT id, customer_id, branch_id, scheduled_start, scheduled_end, status, total_amount FROM bookings WHERE id<>? ORDER BY id', [sharedBookingId]),
     assignments: await sql('SELECT id, booking_id, employee_id, status, assigned_at, check_in_at, check_out_at FROM assignments WHERE booking_id<>? ORDER BY id', [sharedBookingId]),
   })

@@ -1,8 +1,9 @@
 export type Role = "customer" | "staff" | "admin"
 
 export type ServiceCategory = "dinh-ky" | "chuyen-sau" | "noi-that" | "thiet-bi"
-export type ServiceGroup = "ve-sinh" | "cham-soc" | "bao-duong"
 export type AdminServiceGroup = "ve-sinh-nha-o" | "ve-sinh-phong-tro" | "cham-soc" | "bao-duong"
+export type ServiceGroup = AdminServiceGroup
+export type LegacyServiceGroup = "ve-sinh" | "cham-soc" | "bao-duong"
 export type CleaningType = "phong-tro" | "nha-gia-dinh" | "khac"
 export type ServicePricingMode = "fixed" | "reference" | "survey"
 
@@ -12,7 +13,7 @@ export interface Service {
   name: string
   category: ServiceCategory
   categoryName?: string
-  group?: ServiceGroup
+  group?: ServiceGroup | LegacyServiceGroup
   adminGroup?: AdminServiceGroup
   groupName?: string
   cleaningType?: CleaningType
@@ -147,7 +148,7 @@ export interface Order {
   serviceId: string
   serviceName?: string
   unit?: string
-  items?: { id: string; serviceId: string; serviceName: string; quantity: number; unit: string; unitPrice: number }[]
+  items?: { id: string; serviceId: string; serviceName: string; categoryName?: string; quantity: number; unit: string; unitPrice: number }[]
   quantity: number
   contact: OrderContact
   scheduledAt: string

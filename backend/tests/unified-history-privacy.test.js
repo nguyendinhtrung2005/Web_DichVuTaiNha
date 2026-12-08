@@ -5,7 +5,7 @@ async function readOrder(note){
  const booking={id:'1',customer_id:'2',branch_id:'5',status:'CONFIRMED',total_amount:'125000.00',scheduled_start:'2026-11-25T02:00:00Z',scheduled_end:'2026-11-25T03:00:00Z',address_snapshot:JSON.stringify({version:1,contact:{name:'Synthetic',phone:'0391234567',address:'Synthetic address',houseType:'can-ho',hasPets:false}})};
  const pool={async execute(sql){
   if(sql.includes('FROM bookings'))return [[booking]];
-  if(sql.includes('FROM booking_items'))return [[{id:'3',booking_id:'1',service_id:'9',service_name_snapshot:'Synthetic service',unit_snapshot:'hour',quantity:'1.00',unit_price:'125000.00'}]];
+  if(sql.includes('FROM booking_items'))return [[{id:'3',booking_id:'1',service_id:'9',service_name_snapshot:'Synthetic service',service_category_snapshot:'Vệ sinh nhà ở',unit_snapshot:'hour',quantity:'1.00',unit_price:'125000.00'}]];
   if(sql.includes('FROM booking_status_history'))return [[{id:'4',booking_id:'1',changed_by:'7',status:'CONFIRMED',note,created_at:'2026-11-23T02:00:00Z'}]];
   throw Error('Unexpected read');
  }};

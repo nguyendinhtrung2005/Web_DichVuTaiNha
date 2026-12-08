@@ -11,8 +11,8 @@ function job() {
     scheduledAt: '2026-10-23T17:30:00.000Z', expectedEndAt: '2026-10-23T19:00:00.000Z', durationMinutes: 90,
     contact: { name: 'Khách hàng kiểm thử', address: 'Địa chỉ kiểm thử' },
     services: [
-      { serviceId: '9007199254740995', name: 'Tên dịch vụ từ snapshot', unit: 'giờ', quantity: '1.50', unitPrice: '1234567890.12' },
-      { serviceId: '5', name: 'Dịch vụ thứ hai', unit: 'lần', quantity: '2.00', unitPrice: '10.00' },
+      { serviceId: '9007199254740995', name: 'Tên dịch vụ từ snapshot', categoryName: 'Vệ sinh nhà ở', unit: 'giờ', quantity: '1.50', unitPrice: '1234567890.12' },
+      { serviceId: '5', name: 'Dịch vụ thứ hai', categoryName: 'Bảo dưỡng', unit: 'lần', quantity: '2.00', unitPrice: '10.00' },
     ],
     checkInAt: null, checkOutAt: null, assignedAt: '2026-10-23T00:00:00.000Z',
   }
@@ -61,6 +61,12 @@ test('UC9 response preserves BIGINT, decimal snapshots, multiple services and UT
   assert.equal(result.data[0].id, '9223372036854775807')
   assert.equal(result.data[0].services[0].unitPrice, '1234567890.12')
   assert.equal(result.data[0].services[0].quantity, '1.50')
+})
+
+test('UC9 response preserves the service category snapshot for Staff views', () => {
+  const result = parseJobsResponse(payload(), query())
+  assert.equal(result.data[0].services[0].categoryName, 'Vệ sinh nhà ở')
+  invalidResponse(() => parseJobsResponse(payload([{ ...job(), services: [{ ...job().services[0], categoryName: undefined }] }]), query()))
 })
 
 test('UC9 response strips unrelated identity, authentication and contact detail fields', () => {

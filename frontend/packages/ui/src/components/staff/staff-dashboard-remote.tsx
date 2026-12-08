@@ -23,6 +23,7 @@ function JobPreview({ jobs }: { jobs: RemoteStaffJob[] }) {
   return <ul className="staff-dashboard-jobs">{jobs.map(job => <li key={job.assignmentId} data-dashboard-assignment={job.assignmentId}>
     <div className="staff-dashboard-job-heading"><p>Phân công #{job.assignmentId}</p><ToneBadge tone={({ WAITING: "warning", ACCEPTED: "info", IN_PROGRESS: "primary", DONE: "success", CANCELLED: "danger" } as const)[job.status]}>{REMOTE_STAFF_STATUS_LABEL[job.status]}</ToneBadge></div>
     <h3>{job.services.map(service => service.name).filter(Boolean).join(" · ") || "Chưa có tên dịch vụ"}</h3>
+    {job.services.map(service => <p key={service.serviceId}>{service.categoryName}</p>)}
     <p className="staff-dashboard-job-time"><CalendarDaysIcon aria-hidden="true" className="size-4 shrink-0" /><time dateTime={job.scheduledAt || undefined}>{formatStaffScheduleTime(job.scheduledAt)}</time></p>
     {job.contact.address && <p className="staff-dashboard-job-address">{job.contact.address}</p>}
     <Link className="staff-dashboard-detail" href={staffJobDetailHref(job.assignmentId, DEFAULT_STAFF_JOBS_QUERY)}>Xem chi tiết<ArrowRightIcon aria-hidden="true" className="size-4" /><span className="sr-only"> phân công {job.assignmentId}</span></Link>

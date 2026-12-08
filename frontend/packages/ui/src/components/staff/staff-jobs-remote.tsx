@@ -80,6 +80,7 @@ function JobBadge({ job }: { job: RemoteStaffJob }) {
 function JobServices({ job, heading = false }: { job: RemoteStaffJob; heading?: boolean }) {
   return job.services.length ? <ul className="staff-job-services">{job.services.map((service, index) => <li key={service.serviceId + ":" + index}>
     {heading ? <h2>{service.name || "Chưa có tên dịch vụ"}</h2> : <p>{service.name || "Chưa có tên dịch vụ"}</p>}
+    <span>{service.categoryName}</span>
     <span>{service.quantity}{service.unit ? " " + service.unit : ""}</span>
   </li>)}</ul> : <p className="staff-job-missing">Chưa có thông tin dịch vụ</p>
 }

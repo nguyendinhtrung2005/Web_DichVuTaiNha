@@ -119,7 +119,7 @@ Khi Order thực sự có dữ liệu, có thể cung cấp thêm:
 
 - `code`, `createdAt`, `specialRequest`: chuỗi, timestamp hoặc null; thiếu thì giữ thiếu, không tự tạo mã hoặc ngày.
 - `contact`: chỉ tên, số điện thoại, địa chỉ cần cho công việc. `houseType/area/rooms/floors/hasPets` chỉ truyền khi được lưu thật; không suy ra từ dịch vụ hoặc gán nhà/phòng/thú cưng mặc định.
-- `items`: `[{serviceId,serviceName,unit,quantity,scope?}]` từ snapshot booking_items. DECIMAL quantity có thể giữ chuỗi; không chuyển thành float rồi làm tròn ngầm.
+- `items`: `[{serviceId,serviceName,categoryName,unit,quantity,scope?}]` từ snapshot `booking_items`. `categoryName` là nhóm dịch vụ tại thời điểm đặt, không đọc lại từ Catalog hiện tại. DECIMAL quantity có thể giữ chuỗi; không chuyển thành float rồi làm tròn ngầm.
 
 Batch phải trả đủ mọi booking ID được yêu cầu, không trùng hoặc thêm ID lạ. Staff chỉ yêu cầu ID sau khi repository đã kiểm tra assignment thuộc employee. Order vẫn cần xác thực credential và kiểm tra phạm vi dữ liệu tương ứng. Client whitelist trường trả về, không forward password/hash/trường lạ từ upstream.
 

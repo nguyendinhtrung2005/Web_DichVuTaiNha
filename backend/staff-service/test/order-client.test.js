@@ -89,7 +89,7 @@ test('Order HTTP client: native fetch sends service credential and whitelisted t
 test('Order HTTP client: detail and batch preserve unknown fields as unknown, strip sensitive extra attributes', async t => {
   const f = await fixture(t)
   const context = { ...booking, contact: { name: 'Tên trong bản ghi', phone: 'contact-only', address: 'Địa chỉ trong bản ghi', password_hash: 'must-not-forward' },
-    items: [{ serviceId: 2, serviceName: 'Tên snapshot', unit: 'giờ', quantity: '2.00', secret: 'must-not-forward' }], password_hash: 'must-not-forward' }
+    items: [{ serviceId: 2, serviceName: 'Tên snapshot', categoryName: 'Vệ sinh nhà ở', unit: 'giờ', quantity: '2.00', secret: 'must-not-forward' }], password_hash: 'must-not-forward' }
   f.respond = request => ({ body: request.method === 'POST' ? { bookings: [context] } : context })
   const detail = await f.client.getBookingDetail({ bookingId: 80, actorUserId: 7 })
   assert.equal(detail.history, null)
@@ -99,6 +99,7 @@ test('Order HTTP client: detail and batch preserve unknown fields as unknown, st
   assert.equal(detail.password_hash, undefined)
   assert.equal(detail.contact.password_hash, undefined)
   assert.equal(detail.items[0].secret, undefined)
+  assert.equal(detail.items[0].categoryName, 'Vệ sinh nhà ở')
   const result = await f.client.getBookingContexts({ bookingIds: [80, '80'], actorUserId: '7' })
   assert.equal(result.size, 1)
   assert.equal(result.get('80').items[0].quantity, '2.00')

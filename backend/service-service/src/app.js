@@ -9,7 +9,7 @@ import { createAdminProductRouter } from "./admin-product-routes.js";
 import { createHttpApp, HttpError, reply } from '../../shared/http.js';
 import { enumValue, id, invalid, number, object, pagination, text } from '../../shared/validation.js';
 
-const serviceGroups = ['ve-sinh', 'cham-soc', 'bao-duong'];
+const serviceGroups = ['ve-sinh-phong-tro', 've-sinh-nha-o', 'cham-soc', 'bao-duong', 've-sinh'];
 const cleaningTypes = ['phong-tro', 'nha-gia-dinh', 'khac'];
 
 function reservationInput(body) {
@@ -68,7 +68,7 @@ export function createApp({
         const category = url.searchParams.get('category');
         const group = url.searchParams.get('group');
         const cleaningType = url.searchParams.get('cleaningType');
-        if (cleaningType && group && group !== 've-sinh') throw invalid('cleaningType', 'Loại vệ sinh chỉ thuộc nhóm Vệ sinh.');
+        if (cleaningType && group && !['ve-sinh', 've-sinh-phong-tro', 've-sinh-nha-o'].includes(group)) throw invalid('cleaningType', 'Loại vệ sinh chỉ áp dụng cho nhóm dịch vụ vệ sinh.');
         return reply(await repository.list({
           ...pagination(url),
           q: query === null ? '' : text(query, 'q', 0, 120),

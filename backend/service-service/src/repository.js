@@ -2,7 +2,7 @@ import {createAdminServices} from './admin-services.js';
 import { adminListPage, literalLike } from '../../shared/admin-list.js';
 import { createHash } from 'node:crypto';
 import { HttpError } from '../../shared/http.js';
-import { groupNames, groups, legacyGroup, legacyCleaningType, legacyGroupSql, legacyCleaningTypeSql } from './service-taxonomy.js';
+import { groupNames, groups, serviceGroup, cleaningTypeForGroup, serviceGroupSql } from './service-taxonomy.js';
 
 function badCatalog() {
   return new HttpError(503, 'INVALID_CATALOG_DATA', 'Dữ liệu danh mục chưa hợp lệ.');
@@ -36,7 +36,8 @@ function parseConfig(raw) {
     try { value = JSON.parse(raw); } catch { throw badCatalog(); }
   }
   if (!value || typeof value !== 'object' || Array.isArray(value) || value.version !== 1
-    || !groups.has(value.group)) throw badCatalog();
+    || (value.group !== undefined && !groups.has(value.group) && !['ve-sinh', 'cham-soc', 'bao-duong'].includes(value.group))) throw badCatalog();
+  if (value.cleaningType !== undefined && !['phong-tro', 'nha-gia-dinh', 'khac'].includes(value.cleaningType)) throw badCatalog();
   for (const field of ['cleaningType', 'pricingMode', 'minQuantity', 'defaultQuantity', 'baseMinutes', 'quantityLabel']) {
     if (Object.hasOwn(value, field) && value[field] === null) throw badCatalog();
   }
@@ -53,25 +54,26 @@ function serviceDto(row) {
   const price = Number(row.base_price);
   const minutes = Number(row.duration_minutes);
   const config = parseConfig(row.customer_config);
-  const group = config?.group ?? legacyGroup(row.category_name, row.name);
+  const group = serviceGroup(row.category_name, row.name, config);
   if (!groups.has(group) || !Number.isFinite(price) || price < 0 || price > 9999999999.99
     || Math.abs(price * 100 - Math.round(price * 100)) > 0.001
     || !Number.isInteger(minutes) || minutes < 1 || minutes > 2147483647
-    || typeof row.name !== 'string' || !row.name || typeof row.description !== 'string'
+    || typeof row.name !== 'string' || !row.name || typeof row.category_name !== 'string' || !row.category_name
+    || typeof row.description !== 'string'
     || typeof row.unit !== 'string' || !row.unit || ![0, 1].includes(Number(row.is_active))) throw badCatalog();
   const minQuantity = config?.minQuantity ?? 1;
   const defaultQuantity = config?.defaultQuantity ?? minQuantity;
   const pricingMode = config?.pricingMode ?? 'reference';
   const baseMinutes = config?.baseMinutes ?? 0;
   const quantityLabel = config?.quantityLabel ?? row.unit;
-  const cleaningType = config?.cleaningType ?? legacyCleaningType(row.category_name, row.name, group);
+  const cleaningType = cleaningTypeForGroup(group);
   const validQuantity = (value) => typeof value === 'number' && Number.isFinite(value) && value >= 0.01 && value <= 100000
     && Math.abs(value * 100 - Math.round(value * 100)) <= 0.000001;
   if (!validQuantity(minQuantity) || !validQuantity(defaultQuantity) || defaultQuantity < minQuantity
     || !Number.isInteger(baseMinutes) || baseMinutes < 0 || baseMinutes > 2147483647
     || !['fixed', 'reference', 'survey'].includes(pricingMode)
     || typeof quantityLabel !== 'string' || quantityLabel.length > 60
-    || (cleaningType !== undefined && (group !== 've-sinh' || !['phong-tro', 'nha-gia-dinh', 'khac'].includes(cleaningType)))) throw badCatalog();
+    || (cleaningType !== undefined && !['ve-sinh-phong-tro', 've-sinh-nha-o'].includes(group))) throw badCatalog();
   if (config?.image !== undefined && (typeof config.image !== 'string' || !config.image)) throw badCatalog();
   return {
     id: String(row.id), slug: String(row.id), name: row.name,
@@ -226,12 +228,8 @@ export function createRepository(pool, options = {}) {
     },
     async list({ q = '', category, group, cleaningType, page, limit }) {
       const hasConfig = await supportsCustomerConfig();
-      const groupExpression = hasConfig
-        ? `COALESCE(NULLIF(JSON_UNQUOTE(JSON_EXTRACT(s.customer_config, '$.group')), 'null'), ${legacyGroupSql})`
-        : legacyGroupSql;
-      const cleaningExpression = hasConfig
-        ? `COALESCE(NULLIF(JSON_UNQUOTE(JSON_EXTRACT(s.customer_config, '$.cleaningType')), 'null'), ${legacyCleaningTypeSql})`
-        : legacyCleaningTypeSql;
+      const groupExpression = serviceGroupSql(hasConfig);
+      const cleaningExpression = `CASE WHEN ${groupExpression} = 've-sinh-phong-tro' THEN 'phong-tro' WHEN ${groupExpression} = 've-sinh-nha-o' THEN 'nha-gia-dinh' ELSE NULL END`;
       const conditions = ['s.is_active = TRUE', 'c.is_active = TRUE'];
       const values = [];
       if (q) {
@@ -240,8 +238,9 @@ export function createRepository(pool, options = {}) {
         values.push(escaped, escaped);
       }
       if (category) { conditions.push('s.category_id = ?'); values.push(category); }
-      if (group) { conditions.push(`${groupExpression} = ?`); values.push(group); }
-      if (cleaningType) { conditions.push(`${groupExpression} = 've-sinh' AND ${cleaningExpression} = ?`); values.push(cleaningType); }
+      if (group === 've-sinh') { conditions.push(`${groupExpression} IN ('ve-sinh-phong-tro', 've-sinh-nha-o')`); }
+      else if (group) { conditions.push(`${groupExpression} = ?`); values.push(group); }
+      if (cleaningType) { conditions.push(`${cleaningExpression} = ?`); values.push(cleaningType); }
       const where = ` WHERE ${conditions.join(' AND ')}`;
       const [count] = await pool.execute(
         `SELECT COUNT(*) AS total${serviceFrom}${where}`, values,

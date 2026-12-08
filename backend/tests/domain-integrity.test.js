@@ -24,7 +24,7 @@ function moderatedReviewRepository(basePool) {
  return createReviewRepository(pool,{admin:{schemaReady:async()=>true,settings:async()=>({reviewMode:'preapproval'})}});
 }
 
-const service = { id: '1', name: 'Synthetic test service', unit: 'giờ', price: 125000, minQuantity: 1, baseMinutes: 0, minutesPerUnit: 120, status: 'active' };
+const service = { id: '1', name: 'Synthetic test service', categoryName: 'Vệ sinh nhà ở', unit: 'giờ', price: 125000, minQuantity: 1, baseMinutes: 0, minutesPerUnit: 120, status: 'active' };
 function input() {
   return {
     serviceId: '1', quantity: 1, expectedUnitPrice: 125000,
@@ -414,7 +414,7 @@ test('Order HTTP validates calendar/input and fails closed on out-of-sync assign
     const before = created;
     try {
       for (const cleaningType of ['phong-tro', 'nha-gia-dinh']) {
-        offeredService = { ...service, group: 've-sinh', cleaningType };
+        offeredService = { ...service, group: cleaningType === 'phong-tro' ? 've-sinh-phong-tro' : 've-sinh-nha-o', cleaningType, categoryName: cleaningType === 'phong-tro' ? 'Vệ sinh phòng trọ' : 'Vệ sinh nhà ở' };
         for (const field of ['area', 'rooms', 'floors']) {
           const body = input();
           body.contact = { ...body.contact, area: 25, rooms: 1, floors: 1 };
@@ -425,11 +425,11 @@ test('Order HTTP validates calendar/input and fails closed on out-of-sync assign
         }
         assert.equal(created, before);
       }
-      for (const group of ['cham-soc', 'bao-duong']) {
-        offeredService = { ...service, group };
+      for (const [group, categoryName] of [['cham-soc', 'Chăm sóc'], ['bao-duong', 'Bảo dưỡng']]) {
+        offeredService = { ...service, group, categoryName };
         assert.equal((await send('/api/v1/orders', input())).status, 201);
       }
-      offeredService = { ...service, group: 've-sinh', cleaningType: 'phong-tro' };
+      offeredService = { ...service, group: 've-sinh-phong-tro', cleaningType: 'phong-tro', categoryName: 'Vệ sinh phòng trọ' };
       const complete = input();
       complete.contact = { ...complete.contact, area: 0.01, rooms: 1, floors: 1 };
       assert.equal((await send('/api/v1/orders', complete)).status, 201);
