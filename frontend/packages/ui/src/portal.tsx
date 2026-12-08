@@ -109,7 +109,7 @@ return (
     {role!=='customer'&&!PORTAL_API_ENABLED&&(dataStatus.error||dataStatus.sessionError)&&<div role="alert" className="relative z-50 flex flex-wrap items-center justify-center gap-2 border-b border-amber-200 bg-amber-50 px-4 py-3 text-sm leading-6 text-amber-950"><span>{dataStatus.error||dataStatus.sessionError}</span>{dataStatus.dirty&&<Link href="/du-lieu" className="inline-flex min-h-11 items-center font-semibold underline underline-offset-4">{IS_UNIFIED_APP?'Sao lưu dữ liệu':'Sao lưu dữ liệu gốc'}</Link>}</div>}
     {role==='customer'?(
       <CustomerLayout route={route} user={IS_UNIFIED_APP?user:allowed?user:null} onLogout={logout}>
-        <div className={route&&!['dich-vu','san-pham','gio-hang','thanh-toan-san-pham','don-san-pham'].includes(route)&&!auth&&!(allowed&&['dat-dich-vu','don-cua-toi','don','lich-su','ho-so'].includes(route))?'ch-container':''} key={role+'/'+path.join('/')+'/'+(user?.id||'guest')}>{content}</div>
+        <div className={route&&!['dich-vu','san-pham','gio-hang','thanh-toan-san-pham'].includes(route)&&!auth&&!(allowed&&['dat-dich-vu','don-cua-toi','don','lich-su','ho-so','don-san-pham'].includes(route))?'ch-container':''} key={role+'/'+path.join('/')+'/'+(user?.id||'guest')}>{content}</div>
       </CustomerLayout>
     ):role==='staff'?(
       <StaffLayout route={route} user={allowed?user:null} onLogout={logout}><div key={role+'/'+path.join('/')+'/'+(user?.id||'guest')}>{content}</div></StaffLayout>
