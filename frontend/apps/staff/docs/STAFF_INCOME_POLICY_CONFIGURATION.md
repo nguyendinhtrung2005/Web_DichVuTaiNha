@@ -24,3 +24,5 @@ Giai đoạn 4, 06/11/2026: UI đối chiếu tổng các phân công + thưởn
 Nguồn bằng chứng di chuyển vẫn chưa được nối vào `StaffIncomeService`; dòng API hiện là UNVERIFIED, không tự suy km. Nhánh tính quãng đường xác minh chỉ được kiểm tra bằng fixture unit. API đối soát và Payment vẫn chưa có; không hiển thị 0đ như một khoản đã thanh toán.
 
 QA riêng: `$env:RUN_STAFF_STAGE4_QA='true'; node qa/staff/stage4.browser.mjs`. Harness đọc SQL trong transaction READ ONLY, so A/B với API/BFF thật; thu nhập được ghi DEMO_PASS vì công thức minh họa. Loading/lỗi/timeout được gây bằng chặn kết nối và ghi MOCK_PASS; không tạo response tiền giả, không gọi AI, không seed/migrate.
+
+Báo cáo CSV công việc tại trang thống kê là báo cáo vận hành riêng, chỉ gồm phân công và thời gian. Báo cáo này không thay thế bảng kê thu nhập/chứng từ chi trả và không làm thay đổi trạng thái chính sách đang chưa khả dụng.

@@ -18,6 +18,10 @@ vm.runInNewContext(output, {
   fetch() { throw Error('Profile must not call an unapproved API') },
   require(id) {
     if (id === './staff-profile-demo') return { StaffProfileDemo: () => null }
+    if (id === './staff-profile-remote-model') return {
+      readStaffProfile: async () => { throw Error('SSR must not request profile data') },
+      staffProfileErrorMessage: () => 'Unavailable',
+    }
     if (id === './staff-auth-session') return { useStaffAuth: () => auth }
     if (id === './staff-shared') return {
       StaffPageHeader: ({ title, description }) => element('header', {}, [element('h1', { key: 'h' }, title), element('p', { key: 'p' }, description)]),
@@ -32,7 +36,8 @@ vm.runInNewContext(output, {
     if (id === '@/components/ui/button') return {
       Button: ({ render, nativeButton, variant, children, ...props }) => render ? React.cloneElement(render, props, children) : element('button', props, children),
     }
-    if (['react/jsx-runtime', 'lucide-react'].includes(id)) return require(id)
+    if (id === '@/components/ui/skeleton') return { Skeleton: props => element('div', props) }
+    if (['react', 'react/jsx-runtime', 'lucide-react'].includes(id)) return require(id)
     throw Error('Unexpected profile dependency')
   },
 }, { timeout: 2000 })
@@ -59,14 +64,15 @@ test('non-authenticated, unavailable, missing session and logout never render pe
   assert.equal(render({ ...authenticated('100'), busy: 'logout' }), '')
 })
 
-test('only public identity is rendered; unknown personal fields, credentials and session metadata stay private', () => {
+test('server rendering shows an explicit loading state and never reads profile data from session fields', () => {
   const value = authenticated('101')
   const markers = ['unit-only-name', 'unit-only-phone', 'unit-only-email', 'unit-only-avatar', 'unit-only-employee', 'unit-only-password', 'unit-only-token', 'unit-only-refresh']
   Object.assign(value.session.user, Object.fromEntries(['name', 'phone', 'email', 'avatar', 'employeeId', 'password', 'accessToken', 'refreshToken'].map((name, index) => [name, markers[index]])))
   const html = render(value)
   for (const marker of [...markers, value.session.expiresAt]) assert.ok(!html.includes(marker))
   assert.doesNotMatch(html, /renewable|localStorage|sessionStorage/)
-  assert.match(html, /Chưa có thông tin hồ sơ/)
+  assert.match(html, /Đang tải hồ sơ nhân viên/)
+  assert.doesNotMatch(html, /unit-only-name|unit-only-phone|unit-only-email|unit-only-employee/)
 })
 
 test('account changes immediately replace the previous identity without cached profile data', () => {

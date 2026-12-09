@@ -43,7 +43,7 @@ function readPool({ automation = false, row = booking(), products = true } = {})
   return pool;
 }
 
-test('legacy Customer create never probes 006 or auto-assigns and returns an explicit DTO without journal hashes', async () => {
+test('Customer create preserves the legacy flow when migration 006 is absent', async () => {
   const writes = [], state = { commit: 0, release: 0 };
   const connection = {
     async beginTransaction() {}, async commit() { state.commit++; }, async rollback() { assert.fail('Unexpected rollback'); }, release() { state.release++; },
@@ -55,7 +55,13 @@ test('legacy Customer create never probes 006 or auto-assigns and returns an exp
       throw Error('Unexpected legacy query');
     },
   };
-  const repository = createRepository({ async execute() { assert.fail('Legacy create must not require 006 metadata'); }, async getConnection() { return connection; } });
+  const repository = createRepository({
+    async execute(sql) {
+      if (sql.includes('information_schema')) return [[{ present: 0 }]];
+      throw Error('Unexpected automation schema query');
+    },
+    async getConnection() { return connection; },
+  });
   const result = await repository.create('1', input, service, '1');
   assert.equal(result.status, 'pending');
   assert.equal(result.price, 1000); assert.equal(result.durationMinutes, 60);

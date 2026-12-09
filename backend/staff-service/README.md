@@ -80,6 +80,7 @@ Mọi endpoint dưới `/api/v1/staff/me` yêu cầu `Authorization: Bearer <acc
 | UC10 | GET | `/api/v1/staff/me/jobs/:assignmentId` | Chi tiết; người khác hoặc không tồn tại trả cùng 404 |
 | UC11 | GET | `/api/v1/staff/me/schedule?from=YYYY-MM-DD&to=YYYY-MM-DD` | Lịch thực hiện từ assignments + bookings |
 | UC12 | PATCH | `/api/v1/staff/me/jobs/:assignmentId/status` | Tiến độ có kiểm tra quyền và đồng bộ Order |
+| Profile | GET | `/api/v1/staff/me/profile` | Hồ sơ read-only của nhân viên gắn với JWT; contract tại `docs/profile-contract.md` |
 
 Danh sách/lịch hỗ trợ `page` (mặc định 1), `pageSize` (20, tối đa 100), `sort=asc|desc` theo `bookings.scheduled_start` và ID để ổn định phân trang; `status=WAITING|ACCEPTED|IN_PROGRESS|DONE|CANCELLED` (`ASSIGNED` cũng được chấp nhận khi lọc). Không hỗ trợ `staffId` hoặc `userId` tự chọn từ client. Các tham số lạ/trùng bị từ chối 400.
 

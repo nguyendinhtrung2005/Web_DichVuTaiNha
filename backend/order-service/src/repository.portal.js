@@ -11,6 +11,7 @@ import { createHash } from 'node:crypto';
 import { HttpError } from '../../shared/http.js';
 import { checkCustomerBookingIdempotencySchema } from '../../shared/database-checks.js';
 import { checkProductPaymentSchema } from './product-payment-schema.js';
+import { bookingDecision, canonicalRegionKey } from './booking-auto-assignment.js';
 
 const statuses = {
   PENDING: 'pending', CONFIRMED: 'confirmed', IN_PROGRESS: 'in_progress',
@@ -214,6 +215,92 @@ async function writeDecisionAudit(connection, {
     [bookingId, actorType, actorId, action, previousStatus, nextStatus,
       previousDecision, nextDecision, reason, JSON.stringify(details ?? {})],
   );
+}
+
+async function chooseAutomaticBookingAssignment(connection, {
+  input, service, start, end, durationMinutes,
+}) {
+  const regionKey = canonicalRegionKey(input.contact.region);
+  const [branchRows] = await connection.execute(
+    `SELECT b.id, b.status FROM branch_service_areas area
+     INNER JOIN branches b ON b.id = area.branch_id
+     WHERE area.region_key = ? AND area.is_active = TRUE ORDER BY b.id FOR UPDATE`,
+    [regionKey],
+  );
+  const branchMatches = branchRows.map((row) => ({ id: String(row.id), status: row.status }));
+  let branchId = branchMatches.length === 1 ? branchMatches[0].id : null;
+  let serviceEnabled = false;
+  if (branchId) {
+    const [branchServices] = await connection.execute(
+      `SELECT is_active FROM branch_services WHERE branch_id = ? AND service_id = ? FOR UPDATE`,
+      [branchId, service.id],
+    );
+    serviceEnabled = branchServices[0]?.is_active === 1 || branchServices[0]?.is_active === true;
+  }
+  const [configRows] = await connection.execute(
+    'SELECT skills_verified FROM service_auto_assignment_config WHERE service_id = ? FOR UPDATE',
+    [service.id],
+  );
+  const skillsConfigured = configRows[0]?.skills_verified === 1 || configRows[0]?.skills_verified === true;
+  let qualifiedEmployees = [];
+  let availabilityConfigured = false;
+  let availableEmployees = [];
+  if (skillsConfigured && serviceEnabled && branchId) {
+    const [employeeRows] = await connection.execute(
+      `SELECT e.id FROM employees e
+       INNER JOIN users u ON u.id = e.user_id
+       WHERE e.branch_id = ? AND e.status = 'ACTIVE' AND e.verification_status = 'VERIFIED'
+         AND u.role = 'EMPLOYEE' AND u.status = 'ACTIVE'
+         AND NOT EXISTS (
+           SELECT 1 FROM service_required_skills required_skill
+           LEFT JOIN employee_skills employee_skill
+             ON employee_skill.employee_id = e.id AND employee_skill.skill_id = required_skill.skill_id
+           WHERE required_skill.service_id = ? AND employee_skill.employee_id IS NULL
+         )
+       ORDER BY e.id`,
+      [branchId, service.id],
+    );
+    qualifiedEmployees = employeeRows.map((row) => String(row.id));
+    if (qualifiedEmployees.length) {
+      const placeholders = qualifiedEmployees.map(() => '?').join(',');
+      const [availabilityRows] = await connection.execute(
+        `SELECT COUNT(DISTINCT employee_id) AS configured
+         FROM employee_availability WHERE employee_id IN (${placeholders})`,
+        qualifiedEmployees,
+      );
+      availabilityConfigured = Number(availabilityRows[0]?.configured) > 0;
+      const [availableRows] = await connection.execute(
+        `SELECT e.id FROM employees e
+         WHERE e.id IN (${placeholders})
+           AND EXISTS (
+             SELECT 1 FROM employee_availability av
+             WHERE av.employee_id = e.id AND av.status = 'AVAILABLE'
+               AND av.starts_at <= ? AND av.ends_at >= ?
+           )
+           AND NOT EXISTS (
+             SELECT 1 FROM assignments a
+             INNER JOIN bookings b ON b.id = a.booking_id
+             WHERE a.employee_id = e.id
+               AND a.status NOT IN ('CANCELLED', 'REJECTED', 'COMPLETED', 'DONE')
+               AND (b.scheduled_end IS NULL OR (b.scheduled_start < ? AND b.scheduled_end > ?))
+           )
+         ORDER BY e.id FOR UPDATE`,
+        [...qualifiedEmployees, start, end, end, start],
+      );
+      availableEmployees = availableRows.map((row) => String(row.id));
+    }
+  }
+  const decision = bookingDecision({
+    regionKey, branchMatches, serviceActive: service.status === 'active', serviceEnabled,
+    skillsConfigured, durationMinutes, scheduledStart: start, qualifiedEmployees,
+    availabilityConfigured, availableEmployees,
+  });
+  return {
+    decision,
+    branchId,
+    employeeId: decision.state === 'AUTO_CONFIRMED' ? availableEmployees[0] : null,
+    regionKey,
+  };
 }
 
 function escapedLike(value) {
@@ -1179,9 +1266,11 @@ export function createRepository(pool, options = {}) {
       if (!Number.isFinite(end.getTime()) || end.getTime() > Date.parse('2038-01-19T03:14:07Z')) {
         throw new HttpError(422, 'SCHEDULE_OUT_OF_RANGE', 'Thời gian thực hiện vượt giới hạn lưu trữ.');
       }
+      const automationEnabled = await bookingAutomationAvailable();
       const connection = await pool.getConnection();
-      let transaction = false;
+      let transaction = false, commitSent = false, connectionDestroyed = false;
       try {
+        if (automationEnabled) await connection.query('SET TRANSACTION ISOLATION LEVEL READ COMMITTED');
         await connection.beginTransaction();
         transaction = true;
         if (input.requestKey) {
@@ -1196,38 +1285,100 @@ export function createRepository(pool, options = {}) {
           version: 1, contact: input.contact, specialRequest: input.specialRequest,
           pricingMode: service.pricingMode ?? 'reference',
         });
+        const autoAssignment = automationEnabled
+          ? await chooseAutomaticBookingAssignment(connection, { input, service, start, end, durationMinutes: duration })
+          : null;
+        const bookingStatus = autoAssignment?.decision.state === 'AUTO_CONFIRMED' ? 'CONFIRMED' : 'PENDING';
+        const selectedBranchId = automationEnabled ? autoAssignment.branchId : branchId;
+        const columns = [
+          'customer_id', 'branch_id', 'address_snapshot', 'scheduled_start', 'scheduled_end', 'status', 'total_amount',
+        ];
+        const values = [customerId, selectedBranchId, snapshot, start, end, bookingStatus, amount];
+        if (autoAssignment) {
+          columns.push('decision_state', 'decision_source', 'decision_reason', 'duration_minutes');
+          values.push(autoAssignment.decision.state, 'SYSTEM', autoAssignment.decision.reason, duration);
+        }
         const requestValues = input.requestKey
-          ? [customerId, branchId, snapshot, start, end, amount, input.requestKey, bookingRequestHash(input)]
-          : [customerId, branchId, snapshot, start, end, amount];
-        const [result] = await connection.execute(input.requestKey
-          ? `INSERT INTO bookings (customer_id, branch_id, address_snapshot, scheduled_start, scheduled_end, status, total_amount, customer_request_key, customer_request_hash)
-             VALUES (?, ?, ?, ?, ?, 'PENDING', ?, ?, ?)`
-          : `INSERT INTO bookings (customer_id, branch_id, address_snapshot, scheduled_start, scheduled_end, status, total_amount)
-             VALUES (?, ?, ?, ?, ?, 'PENDING', ?)`, requestValues);
+          ? [...values, input.requestKey, bookingRequestHash(input)]
+          : values;
+        if (input.requestKey) columns.push('customer_request_key', 'customer_request_hash');
+        const [result] = await connection.execute(
+          `INSERT INTO bookings (${columns.join(', ')})
+           VALUES (${columns.map(() => '?').join(', ')})`,
+          requestValues,
+        );
         const bookingId = String(result.insertId);
         await connection.execute(
           `INSERT INTO booking_items (booking_id, service_id, entitlement_id, service_name_snapshot, service_category_snapshot, quantity, unit_price, unit_snapshot)
            VALUES (?, ?, NULL, ?, ?, ?, ?, ?)`,
           [bookingId, service.id, service.name, service.categoryName, input.quantity, service.price.toFixed(2), service.unit],
         );
+        if (autoAssignment?.employeeId) {
+          await connection.execute(
+            `INSERT INTO assignments (booking_id, employee_id, status)
+             VALUES (?, ?, 'ASSIGNED')`,
+            [bookingId, autoAssignment.employeeId],
+          );
+        }
         await connection.execute(
           `INSERT INTO booking_status_history (booking_id, changed_by, status, note) VALUES (?, ?, 'PENDING', ?)`,
           [bookingId, customerId, JSON.stringify({ version: 1, type: 'CUSTOMER_ORDER_CREATED' })],
         );
+        if (autoAssignment) {
+          const reason = autoAssignment.decision.reason;
+          const details = {
+            serviceId: String(service.id),
+            regionKey: autoAssignment.regionKey,
+            branchId: autoAssignment.branchId,
+            employeeId: autoAssignment.employeeId,
+          };
+          await writeDecisionAudit(connection, {
+            bookingId, actorType: 'SYSTEM', actorId: null, action: 'AUTO_ASSIGN',
+            previousStatus: 'PENDING', nextStatus: bookingStatus,
+            previousDecision: 'LEGACY', nextDecision: autoAssignment.decision.state,
+            reason, details,
+          });
+          await connection.execute(
+            `INSERT INTO booking_status_history (booking_id, changed_by, status, note)
+             VALUES (?, ?, ?, ?)`,
+            [bookingId, customerId, bookingStatus, JSON.stringify({
+              version: 1, type: 'AUTO_BOOKING_DECISION',
+              decisionState: autoAssignment.decision.state, reason,
+            })],
+          );
+        }
         const saved = await loadOne(connection, customerId, bookingId);
         if (!saved) throw badData();
+        const response = autoAssignment?.employeeId
+          ? { ...saved, staffId: autoAssignment.employeeId, jobStatus: assignmentStatuses.ASSIGNED }
+          : saved;
+        commitSent = true;
         await connection.commit();
         transaction = false;
-        return saved;
+        return response;
       } catch (error) {
-        if (transaction) await connection.rollback().catch(() => {});
+        if (commitSent) {
+          connection.destroy();
+          connectionDestroyed = true;
+          throw new HttpError(503, 'BOOKING_CREATE_OUTCOME_UNKNOWN', 'Chưa xác nhận được kết quả lưu đơn. Hãy gửi lại đúng yêu cầu này để hệ thống kiểm tra, tránh tạo đơn trùng.');
+        }
+        if (transaction) {
+          try {
+            await connection.rollback();
+            transaction = false;
+          } catch {
+            connection.destroy();
+            connectionDestroyed = true;
+            throw new HttpError(503, 'BOOKING_CREATE_ROLLBACK_UNCONFIRMED', 'Không xác nhận được rollback tạo đơn; hãy kiểm tra lại đơn bằng mã yêu cầu trước khi thử thao tác khác.');
+          }
+        }
         if (input.requestKey && error?.code === 'ER_DUP_ENTRY') {
           const existing = await findBookingByRequestKey(connection, customerId, input);
           if (existing) return existing;
         }
         throw error;
       } finally {
-        connection.release();
+        if (!connectionDestroyed) connection.release();
       }
     },
     async requestCancellation(customerId, bookingId, reason) {

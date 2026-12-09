@@ -6,6 +6,7 @@ import { MysqlNotificationRepository } from './notification-repository.js'
 import { StaffNotificationService } from './notification-service.js'
 import { StaffAreaService } from './area-service.js'
 import { StaffIncomeService } from './income-service.js'
+import { StaffProfileService } from './profile-service.js'
 import { OrderClient } from './order-client.js'
 import { StaffJobService } from './job-service.js'
 
@@ -19,5 +20,6 @@ export function runtime(env = process.env, { poolFactory = createPool } = {}) {
   const notificationService = new StaffNotificationService({ repository, notifications })
   const areaService = new StaffAreaService({ repository })
   const incomeService = new StaffIncomeService({ repository, env })
-  return { config, pool, repository, notifications, service, notificationService, areaService, incomeService, authenticate: createAuthenticate(config) }
+  const profileService = new StaffProfileService({ repository })
+  return { config, pool, repository, notifications, service, notificationService, areaService, incomeService, profileService, authenticate: createAuthenticate(config) }
 }

@@ -8,6 +8,9 @@ const schema = {
   users: { id: 'bigint', full_name: 'varchar', phone: 'varchar', role: 'varchar', status: 'varchar' },
   branches: { id: 'bigint', name: 'varchar', address_text: 'text', service_area: 'json', latitude: 'decimal', longitude: 'decimal', status: 'varchar' },
   employees: { id: 'bigint', user_id: 'bigint', branch_id: 'bigint', status: 'varchar', verification_status: 'varchar' },
+  skills: { id: 'bigint', name: 'varchar', description: 'text' },
+  employee_skills: { employee_id: 'bigint', skill_id: 'bigint', level: 'varchar' },
+  certificates: { id: 'bigint', employee_id: 'bigint', skill_id: 'bigint', issued_at: 'date', expires_at: 'date', verification_status: 'varchar' },
   employee_availability: { id: 'bigint', employee_id: 'bigint', starts_at: 'timestamp', ends_at: 'timestamp', status: 'varchar' },
   assignments: { id: 'bigint', booking_id: 'bigint', employee_id: 'bigint', assigned_at: 'timestamp', check_in_at: 'timestamp', check_out_at: 'timestamp', status: 'varchar' },
   bookings: { id: 'bigint', customer_id: 'bigint', scheduled_start: 'timestamp', scheduled_end: 'timestamp', address_snapshot: 'json', status: 'varchar' },
@@ -16,6 +19,7 @@ const schema = {
   booking_status_history: { id: 'bigint', booking_id: 'bigint', changed_by: 'bigint', status: 'varchar', note: 'text', created_at: 'timestamp' },
   notifications: { id: 'bigint', user_id: 'bigint', booking_id: 'bigint', content: 'text', read_at: 'timestamp', created_at: 'timestamp' },
 }
+const primaryKeys = { employee_skills: ['employee_id', 'skill_id'] }
 const unusableSessions = new WeakSet()
 const discardSession = connection => { if (unusableSessions.has(connection)) return; unusableSessions.add(connection); try { connection.destroy() } catch { /* Never release a session with unknown transaction state. */ } }
 const tables = Object.keys(schema)
@@ -104,12 +108,18 @@ export class MysqlStaffRepository {
           if (!indexed(table, column, unique)) incompatible.push(`${table}.${column}.index`)
         }
         for (const table of tables) {
-          if (!indexes.some(row => row.TABLE_NAME === table && row.INDEX_NAME === 'PRIMARY' && row.COLUMN_NAME === 'id')) incompatible.push(`${table}.primary`)
+          const columns = primaryKeys[table] || ['id']
+          if (columns.some((column, position) => !indexes.some(row => row.TABLE_NAME === table && row.INDEX_NAME === 'PRIMARY'
+            && row.COLUMN_NAME === column && Number(row.SEQ_IN_INDEX) === position + 1))
+            || indexes.filter(row => row.TABLE_NAME === table && row.INDEX_NAME === 'PRIMARY').length !== columns.length) incompatible.push(`${table}.primary`)
         }
         const [foreignKeys] = await connection.execute(`SELECT TABLE_NAME, COLUMN_NAME, REFERENCED_TABLE_NAME, REFERENCED_COLUMN_NAME
           FROM information_schema.KEY_COLUMN_USAGE WHERE TABLE_SCHEMA = DATABASE()
           AND REFERENCED_TABLE_SCHEMA = DATABASE() AND TABLE_NAME IN (${placeholders(tables)})`, tables)
-        for (const [table, column, target] of [['employees', 'user_id', 'users'], ['assignments', 'employee_id', 'employees'], ['assignments', 'booking_id', 'bookings'], ['bookings', 'customer_id', 'users'], ['booking_items', 'booking_id', 'bookings'], ['booking_items', 'service_id', 'services']]) {
+        for (const [table, column, target] of [['employees', 'user_id', 'users'], ['employee_skills', 'employee_id', 'employees'], ['employee_skills', 'skill_id', 'skills'],
+          ['certificates', 'employee_id', 'employees'], ['certificates', 'skill_id', 'skills'], ['assignments', 'employee_id', 'employees'],
+          ['assignments', 'booking_id', 'bookings'], ['bookings', 'customer_id', 'users'], ['booking_items', 'booking_id', 'bookings'],
+          ['booking_items', 'service_id', 'services']]) {
           if (!foreignKeys.some(row => row.TABLE_NAME === table && row.COLUMN_NAME === column && row.REFERENCED_TABLE_NAME === target && row.REFERENCED_COLUMN_NAME === 'id')) incompatible.push(`${table}.${column}.foreignKey`)
         }
         if (missing.length || incompatible.length) throw schemaError({ missing, incompatible })
@@ -128,6 +138,36 @@ export class MysqlStaffRepository {
         JOIN users u ON u.id = e.user_id WHERE e.user_id = ? LIMIT 1`, [userId])
       const row = rows[0]
       return row ? { ...row, id: String(row.id), userId: String(row.userId), branchId: String(row.branchId) } : null
+    })
+  }
+
+  /** Read-only profile fields for the employee resolved from the authenticated user. */
+  async findStaffProfileByEmployeeId(employeeId) {
+    return this.connection(async connection => {
+      const [rows] = await connection.execute(`SELECT e.id AS employeeId, e.user_id AS userId, e.branch_id AS branchId,
+        e.status AS employeeStatus, e.verification_status AS verificationStatus, e.experience_years AS experienceYears,
+        e.response_rate AS responseRate, u.full_name AS fullName, u.phone, u.role AS userRole, u.status AS userStatus,
+        b.name AS branchName, b.address_text AS branchAddress, b.status AS branchStatus
+        FROM employees e JOIN users u ON u.id = e.user_id
+        LEFT JOIN branches b ON b.id = e.branch_id WHERE e.id = ? LIMIT 1`, [employeeId])
+      const row = rows[0]
+      if (!row) return null
+      const profileEmployeeId = String(row.employeeId)
+      const [skillRows] = await connection.execute(`SELECT s.name, es.level FROM employee_skills es
+        JOIN skills s ON s.id = es.skill_id WHERE es.employee_id = ?
+        ORDER BY s.name, s.id LIMIT 101`, [profileEmployeeId])
+      const [certificateRows] = await connection.execute(`SELECT s.name AS skillName, c.issued_at AS issuedAt,
+        c.expires_at AS expiresAt, c.verification_status AS verificationStatus
+        FROM certificates c JOIN skills s ON s.id = c.skill_id WHERE c.employee_id = ?
+        ORDER BY c.issued_at DESC, c.id DESC LIMIT 101`, [employeeId])
+      return {
+        ...row,
+        employeeId: profileEmployeeId,
+        userId: String(row.userId),
+        branchId: String(row.branchId),
+        skills: skillRows,
+        certificates: certificateRows,
+      }
     })
   }
 

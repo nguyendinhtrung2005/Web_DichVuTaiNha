@@ -55,19 +55,23 @@ function BookingForm({ id, services, initialService, previous, draftRoute, user 
   const generatedId = useId()
   const active = services.filter((item) => item.status === "active")
   const requestedId = id
-  const [values, setValues] = useState<BookingValues>(() => restored?.values ?? ({
-    serviceId: initialService?.id || "",
-    quantity: String(previous?.quantity ?? initialService?.defaultQuantity ?? ""),
-    name: previous?.contact.name || user.name || "",
-    phone: previous?.contact.phone || user.phone || "",
-    address: previous?.contact.address || user.address || "",
-    houseType: previous?.contact.houseType || (initialService && cleaningTypeOf(initialService) === "phong-tro" ? "phong-tro" : "can-ho"),
-    area: String(previous?.contact.area ?? (initialService && serviceRequiresHouseDetails(initialService) ? cleaningTypeOf(initialService) === "phong-tro" ? 25 : 60 : "")),
-    rooms: String(previous?.contact.rooms ?? (initialService && serviceRequiresHouseDetails(initialService) ? cleaningTypeOf(initialService) === "phong-tro" ? 1 : 2 : "")),
-    floors: String(previous?.contact.floors ?? (initialService && serviceRequiresHouseDetails(initialService) ? 1 : "")),
-    hasPets: previous?.contact.hasPets || false,
-    date: "", time: "", specialRequest: previous?.specialRequest || "",
-  }))
+  const [values, setValues] = useState<BookingValues>(() => {
+    const initial = restored?.values ?? {
+      serviceId: initialService?.id || "",
+      quantity: String(previous?.quantity ?? initialService?.defaultQuantity ?? ""),
+      name: previous?.contact.name || user.name || "",
+      phone: previous?.contact.phone || user.phone || "",
+      address: previous?.contact.address || user.address || "",
+      region: previous?.contact.region ?? "",
+      houseType: previous?.contact.houseType || (initialService && cleaningTypeOf(initialService) === "phong-tro" ? "phong-tro" : "can-ho"),
+      area: String(previous?.contact.area ?? (initialService && serviceRequiresHouseDetails(initialService) ? cleaningTypeOf(initialService) === "phong-tro" ? 25 : 60 : "")),
+      rooms: String(previous?.contact.rooms ?? (initialService && serviceRequiresHouseDetails(initialService) ? cleaningTypeOf(initialService) === "phong-tro" ? 1 : 2 : "")),
+      floors: String(previous?.contact.floors ?? (initialService && serviceRequiresHouseDetails(initialService) ? 1 : "")),
+      hasPets: previous?.contact.hasPets || false,
+      date: "", time: "", specialRequest: previous?.specialRequest || "",
+    }
+    return { ...initial, region: initial.region ?? previous?.contact.region ?? "" }
+  })
   const [step, setStep] = useState(restored?.step ?? 0)
   const [errors, setErrors] = useState<BookingErrors>({})
   const [submitError, setSubmitError] = useState("")
@@ -142,7 +146,7 @@ function BookingForm({ id, services, initialService, previous, draftRoute, user 
           serviceId: currentService.id,
           expectedUnitPrice: currentService.price,
           quantity: Number(values.quantity),
-          contact: { name: values.name.trim(), phone: values.phone.trim(), address: values.address.trim(), houseType: values.houseType, ...(values.area.trim() ? { area: Number(values.area) } : {}), ...(values.rooms.trim() ? { rooms: Number(values.rooms) } : {}), ...(values.floors.trim() ? { floors: Number(values.floors) } : {}), hasPets: values.hasPets },
+          contact: { name: values.name.trim(), phone: values.phone.trim(), address: values.address.trim(), ...(values.region.trim() ? { region: values.region.trim() } : {}), houseType: values.houseType, ...(values.area.trim() ? { area: Number(values.area) } : {}), ...(values.rooms.trim() ? { rooms: Number(values.rooms) } : {}), ...(values.floors.trim() ? { floors: Number(values.floors) } : {}), hasPets: values.hasPets },
           scheduledAt: time.toISOString(),
           specialRequest: values.specialRequest.trim(),
           paymentMethod, paymentFlow,
@@ -233,6 +237,7 @@ function BookingForm({ id, services, initialService, previous, draftRoute, user 
                     <Field label="Số điện thoại" error={errors.phone}><Input id={fieldId("phone")} className="min-h-12 rounded-xl" type="tel" inputMode="tel" autoComplete="tel" maxLength={20} required value={values.phone} onChange={(event) => change("phone", event.target.value)} /></Field>
                   </div>
                   <Field label="Địa chỉ thực hiện" error={errors.address} hint="Ghi số nhà, đường, phường/xã và quận/huyện; thêm tên tòa nhà hoặc căn hộ nếu có."><Textarea id={fieldId("address")} className="min-h-24 rounded-xl" required autoComplete="street-address" maxLength={300} value={values.address} onChange={(event) => change("address", event.target.value)} /></Field>
+                  <Field label="Khu vực (quận/huyện)" error={errors.region} hint="Nhập riêng tên khu vực đã khai báo với chi nhánh để hệ thống tìm nơi phục vụ phù hợp; hệ thống không tự suy ra từ địa chỉ. Không bắt buộc."><Input id={fieldId("region")} className="min-h-12 rounded-xl" maxLength={180} value={values.region} onChange={(event) => change("region", event.target.value)} /></Field>
                   <Field label="Loại nhà" error={errors.houseType}><select id={fieldId("houseType")} className={controlClass} required value={values.houseType} onChange={(event) => change("houseType", event.target.value as HouseType)}>{Object.entries(HOUSE_TYPE_LABEL).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></Field>
                   <div className="grid min-w-0 gap-5 sm:grid-cols-3">{([["area", "Diện tích (m²)"], ["rooms", "Số phòng"], ["floors", "Số tầng"]] as const).map(([key, label]) => <Field key={key} label={label + (requireHouseDetails ? "" : " (không bắt buộc)")} error={errors[key]}><Input id={fieldId(key)} className="min-h-12 rounded-xl" type="number" inputMode={key === "area" ? "decimal" : "numeric"} min={key === "area" ? 0.01 : 1} step={key === "area" ? "any" : 1} required={requireHouseDetails} value={values[key]} onChange={(event) => change(key, event.target.value)} /></Field>)}</div>
                   <label htmlFor={fieldId("hasPets")} className="flex min-h-12 cursor-pointer items-center gap-3 rounded-xl border border-border px-4 py-3 text-sm"><input id={fieldId("hasPets")} className="size-5 shrink-0 accent-blue-600 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-ring" type="checkbox" checked={values.hasPets} onChange={(event) => change("hasPets", event.target.checked)} /><span>Nhà có thú cưng</span></label>
@@ -251,7 +256,7 @@ function BookingForm({ id, services, initialService, previous, draftRoute, user 
                 {step === 3 && <>
                   <div className="space-y-5">
                     <ReviewBlock title="Dịch vụ và số lượng" onEdit={() => goToStep(0)}><p className="m-0 font-medium text-foreground">{currentService?.name}</p><p className="m-0 mt-2 text-sm text-muted-foreground">{values.quantity} {currentService?.unit} × {formatCurrency(currentService?.price || 0)} / {currentService?.unit}</p></ReviewBlock>
-                    <ReviewBlock title="Thông tin thực hiện" onEdit={() => goToStep(1)}><p className="m-0 break-words font-medium text-foreground">{values.name} · {values.phone}</p><p className="m-0 mt-2 break-words text-sm leading-6 text-muted-foreground">{values.address}</p><p className="m-0 mt-2 text-sm leading-6 text-muted-foreground">{[HOUSE_TYPE_LABEL[values.houseType], values.area ? values.area + " m²" : "", values.rooms ? values.rooms + " phòng" : "", values.floors ? values.floors + " tầng" : "", values.hasPets ? "Có thú cưng" : ""].filter(Boolean).join(" · ")}</p></ReviewBlock>
+                    <ReviewBlock title="Thông tin thực hiện" onEdit={() => goToStep(1)}><p className="m-0 break-words font-medium text-foreground">{values.name} · {values.phone}</p><p className="m-0 mt-2 break-words text-sm leading-6 text-muted-foreground">{values.address}</p>{values.region.trim() && <p className="m-0 mt-2 text-sm text-muted-foreground">Khu vực: {values.region}</p>}<p className="m-0 mt-2 text-sm leading-6 text-muted-foreground">{[HOUSE_TYPE_LABEL[values.houseType], values.area ? values.area + " m²" : "", values.rooms ? values.rooms + " phòng" : "", values.floors ? values.floors + " tầng" : "", values.hasPets ? "Có thú cưng" : ""].filter(Boolean).join(" · ")}</p></ReviewBlock>
                     <ReviewBlock title="Thời gian đề xuất và ghi chú" onEdit={() => goToStep(2)}><p className="m-0 font-medium text-foreground">{scheduled ? new Intl.DateTimeFormat("vi-VN", { timeZone: "Asia/Ho_Chi_Minh", dateStyle: "full", timeStyle: "short" }).format(scheduled) : "Chưa chọn thời gian"}</p><p className="m-0 mt-2 whitespace-pre-wrap break-words text-sm leading-6 text-muted-foreground">{values.specialRequest || "Không có ghi chú thêm."}</p></ReviewBlock>
                   </div>
                   <CheckoutPayment value={paymentMethod} onChange={setPaymentMethod} onReady={paymentReadiness} disabled={saving || uncertainSubmission} />

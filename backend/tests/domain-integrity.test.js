@@ -49,13 +49,97 @@ test('Order repository rolls back the entire booking on an item insert failure (
       throw new Error('Unexpected query in fault-injection test');
     },
   };
-  const repository = createOrderRepository({ async getConnection() { return connection; } });
+  const repository = createOrderRepository({
+    async execute(sql) {
+      if (sql.includes('information_schema')) return [[{ present: 0 }]];
+      throw new Error('Unexpected schema query');
+    },
+    async getConnection() { return connection; },
+  });
   const payload = { ...input(), specialRequest: "'); DROP TABLE users; --" };
   await assert.rejects(repository.create('1', payload, service, '1'), (error) => error === failure);
   assert.deepEqual(actions, { begin: 1, commit: 0, rollback: 1, release: 1 });
   assert.equal(calls.length, 2);
   assert.ok(!calls[0].sql.includes(payload.specialRequest));
   assert.equal(JSON.parse(calls[0].parameters[2]).specialRequest, payload.specialRequest);
+});
+
+test('eligible Customer booking is automatically assigned and audited when migration 006 is ready', async () => {
+  const events = [];
+  const request = input();
+  const savedItem = {
+    id: '201', booking_id: '102', service_id: '1', service_name_snapshot: service.name,
+    service_category_snapshot: service.categoryName, quantity: 1, unit_price: 125000, unit_snapshot: service.unit,
+  };
+  const createdHistory = {
+    booking_id: '102', changed_by: '1', status: 'PENDING',
+    note: JSON.stringify({ version: 1, type: 'CUSTOMER_ORDER_CREATED' }), created_at: new Date(request.scheduledAt),
+  };
+  const saved = {
+    id: '102',
+    customer_id: '1',
+    branch_id: '1',
+    address_snapshot: JSON.stringify({ version: 1, contact: { ...request.contact, region: 'Cầu Giấy' }, specialRequest: '' }),
+    scheduled_start: new Date(request.scheduledAt),
+    scheduled_end: new Date(new Date(request.scheduledAt).getTime() + 120 * 60000),
+    total_amount: '125000.00',
+    status: 'CONFIRMED',
+    decision_state: 'AUTO_CONFIRMED',
+    decision_source: 'SYSTEM',
+    decision_reason: 'Auto assigned',
+    duration_minutes: 120,
+  };
+  const connection = {
+    async query(sql) { events.push(sql); },
+    async beginTransaction() { events.push('BEGIN'); },
+    async commit() { events.push('COMMIT'); },
+    async rollback() { events.push('ROLLBACK'); },
+    release() { events.push('RELEASE'); },
+    async execute(sql, params = []) {
+      events.push({ sql, params });
+      if (sql.includes('FROM branch_service_areas')) return [[{ id: '1', status: 'ACTIVE' }]];
+      if (sql.includes('FROM branch_services')) return [[{ is_active: 1 }]];
+      if (sql.includes('FROM service_auto_assignment_config')) return [[{ skills_verified: 1 }]];
+      if (sql.includes('FROM employees e') && sql.includes('NOT EXISTS')) return [[{ id: '9' }]];
+      if (sql.includes('COUNT(DISTINCT employee_id)')) return [[{ configured: 1 }]];
+      if (sql.includes('FROM employees e') && sql.includes('FOR UPDATE')) return [[{ id: '9' }]];
+      if (sql.includes('INSERT INTO bookings')) return [{ insertId: '102' }];
+      if (sql.includes('INSERT INTO booking_items')) return [{ insertId: '201' }];
+      if (sql.includes('INSERT INTO assignments')) return [{ insertId: '301' }];
+      if (sql.includes('INSERT INTO booking_decision_history')) return [{ insertId: '401' }];
+      if (sql.includes('INSERT INTO booking_status_history')) return [{ insertId: '501' }];
+      if (sql.includes('SELECT bookings.*')) return [[saved]];
+      if (sql.includes('FROM booking_items')) return [[savedItem]];
+      if (sql.includes('FROM booking_status_history')) return [[
+        createdHistory,
+        { ...createdHistory, status: 'CONFIRMED', note: JSON.stringify({ version: 1, type: 'AUTO_BOOKING_DECISION', decisionState: 'AUTO_CONFIRMED', reason: 'Auto assigned' }) },
+      ]];
+      throw new Error('Unexpected automation query: ' + sql);
+    },
+  };
+  const pool = {
+    async execute(sql, params = []) {
+      if (sql.includes('information_schema.tables')) return [[{ present: 5 }]];
+      if (sql.includes('information_schema.columns')) {
+        return [[{ present: params.length ? params.length - 1 : 4 }]];
+      }
+      throw new Error('Unexpected schema query: ' + sql);
+    },
+    async getConnection() { return connection; },
+  };
+  const repository = createOrderRepository(pool);
+  const result = await repository.create(
+    '1', { ...request, contact: { ...request.contact, region: 'Cầu Giấy' } }, service, '2',
+  );
+  assert.equal(result.status, 'confirmed');
+  assert.equal(result.branchId, '1');
+  assert.equal(result.decisionState, 'AUTO_CONFIRMED');
+  assert.equal(result.staffId, '9');
+  assert.equal(result.jobStatus, 'waiting');
+  assert.ok(events.some((event) => typeof event === 'object' && event.sql.includes('INSERT INTO assignments') && event.params[1] === '9'));
+  assert.ok(events.some((event) => typeof event === 'object' && event.sql.includes('INSERT INTO booking_decision_history')));
+  assert.ok(events.includes('COMMIT'));
+  assert.ok(!events.includes('ROLLBACK'));
 });
 
 test('Order amount and TIMESTAMP overflow are rejected before acquiring a write connection', async () => {

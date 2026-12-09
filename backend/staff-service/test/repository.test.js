@@ -140,14 +140,14 @@ test('schema check fails safely on missing/incompatible schema; no DDL is issued
 
 test('schema metadata from the original DDL is accepted; incompatible defaults/indexes/FKs/versions are rejected', async () => {
   const ddl = await readFile(new URL('../../../databases/schema.sql', import.meta.url), 'utf8')
-  const names = ['users', 'branches', 'employees', 'employee_availability', 'assignments', 'bookings', 'booking_items', 'services', 'booking_status_history', 'notifications']
+  const names = ['users', 'branches', 'employees', 'skills', 'employee_skills', 'certificates', 'employee_availability', 'assignments', 'bookings', 'booking_items', 'services', 'booking_status_history', 'notifications']
   const columns = [], indexes = [], foreignKeys = [], engines = []
   for (const match of ddl.matchAll(/CREATE TABLE (\w+) \(([\s\S]*?)\) ENGINE=(\w+)/g)) {
     const [, table, body, engine] = match
     if (!names.includes(table)) continue
     engines.push({ TABLE_NAME: table, ENGINE: engine })
     for (const line of body.split('\n').map(value => value.trim())) {
-      const column = /^(\w+)\s+(BIGINT|VARCHAR|TIMESTAMP|DECIMAL|JSON|TEXT)\b(.*)$/i.exec(line)
+      const column = /^(\w+)\s+(BIGINT|VARCHAR|TIMESTAMP|DECIMAL|JSON|TEXT|DATE)\b(.*)$/i.exec(line)
       if (column) columns.push({ TABLE_NAME: table, COLUMN_NAME: column[1], DATA_TYPE: column[2].toLowerCase(), IS_NULLABLE: /NOT NULL/.test(column[3]) ? 'NO' : 'YES', COLUMN_DEFAULT: /DEFAULT '([^']+)'/.exec(column[3])?.[1] || null })
       const index = /^(PRIMARY KEY|UNIQUE KEY (\w+)|KEY (\w+)) \(([^)]+)\)/.exec(line)
       if (index) index[4].split(',').forEach((name, position) => indexes.push({ TABLE_NAME: table, INDEX_NAME: index[1] === 'PRIMARY KEY' ? 'PRIMARY' : index[2] || index[3], NON_UNIQUE: index[1].startsWith('KEY ') ? 1 : 0, COLUMN_NAME: name.trim(), SEQ_IN_INDEX: position + 1 }))

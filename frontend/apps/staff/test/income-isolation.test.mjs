@@ -54,6 +54,8 @@ test('income UI production cannot display illustrative amounts or demo controls 
   assert.match(html, /Thu nhập chưa khả dụng/)
   assert.match(html, /Chính sách tiền công và quy trình chi trả chính thức chưa được cung cấp/)
   assert.match(html, /Không dùng giá đơn dịch vụ để ước tính lương/)
+  assert.match(html, /Báo cáo công việc \(CSV\)/)
+  assert.match(html, /href="\/thanh-tich"/)
   assert.doesNotMatch(html, /data-staff-income-total|data-staff-income-assignment-id|data-staff-income-remote|60\.000|DỮ LIỆU MINH HỌA/)
 })
 test('income UI disabled demo stays unavailable and never claims zero real earnings', () => {

@@ -7,6 +7,8 @@ const PAGE_SIZE = 100
 /** 5 pages = 500 assignments; a wider range must be narrowed instead of silently truncated. */
 const MAX_PAGES = 5
 const MAX_BODY = 2_097_152
+export type StaffWorkReportAssignment = Pick<RemoteStaffJob, "assignmentId" | "status" | "scheduledAt" | "expectedEndAt" | "durationMinutes" | "checkInAt" | "checkOutAt">
+export type StaffPerformanceReport = { summary: StaffPerformance; assignments: StaffWorkReportAssignment[] }
 
 function scheduleQuery(range: StaffStatisticsRange, page: number): StaffScheduleQuery {
   return { from: range.from, to: range.to, status: "", page, pageSize: PAGE_SIZE, sort: "asc", view: "list", anchor: range.from }
@@ -42,7 +44,7 @@ async function readBody(response: Response): Promise<unknown> {
  * a changed total or a range above 500 rows fails explicitly instead of producing
  * a partial "rate".
  */
-export async function readStaffPerformance(range: StaffStatisticsRange, signal: AbortSignal, fetchImpl: typeof fetch = fetch): Promise<StaffPerformance> {
+export async function readStaffPerformanceReport(range: StaffStatisticsRange, signal: AbortSignal, fetchImpl: typeof fetch = fetch): Promise<StaffPerformanceReport> {
   if (validateScheduleRange(range.from, range.to)) throw new StaffStatisticRequestError(400, "INVALID_RANGE")
   const jobs: RemoteStaffJob[] = []
   const seen = new Set<string>()
@@ -70,8 +72,38 @@ export async function readStaffPerformance(range: StaffStatisticsRange, signal: 
   // on scheduled_start in the selected Vietnam dates, not every overlap.
   const start = Date.parse(range.from + "T00:00:00+07:00")
   const end = Date.parse(range.to + "T00:00:00+07:00") + 86_400_000
-  return summarizeStaffPerformance(jobs.filter(job => job.scheduledAt !== null
-    && Date.parse(job.scheduledAt) >= start && Date.parse(job.scheduledAt) < end))
+  const assignments = jobs.filter(job => job.scheduledAt !== null
+    && Date.parse(job.scheduledAt) >= start && Date.parse(job.scheduledAt) < end)
+  return {
+    summary: summarizeStaffPerformance(assignments),
+    assignments: assignments.map(job => ({
+      assignmentId: job.assignmentId,
+      status: job.status,
+      scheduledAt: job.scheduledAt,
+      expectedEndAt: job.expectedEndAt,
+      durationMinutes: job.durationMinutes,
+      checkInAt: job.checkInAt,
+      checkOutAt: job.checkOutAt,
+    })),
+  }
+}
+
+export async function readStaffPerformance(range: StaffStatisticsRange, signal: AbortSignal, fetchImpl: typeof fetch = fetch): Promise<StaffPerformance> {
+  return (await readStaffPerformanceReport(range, signal, fetchImpl)).summary
+}
+
+const csvCell = (value: string | number | null) => {
+  const text = value === null ? "" : String(value)
+  const safe = /^[\t\r ]*[=+\-@]/.test(text) ? "'" + text : text
+  return '"' + safe.replace(/"/g, '""') + '"'
+}
+
+export function staffWorkReportCsv(assignments: StaffWorkReportAssignment[]): string {
+  const rows = [
+    ["Mã phân công", "Trạng thái", "Bắt đầu lịch hẹn (UTC)", "Kết thúc dự kiến (UTC)", "Thời lượng dự kiến (phút)", "Giờ nhận việc (UTC)", "Giờ hoàn tất (UTC)"],
+    ...assignments.map(job => [job.assignmentId, job.status, job.scheduledAt, job.expectedEndAt, job.durationMinutes, job.checkInAt, job.checkOutAt]),
+  ]
+  return "\uFEFF" + rows.map(row => row.map(csvCell).join(",")).join("\r\n") + "\r\n"
 }
 
 /** Explicit, non-destructive messages for the two consistency failures. */

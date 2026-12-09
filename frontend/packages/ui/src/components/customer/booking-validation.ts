@@ -10,6 +10,7 @@ export interface BookingValues {
   name: string
   phone: string
   address: string
+  region: string
   houseType: HouseType
   area: string
   rooms: string
@@ -53,6 +54,8 @@ export function validateBookingStep(step: number, values: BookingValues, service
     const address = values.address.trim()
     if (!address) errors.address = "Vui lòng nhập địa chỉ thực hiện dịch vụ."
     else if (address.length < 8 || address.length > 300) errors.address = "Địa chỉ cần từ 8 đến 300 ký tự, gồm số nhà và đường hoặc khu vực."
+    const region = (values.region ?? "").trim()
+    if (region && (region.length < 2 || region.length > 180)) errors.region = "Khu vực cần từ 2 đến 180 ký tự."
     if (!Object.prototype.hasOwnProperty.call(HOUSE_TYPE_LABEL, values.houseType)) errors.houseType = "Vui lòng chọn loại nhà hợp lệ."
     for (const [key, label] of [["area", "Diện tích"], ["rooms", "Số phòng"], ["floors", "Số tầng"]] as const) {
       if (!values[key].trim() && (!service || !serviceRequiresHouseDetails(service))) continue
@@ -77,6 +80,6 @@ export function validateBookingStep(step: number, values: BookingValues, service
 
 export function firstInvalidBookingStep(errors: BookingErrors) {
   if (errors.serviceId || errors.quantity) return 0
-  if (errors.name || errors.phone || errors.address || errors.houseType || errors.area || errors.rooms || errors.floors) return 1
+  if (errors.name || errors.phone || errors.address || errors.region || errors.houseType || errors.area || errors.rooms || errors.floors) return 1
   return 2
 }
