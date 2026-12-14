@@ -119,7 +119,7 @@ return (
   </Context.Provider>
 )}
 function CustomerLayout({route,user,onLogout,children}:{route:string;user:ReturnType<typeof useCurrentUser>;onLogout:()=>void;children:React.ReactNode}){
-  return <div className="ch-app customer min-h-screen bg-white"><SiteHeader route={route} user={user} onLogout={onLogout}/><main id="noi-dung-chinh" tabIndex={-1} className="min-h-[50vh] outline-none">{children}</main><SiteFooter/></div>
+  return <div className="ch-app customer ch-b-app min-h-screen bg-[var(--ch-surface)]"><SiteHeader route={route} user={user} onLogout={onLogout}/><main id="noi-dung-chinh" tabIndex={-1} className="min-h-[50vh] outline-none">{children}</main><SiteFooter/></div>
 }
 function AccessRedirect({href}:{href:string}) {
   const router=useRouter()

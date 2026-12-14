@@ -1,0 +1,366 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<title>CleanHome - Hướng B Tin cậy</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<style>
+*{box-sizing:border-box}
+body{margin:0;font-family:'Be Vietnam Pro',system-ui,sans-serif;color:#16263e;background:#fff}
+a{color:#1d4ed8}a:hover{color:#1e40af}
+:focus-visible{outline:3px solid #60a5fa;outline-offset:2px}
+@keyframes fadeup{from{opacity:0;transform:translateY(26px)}to{opacity:1;transform:none}}
+@keyframes draw{from{background-size:0 .22em}to{background-size:100% .22em}}
+@keyframes marq{from{transform:translateX(0)}to{transform:translateX(-50%)}}
+@keyframes sweep{0%{background-position:-60% 0}100%{background-position:160% 0}}
+@keyframes pickm{0%,17%{top:0}20%,37%{top:64px}40%,57%{top:128px}60%,77%{top:192px}80%,97%{top:256px}100%{top:0}}
+@keyframes pickf{0%,17%{height:32px}20%,37%{height:96px}40%,57%{height:160px}60%,77%{height:224px}80%,97%{height:288px}100%{height:32px}}
+@keyframes blink{0%,100%{opacity:1}50%{opacity:.35}}
+@keyframes spin{to{transform:rotate(360deg)}}
+.fu{animation:fadeup .9s cubic-bezier(.2,.7,.2,1) both}
+.ul{background-image:linear-gradient(#93c5fd,#93c5fd);background-repeat:no-repeat;background-position:0 92%;background-size:100% .22em;animation:draw 1.1s .5s cubic-bezier(.2,.7,.2,1) both}
+.marq{display:flex;width:max-content;animation:marq 40s linear infinite}
+.sweep{height:2px;background-color:#2a3b5e;background-image:linear-gradient(90deg,transparent,#60a5fa,transparent);background-size:40% 100%;background-repeat:no-repeat;animation:sweep 4.5s ease-in-out infinite}
+.pm{position:absolute;left:0;right:0;height:64px;border-radius:14px;background:#eaf1ff;border:1.5px solid #bfdbfe;animation:pickm 15s ease-in-out infinite}
+.pf{position:absolute;left:0;top:0;width:4px;border-radius:4px;background:#2563eb;animation:pickf 15s ease-in-out infinite}
+.live{animation:blink 1.6s ease-in-out infinite}
+.spin{animation:spin 14s linear infinite}
+.row{display:grid;grid-template-columns:72px minmax(0,1fr) auto 52px;align-items:center;gap:24px;padding:26px 20px;border-top:1.5px solid #dbe2ee;text-decoration:none;color:#16263e;transition:background .3s,padding .3s}
+.row:hover{background:#f1f6ff;padding-left:32px}
+.row:hover .rn{color:#2563eb}
+.row:hover .ra{background:#2563eb;color:#fff;border-color:#2563eb;transform:rotate(-45deg)}
+.rn{font-weight:700;font-size:15px;color:#526077;letter-spacing:.08em;transition:color .3s}
+.ra{width:48px;height:48px;border-radius:50%;border:1.5px solid #8392a8;display:flex;align-items:center;justify-content:center;color:#16263e;transition:transform .35s,background .3s,color .3s,border-color .3s}
+.btnp{transition:transform .2s,background .2s,box-shadow .2s}
+.btnp:hover{background:#1d4ed8;color:#fff;transform:translateY(-2px);box-shadow:0 12px 26px #2563eb55}
+.btng{transition:background .2s,border-color .2s,color .2s}
+.btng:hover{background:#16263e;color:#fff;border-color:#16263e}
+.nl{transition:color .2s,background .2s}
+.nl:hover{color:#1d4ed8;background:#eef4ff}
+.cm{transition:transform .35s}
+.cmc:hover .cm{transform:translateY(-6px)}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+@media (max-width:760px){.row{grid-template-columns:44px minmax(0,1fr) 44px}.row .rp{display:none}}
+</style>
+</helmet>
+<div id="top" style="width:100%;position:relative;overflow-x:hidden;background:#fff;color:#16263e;font-family:'Be Vietnam Pro',system-ui,sans-serif">
+
+<!-- NAV -->
+<header style="background:#fff;border-bottom:1.5px solid #dbe2ee">
+<div style="max-width:1240px;margin:0 auto;padding:14px 32px;min-height:76px;display:flex;align-items:center;justify-content:space-between;gap:24px;flex-wrap:wrap">
+<a href="#top" style="display:flex;align-items:center;gap:10px;text-decoration:none;color:#16263e;font-weight:800;font-size:22px;letter-spacing:-0.01em">
+<span style="width:38px;height:38px;border-radius:10px;background:#16263e;color:#fff;display:flex;align-items:center;justify-content:center"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9.937 15.5A2 2 0 0 0 8.5 14.063l-6.135-1.582a.5.5 0 0 1 0-.962L8.5 9.936A2 2 0 0 0 9.937 8.5l1.582-6.135a.5.5 0 0 1 .963 0L14.063 8.5A2 2 0 0 0 15.5 9.937l6.135 1.581a.5.5 0 0 1 0 .964L15.5 14.063a2 2 0 0 0-1.437 1.437l-1.582 6.135a.5.5 0 0 1-.963 0z"/></svg></span>
+CleanHome
+</a>
+<nav aria-label="Điều hướng chính" style="display:flex;align-items:center;gap:2px;flex-wrap:wrap">
+<a class="nl" href="#dich-vu" style="padding:10px 14px;border-radius:8px;text-decoration:none;color:#334155;font-weight:600;font-size:15px">Dịch vụ</a>
+<a class="nl" href="#quy-trinh" style="padding:10px 14px;border-radius:8px;text-decoration:none;color:#334155;font-weight:600;font-size:15px">Quy trình</a>
+<a class="nl" href="#cam-ket" style="padding:10px 14px;border-radius:8px;text-decoration:none;color:#334155;font-weight:600;font-size:15px">Cam kết</a>
+<a class="nl" href="#quy-trinh" style="padding:10px 14px;border-radius:8px;text-decoration:none;color:#334155;font-weight:600;font-size:15px">Đơn của tôi</a>
+</nav>
+<div style="display:flex;align-items:center;gap:12px">
+<a class="nl" href="#top" style="padding:10px 14px;border-radius:8px;text-decoration:none;color:#16263e;font-weight:600;font-size:15px">Đăng nhập</a>
+<a class="btnp" href="#dich-vu" style="padding:12px 20px;border-radius:10px;text-decoration:none;color:#fff;font-weight:700;font-size:15px;background:#2563eb">Đặt dịch vụ</a>
+</div>
+</div>
+</header>
+
+<!-- HERO -->
+<section style="background:linear-gradient(180deg,#f4f8ff 0%,#fff 100%)">
+<div style="max-width:1240px;margin:0 auto;padding:72px 32px 96px;display:flex;flex-wrap:wrap;align-items:center;gap:56px">
+<div class="fu" style="flex:1 1 560px;min-width:0">
+<div style="display:flex;align-items:center;gap:10px;font-size:13px;font-weight:700;letter-spacing:.12em;text-transform:uppercase;color:#1d4ed8">
+<span style="width:28px;height:2px;background:#2563eb"></span>Dịch vụ gia đình tại nhà
+</div>
+<h1 style="margin:20px 0 0;font-size:60px;line-height:1.06;font-weight:800;letter-spacing:-0.035em"><span style="display:block">Dịch vụ tại nhà,</span><span style="display:block"><span class="ul">rõ ràng</span> từng bước.</span></h1>
+<p style="margin:24px 0 0;max-width:540px;font-size:19px;line-height:1.6;color:#4b5b73">Xem giá và phạm vi công việc trước khi đặt, chọn lịch phù hợp và theo dõi đơn của bạn từ lúc gửi yêu cầu đến khi hoàn thành.</p>
+<div style="margin-top:36px;display:flex;flex-wrap:wrap;gap:14px">
+<a class="btnp" href="#dich-vu" style="height:56px;padding:0 28px;border-radius:12px;background:#2563eb;color:#fff;text-decoration:none;font-weight:700;font-size:17px;display:inline-flex;align-items:center;gap:10px">Đặt dịch vụ <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg></a>
+<a class="btng" href="#dich-vu" style="height:56px;padding:0 28px;border-radius:12px;background:#fff;color:#16263e;border:1.5px solid #8392a8;text-decoration:none;font-weight:700;font-size:17px;display:inline-flex;align-items:center">Xem bảng dịch vụ</a>
+</div>
+<ul style="list-style:none;margin:44px 0 0;padding:0;display:flex;flex-wrap:wrap;gap:16px 32px;font-size:15px;font-weight:600;color:#334155">
+<li style="display:flex;align-items:center;gap:10px"><span style="color:#2563eb;display:flex"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg></span>Báo giá trước khi đặt</li>
+<li style="display:flex;align-items:center;gap:10px"><span style="color:#2563eb;display:flex"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg></span>Theo dõi từng bước</li>
+<li style="display:flex;align-items:center;gap:10px"><span style="color:#2563eb;display:flex"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg></span>Đánh giá sau dịch vụ</li>
+</ul>
+</div>
+
+<div class="fu" style="animation-delay:.2s;flex:1 1 420px;min-width:0;max-width:500px;margin:0 auto">
+<form style="position:relative;overflow:hidden;background:#0f1f3d;color:#fff;border-radius:28px;padding:32px;box-shadow:0 30px 70px #0f1f3d40" action="#dich-vu">
+<svg class="spin" aria-hidden="true" style="position:absolute;right:-60px;top:-60px;opacity:.16" width="220" height="220" viewBox="0 0 24 24" fill="none" stroke="#93c5fd" stroke-width="0.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9.937 15.5A2 2 0 0 0 8.5 14.063l-6.135-1.582a.5.5 0 0 1 0-.962L8.5 9.936A2 2 0 0 0 9.937 8.5l1.582-6.135a.5.5 0 0 1 .963 0L14.063 8.5A2 2 0 0 0 15.5 9.937l6.135 1.581a.5.5 0 0 1 0 .964L15.5 14.063a2 2 0 0 0-1.437 1.437l-1.582 6.135a.5.5 0 0 1-.963 0z"/></svg>
+<div style="position:relative">
+<div style="display:flex;align-items:center;justify-content:space-between;gap:12px">
+<h2 style="margin:0;font-size:22px;font-weight:700">Đặt lịch nhanh</h2>
+<span style="display:inline-flex;align-items:center;gap:8px;font-size:13px;font-weight:600;color:#c7d4ec"><span class="live" style="width:8px;height:8px;border-radius:50%;background:#34d399"></span>Bước 2/4</span>
+</div>
+<div style="margin-top:16px;display:flex;gap:6px" aria-hidden="true">
+<span style="flex:1;height:6px;border-radius:3px;background:#60a5fa"></span>
+<span style="flex:1;height:6px;border-radius:3px;background:#60a5fa"></span>
+<span style="flex:1;height:6px;border-radius:3px;background:#2a3b5e"></span>
+<span style="flex:1;height:6px;border-radius:3px;background:#2a3b5e"></span>
+</div>
+<div style="margin-top:6px;font-size:13px;color:#c7d4ec">Thông tin nhà ở</div>
+
+<div style="margin-top:24px;display:flex;flex-direction:column;gap:16px">
+<div style="display:flex;flex-direction:column;gap:6px">
+<label for="b-dv" style="font-size:13px;font-weight:600;color:#c7d4ec">Dịch vụ</label>
+<select id="b-dv" style="height:50px;border:0;border-radius:12px;padding:0 14px;font:500 15px 'Be Vietnam Pro',sans-serif;color:#16263e;background:#fff">
+<option>Dọn dẹp nhà theo giờ</option>
+<option>Tổng vệ sinh</option>
+<option>Vệ sinh máy lạnh</option>
+</select>
+</div>
+<div style="display:flex;flex-wrap:wrap;gap:16px">
+<div style="flex:1 1 140px;display:flex;flex-direction:column;gap:6px">
+<label for="b-nha" style="font-size:13px;font-weight:600;color:#c7d4ec">Loại nhà</label>
+<select id="b-nha" style="height:50px;border:0;border-radius:12px;padding:0 14px;font:500 15px 'Be Vietnam Pro',sans-serif;color:#16263e;background:#fff">
+<option>Căn hộ</option>
+<option>Nhà phố</option>
+<option>Biệt thự</option>
+</select>
+</div>
+<div style="flex:1 1 140px;display:flex;flex-direction:column;gap:6px">
+<label for="b-dt" style="font-size:13px;font-weight:600;color:#c7d4ec">Diện tích (m2)</label>
+<input id="b-dt" type="number" value="70" style="height:50px;border:0;border-radius:12px;padding:0 14px;font:500 15px 'Be Vietnam Pro',sans-serif;color:#16263e;background:#fff">
+</div>
+</div>
+<div style="display:flex;flex-direction:column;gap:6px">
+<label for="b-dc" style="font-size:13px;font-weight:600;color:#c7d4ec">Địa chỉ</label>
+<input id="b-dc" type="text" placeholder="Số nhà, đường, phường, quận" style="height:50px;border:0;border-radius:12px;padding:0 14px;font:500 15px 'Be Vietnam Pro',sans-serif;color:#16263e;background:#fff">
+</div>
+</div>
+
+<div style="margin-top:22px;padding-top:18px;border-top:1.5px solid #2a3b5e;display:flex;align-items:center;justify-content:space-between;gap:12px">
+<div><div style="font-size:13px;color:#c7d4ec">Dự kiến</div><div style="font-size:20px;font-weight:700">Từ [Giá]</div></div>
+<a class="btnp" href="#dich-vu" style="height:52px;padding:0 24px;border-radius:12px;background:#2563eb;color:#fff;text-decoration:none;font-weight:700;font-size:16px;display:inline-flex;align-items:center;gap:8px">Tiếp tục <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg></a>
+</div>
+</div>
+</form>
+</div>
+</div>
+</section>
+
+<!-- TICKER -->
+<div aria-hidden="true" style="background:#2563eb;color:#fff;overflow:hidden;border-top:1.5px solid #1d4ed8;border-bottom:1.5px solid #1d4ed8">
+<div class="marq">
+<div style="display:flex;align-items:center;flex:none;height:64px;font-size:15px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;white-space:nowrap">
+<span style="padding:0 28px">Dọn dẹp nhà theo giờ</span><span style="display:flex"><svg width="14" height="14" viewBox="0 0 24 24" fill="#fff"><path d="M12 2l2.4 7.6L22 12l-7.6 2.4L12 22l-2.4-7.6L2 12l7.6-2.4z"/></svg></span>
+<span style="padding:0 28px">Tổng vệ sinh</span><span style="display:flex"><svg width="14" height="14" viewBox="0 0 24 24" fill="#fff"><path d="M12 2l2.4 7.6L22 12l-7.6 2.4L12 22l-2.4-7.6L2 12l7.6-2.4z"/></svg></span>
+<span style="padding:0 28px">Vệ sinh máy lạnh</span><span style="display:flex"><svg width="14" height="14" viewBox="0 0 24 24" fill="#fff"><path d="M12 2l2.4 7.6L22 12l-7.6 2.4L12 22l-2.4-7.6L2 12l7.6-2.4z"/></svg></span>
+<span style="padding:0 28px">Sofa, nệm, rèm</span><span style="display:flex"><svg width="14" height="14" viewBox="0 0 24 24" fill="#fff"><path d="M12 2l2.4 7.6L22 12l-7.6 2.4L12 22l-2.4-7.6L2 12l7.6-2.4z"/></svg></span>
+<span style="padding:0 28px">Bếp và tủ lạnh</span><span style="display:flex"><svg width="14" height="14" viewBox="0 0 24 24" fill="#fff"><path d="M12 2l2.4 7.6L22 12l-7.6 2.4L12 22l-2.4-7.6L2 12l7.6-2.4z"/></svg></span>
+<span style="padding:0 28px">Dọn nhà chuyển đến, chuyển đi</span><span style="display:flex"><svg width="14" height="14" viewBox="0 0 24 24" fill="#fff"><path d="M12 2l2.4 7.6L22 12l-7.6 2.4L12 22l-2.4-7.6L2 12l7.6-2.4z"/></svg></span>
+</div>
+<div style="display:flex;align-items:center;flex:none;height:64px;font-size:15px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;white-space:nowrap">
+<span style="padding:0 28px">Dọn dẹp nhà theo giờ</span><span style="display:flex"><svg width="14" height="14" viewBox="0 0 24 24" fill="#fff"><path d="M12 2l2.4 7.6L22 12l-7.6 2.4L12 22l-2.4-7.6L2 12l7.6-2.4z"/></svg></span>
+<span style="padding:0 28px">Tổng vệ sinh</span><span style="display:flex"><svg width="14" height="14" viewBox="0 0 24 24" fill="#fff"><path d="M12 2l2.4 7.6L22 12l-7.6 2.4L12 22l-2.4-7.6L2 12l7.6-2.4z"/></svg></span>
+<span style="padding:0 28px">Vệ sinh máy lạnh</span><span style="display:flex"><svg width="14" height="14" viewBox="0 0 24 24" fill="#fff"><path d="M12 2l2.4 7.6L22 12l-7.6 2.4L12 22l-2.4-7.6L2 12l7.6-2.4z"/></svg></span>
+<span style="padding:0 28px">Sofa, nệm, rèm</span><span style="display:flex"><svg width="14" height="14" viewBox="0 0 24 24" fill="#fff"><path d="M12 2l2.4 7.6L22 12l-7.6 2.4L12 22l-2.4-7.6L2 12l7.6-2.4z"/></svg></span>
+<span style="padding:0 28px">Bếp và tủ lạnh</span><span style="display:flex"><svg width="14" height="14" viewBox="0 0 24 24" fill="#fff"><path d="M12 2l2.4 7.6L22 12l-7.6 2.4L12 22l-2.4-7.6L2 12l7.6-2.4z"/></svg></span>
+<span style="padding:0 28px">Dọn nhà chuyển đến, chuyển đi</span><span style="display:flex"><svg width="14" height="14" viewBox="0 0 24 24" fill="#fff"><path d="M12 2l2.4 7.6L22 12l-7.6 2.4L12 22l-2.4-7.6L2 12l7.6-2.4z"/></svg></span>
+</div>
+</div>
+</div>
+
+<!-- CAM KET -->
+<section id="cam-ket" style="background:#0f1f3d;color:#fff;padding:96px 0">
+<div style="max-width:1240px;margin:0 auto;padding:0 32px">
+<div style="display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:24px">
+<div style="flex:1 1 520px">
+<div style="font-size:13px;font-weight:700;letter-spacing:.12em;text-transform:uppercase;color:#93c5fd">Cam kết trải nghiệm</div>
+<h2 style="margin:14px 0 0;font-size:44px;line-height:1.12;font-weight:800;letter-spacing:-0.025em">Bốn nguyên tắc cho mỗi đơn dịch vụ</h2>
+</div>
+<p style="flex:1 1 360px;max-width:420px;margin:0;font-size:17px;line-height:1.6;color:#c7d4ec">Thiết kế xoay quanh một điều: bạn luôn biết chuyện gì đang diễn ra với đơn của mình.</p>
+</div>
+<div style="margin-top:56px;display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:32px">
+
+<div class="cmc" style="padding-top:28px;position:relative">
+<div class="sweep" aria-hidden="true" style="position:absolute;left:0;right:0;top:0"></div>
+<div class="cm" style="font-size:56px;font-weight:800;line-height:1;color:#60a5fa;letter-spacing:-0.03em">01</div>
+<h3 style="margin:20px 0 0;font-size:21px;font-weight:700">Báo giá rõ ràng</h3>
+<p style="margin:10px 0 0;font-size:16px;line-height:1.6;color:#c7d4ec">Xem giá và phạm vi công việc trước khi gửi yêu cầu.</p>
+</div>
+
+<div class="cmc" style="padding-top:28px;position:relative">
+<div class="sweep" aria-hidden="true" style="position:absolute;left:0;right:0;top:0;animation-delay:-1.1s"></div>
+<div class="cm" style="font-size:56px;font-weight:800;line-height:1;color:#60a5fa;letter-spacing:-0.03em">02</div>
+<h3 style="margin:20px 0 0;font-size:21px;font-weight:700">Theo dõi từng bước</h3>
+<p style="margin:10px 0 0;font-size:16px;line-height:1.6;color:#c7d4ec">Trạng thái đơn hiển thị theo dòng thời gian dễ hiểu.</p>
+</div>
+
+<div class="cmc" style="padding-top:28px;position:relative">
+<div class="sweep" aria-hidden="true" style="position:absolute;left:0;right:0;top:0;animation-delay:-2.2s"></div>
+<div class="cm" style="font-size:56px;font-weight:800;line-height:1;color:#60a5fa;letter-spacing:-0.03em">03</div>
+<h3 style="margin:20px 0 0;font-size:21px;font-weight:700">Đánh giá minh bạch</h3>
+<p style="margin:10px 0 0;font-size:16px;line-height:1.6;color:#c7d4ec">Sau khi hoàn thành, bạn có thể gửi đánh giá cho đơn của mình.</p>
+</div>
+
+<div class="cmc" style="padding-top:28px;position:relative">
+<div class="sweep" aria-hidden="true" style="position:absolute;left:0;right:0;top:0;animation-delay:-3.3s"></div>
+<div class="cm" style="font-size:56px;font-weight:800;line-height:1;color:#60a5fa;letter-spacing:-0.03em">04</div>
+<h3 style="margin:20px 0 0;font-size:21px;font-weight:700">Chủ động thay đổi</h3>
+<p style="margin:10px 0 0;font-size:16px;line-height:1.6;color:#c7d4ec">Gửi yêu cầu hủy ngay trong trang chi tiết đơn.</p>
+</div>
+
+</div>
+</div>
+</section>
+
+<!-- SERVICES -->
+<section id="dich-vu" style="background:#fff;padding:80px 0">
+<div style="max-width:1240px;margin:0 auto;padding:0 32px">
+<div style="display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:24px;margin-bottom:40px">
+<div style="flex:1 1 480px">
+<div style="font-size:13px;font-weight:700;letter-spacing:.12em;text-transform:uppercase;color:#1d4ed8">Bảng dịch vụ</div>
+<h2 style="margin:14px 0 0;font-size:44px;line-height:1.12;font-weight:800;letter-spacing:-0.025em">Chọn dịch vụ, xem giá, đặt lịch</h2>
+<p style="margin:12px 0 0;font-size:16px;color:#4b5b73">Nội dung minh họa. Tên, mô tả và giá sẽ lấy từ dữ liệu dịch vụ của hệ thống.</p>
+</div>
+<div style="flex:0 1 340px;position:relative">
+<label for="b-tim" style="position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)">Tìm dịch vụ</label>
+<span style="position:absolute;left:16px;top:15px;color:#526077;display:flex"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg></span>
+<input id="b-tim" type="search" placeholder="Tìm dịch vụ" style="width:100%;height:50px;border:1.5px solid #8392a8;border-radius:12px;padding:0 16px 0 46px;font:500 15px 'Be Vietnam Pro',sans-serif;color:#16263e;background:#fff">
+</div>
+</div>
+
+<div style="border-bottom:1.5px solid #dbe2ee">
+
+<a class="row" href="#top">
+<span class="rn">01</span>
+<span><span style="display:block;font-size:26px;font-weight:700;letter-spacing:-0.01em">Dọn dẹp nhà theo giờ</span><span style="display:block;margin-top:6px;font-size:16px;line-height:1.5;color:#4b5b73">Lau dọn, hút bụi, vệ sinh bếp và nhà tắm theo số giờ bạn chọn.</span></span>
+<span class="rp" style="font-size:16px;font-weight:700;color:#1d4ed8;white-space:nowrap">Từ [Giá]</span>
+<span class="ra"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg></span>
+</a>
+
+<a class="row" href="#top">
+<span class="rn">02</span>
+<span><span style="display:block;font-size:26px;font-weight:700;letter-spacing:-0.01em">Tổng vệ sinh</span><span style="display:block;margin-top:6px;font-size:16px;line-height:1.5;color:#4b5b73">Làm sạch toàn bộ căn nhà trước Tết, sau sửa chữa hoặc khi chuyển nhà.</span></span>
+<span class="rp" style="font-size:16px;font-weight:700;color:#1d4ed8;white-space:nowrap">Từ [Giá]</span>
+<span class="ra"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg></span>
+</a>
+
+<a class="row" href="#top">
+<span class="rn">03</span>
+<span><span style="display:block;font-size:26px;font-weight:700;letter-spacing:-0.01em">Vệ sinh máy lạnh</span><span style="display:block;margin-top:6px;font-size:16px;line-height:1.5;color:#4b5b73">Rửa dàn lạnh, dàn nóng và kiểm tra vận hành để máy mát êm, sạch hơn.</span></span>
+<span class="rp" style="font-size:16px;font-weight:700;color:#1d4ed8;white-space:nowrap">Từ [Giá]</span>
+<span class="ra"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg></span>
+</a>
+
+<a class="row" href="#top">
+<span class="rn">04</span>
+<span><span style="display:block;font-size:26px;font-weight:700;letter-spacing:-0.01em">Sofa, nệm, rèm</span><span style="display:block;margin-top:6px;font-size:16px;line-height:1.5;color:#4b5b73">Hút bụi, giặt sâu và khử mùi cho đồ nội thất vải trong gia đình.</span></span>
+<span class="rp" style="font-size:16px;font-weight:700;color:#1d4ed8;white-space:nowrap">Từ [Giá]</span>
+<span class="ra"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg></span>
+</a>
+
+<a class="row" href="#top">
+<span class="rn">05</span>
+<span><span style="display:block;font-size:26px;font-weight:700;letter-spacing:-0.01em">Vệ sinh bếp và tủ lạnh</span><span style="display:block;margin-top:6px;font-size:16px;line-height:1.5;color:#4b5b73">Tẩy dầu mỡ, làm sạch bếp, hút mùi và các ngăn tủ lạnh.</span></span>
+<span class="rp" style="font-size:16px;font-weight:700;color:#1d4ed8;white-space:nowrap">Từ [Giá]</span>
+<span class="ra"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg></span>
+</a>
+
+<a class="row" href="#top">
+<span class="rn">06</span>
+<span><span style="display:block;font-size:26px;font-weight:700;letter-spacing:-0.01em">Dọn nhà chuyển đến, chuyển đi</span><span style="display:block;margin-top:6px;font-size:16px;line-height:1.5;color:#4b5b73">Làm sạch căn nhà cũ để bàn giao và căn nhà mới trước khi dọn vào.</span></span>
+<span class="rp" style="font-size:16px;font-weight:700;color:#1d4ed8;white-space:nowrap">Từ [Giá]</span>
+<span class="ra"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg></span>
+</a>
+
+</div>
+</div>
+</section>
+
+<!-- PROCESS + TRACKER -->
+<section id="quy-trinh" style="background:#f4f6fa;padding:80px 0">
+<div style="max-width:1240px;margin:0 auto;padding:0 32px;display:flex;flex-wrap:wrap;gap:56px;align-items:flex-start">
+
+<div style="flex:1 1 480px;min-width:0">
+<div style="font-size:13px;font-weight:700;letter-spacing:.12em;text-transform:uppercase;color:#1d4ed8">Quy trình đặt lịch</div>
+<h2 style="margin:14px 0 0;font-size:44px;line-height:1.12;font-weight:800;letter-spacing:-0.025em">Bốn bước, không phải đoán</h2>
+<ol style="list-style:none;margin:36px 0 0;padding:0;display:flex;flex-direction:column;gap:0">
+<li style="display:flex;gap:20px;padding:22px 0;border-top:1.5px solid #cdd6e4">
+<span style="flex:none;width:44px;height:44px;border-radius:12px;background:#16263e;color:#fff;font-weight:700;font-size:17px;display:flex;align-items:center;justify-content:center">1</span>
+<div><h3 style="margin:0;font-size:20px;font-weight:700">Chọn dịch vụ</h3><p style="margin:6px 0 0;font-size:16px;line-height:1.55;color:#4b5b73">Xem danh mục, so sánh phạm vi công việc và giá.</p></div>
+</li>
+<li style="display:flex;gap:20px;padding:22px 0;border-top:1.5px solid #cdd6e4">
+<span style="flex:none;width:44px;height:44px;border-radius:12px;background:#16263e;color:#fff;font-weight:700;font-size:17px;display:flex;align-items:center;justify-content:center">2</span>
+<div><h3 style="margin:0;font-size:20px;font-weight:700">Nhập thông tin nhà ở</h3><p style="margin:6px 0 0;font-size:16px;line-height:1.55;color:#4b5b73">Địa chỉ, loại nhà, diện tích và ghi chú cần lưu ý.</p></div>
+</li>
+<li style="display:flex;gap:20px;padding:22px 0;border-top:1.5px solid #cdd6e4">
+<span style="flex:none;width:44px;height:44px;border-radius:12px;background:#16263e;color:#fff;font-weight:700;font-size:17px;display:flex;align-items:center;justify-content:center">3</span>
+<div><h3 style="margin:0;font-size:20px;font-weight:700">Chọn ngày giờ</h3><p style="margin:6px 0 0;font-size:16px;line-height:1.55;color:#4b5b73">Chọn khung giờ phù hợp với lịch sinh hoạt của gia đình.</p></div>
+</li>
+<li style="display:flex;gap:20px;padding:22px 0;border-top:1.5px solid #cdd6e4;border-bottom:1.5px solid #cdd6e4">
+<span style="flex:none;width:44px;height:44px;border-radius:12px;background:#2563eb;color:#fff;font-weight:700;font-size:17px;display:flex;align-items:center;justify-content:center">4</span>
+<div><h3 style="margin:0;font-size:20px;font-weight:700">Kiểm tra và gửi yêu cầu</h3><p style="margin:6px 0 0;font-size:16px;line-height:1.55;color:#4b5b73">Xem lại đơn, gửi yêu cầu và chờ xác nhận.</p></div>
+</li>
+</ol>
+</div>
+
+<div style="flex:1 1 420px;min-width:0;display:flex;justify-content:center">
+<div style="width:100%;max-width:480px;background:#fff;border:1.5px solid #dbe2ee;border-radius:24px;padding:28px;box-shadow:0 20px 50px #0f1f3d14">
+<div style="display:flex;align-items:center;justify-content:space-between;gap:12px">
+<div><div style="font-size:13px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:#526077">Theo dõi đơn</div><div style="margin-top:4px;font-size:20px;font-weight:700">Dọn dẹp nhà theo giờ</div></div>
+<span style="padding:6px 12px;border-radius:99px;background:#eaf1ff;color:#1d4ed8;font-size:13px;font-weight:700">Minh họa</span>
+</div>
+<div style="position:relative;margin-top:24px;height:320px">
+<div aria-hidden="true" style="position:absolute;left:14px;top:0;bottom:0;width:4px;border-radius:4px;background:#dbe2ee"></div>
+<div aria-hidden="true" style="position:absolute;left:14px;top:0;bottom:0;width:4px"><div class="pf"></div></div>
+<div aria-hidden="true" class="pm" style="left:40px"></div>
+<ol style="list-style:none;margin:0;padding:0;position:relative">
+<li style="height:64px;padding-left:52px;display:flex;align-items:center;font-size:16px;font-weight:600">Đã gửi yêu cầu</li>
+<li style="height:64px;padding-left:52px;display:flex;align-items:center;font-size:16px;font-weight:600">Đã xác nhận</li>
+<li style="height:64px;padding-left:52px;display:flex;align-items:center;font-size:16px;font-weight:600">Đã phân công nhân viên</li>
+<li style="height:64px;padding-left:52px;display:flex;align-items:center;font-size:16px;font-weight:600">Đang thực hiện</li>
+<li style="height:64px;padding-left:52px;display:flex;align-items:center;font-size:16px;font-weight:600">Hoàn thành và đánh giá</li>
+</ol>
+</div>
+</div>
+</div>
+
+</div>
+</section>
+
+<!-- CTA -->
+<section style="background:#fff;padding:96px 0">
+<div style="max-width:1240px;margin:0 auto;padding:0 32px;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:32px">
+<h2 style="flex:1 1 560px;margin:0;font-size:56px;line-height:1.08;font-weight:800;letter-spacing:-0.035em">Bắt đầu với một yêu cầu đặt lịch.</h2>
+<a class="btnp" href="#dich-vu" style="flex:none;height:64px;padding:0 36px;border-radius:14px;background:#2563eb;color:#fff;text-decoration:none;font-weight:700;font-size:18px;display:inline-flex;align-items:center;gap:12px">Đặt dịch vụ <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg></a>
+</div>
+</section>
+
+<!-- FOOTER -->
+<footer style="background:#0f1f3d;color:#fff">
+<div style="max-width:1240px;margin:0 auto;padding:56px 32px 32px;display:flex;flex-wrap:wrap;justify-content:space-between;gap:32px">
+<div style="flex:1 1 300px">
+<div style="display:flex;align-items:center;gap:10px;font-weight:800;font-size:20px"><span style="width:36px;height:36px;border-radius:10px;background:#2563eb;color:#fff;display:flex;align-items:center;justify-content:center"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9.937 15.5A2 2 0 0 0 8.5 14.063l-6.135-1.582a.5.5 0 0 1 0-.962L8.5 9.936A2 2 0 0 0 9.937 8.5l1.582-6.135a.5.5 0 0 1 .963 0L14.063 8.5A2 2 0 0 0 15.5 9.937l6.135 1.581a.5.5 0 0 1 0 .964L15.5 14.063a2 2 0 0 0-1.437 1.437l-1.582 6.135a.5.5 0 0 1-.963 0z"/></svg></span>CleanHome</div>
+<p style="margin:14px 0 0;max-width:320px;font-size:14px;line-height:1.6;color:#c7d4ec">Đặt và theo dõi dịch vụ tại nhà một cách rõ ràng, thuận tiện.</p>
+</div>
+<nav aria-label="Liên kết chân trang" style="flex:1 1 300px;display:flex;flex-wrap:wrap;gap:12px 32px;font-size:15px;font-weight:600;align-content:flex-start">
+<a href="#dich-vu" style="color:#fff;text-decoration:none">Dịch vụ</a>
+<a href="#quy-trinh" style="color:#fff;text-decoration:none">Quy trình</a>
+<a href="#cam-ket" style="color:#fff;text-decoration:none">Cam kết</a>
+<a href="#top" style="color:#fff;text-decoration:none">Đăng nhập</a>
+</nav>
+</div>
+<div style="max-width:1240px;margin:0 auto;padding:0 32px 40px;font-size:13px;color:#c7d4ec">Bản thiết kế minh họa. Tên dịch vụ, mô tả và giá là nội dung mẫu, sẽ được thay bằng dữ liệu thật của hệ thống.</div>
+</footer>
+
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":3780}}'>
+class Component extends DCLogic {
+renderVals() {
+return {};
+}
+}
+</script>
+</body>
+</html>
