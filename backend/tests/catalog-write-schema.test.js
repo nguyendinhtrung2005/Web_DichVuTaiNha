@@ -1,5 +1,19 @@
 import test from'node:test';import assert from'node:assert/strict';import{catalogWriteSchemaModel,evaluateCatalogWriteSchema,inspectCatalogWriteSchema}from'../service-service/src/catalog-write-schema.js';
+import{readFileSync}from'node:fs';
 const model=catalogWriteSchemaModel(),copy=()=>structuredClone(model);
+
+test('reviewed Catalog SQL accepts LF and Windows CRLF with the same pinned content',()=>{
+ const lf=readFileSync(new URL('../../databases/proposals/012_catalog_write_receipts.PROPOSAL.sql',import.meta.url),'utf8').replace(/\r\n/g,'\n');
+ assert.deepEqual(catalogWriteSchemaModel(lf),catalogWriteSchemaModel(lf.replace(/\n/g,'\r\n')));
+});
+test('Catalog SQL content drift still fails closed for either line ending',()=>{
+ const lf=readFileSync(new URL('../../databases/proposals/012_catalog_write_receipts.PROPOSAL.sql',import.meta.url),'utf8').replace(/\r\n/g,'\n');
+ for(const text of [lf,lf.replace(/\n/g,'\r\n')]){
+  for(const changed of [text.replace('CHECK(resource_id>0)','CHECK(resource_id>=0)'),text+'\nDROP TABLE users;'])
+   assert.throws(()=>catalogWriteSchemaModel(changed),{code:'CATALOG_WRITE_SCHEMA_UNPROVEN'});
+ }
+ assert.throws(()=>catalogWriteSchemaModel(null),{code:'CATALOG_WRITE_SCHEMA_UNPROVEN'});
+});
 test('012 is one additive table,10columns,3indexes,1FK,6CHECKs pinned by SHA256',()=>{assert.equal(model.tables.length,1);assert.equal(model.columns.length,10);assert.equal(new Set(model.indexes.map(x=>x.indexName)).size,3);assert.equal(model.foreignKeys.length,1);assert.equal(model.checks.length,6)});
 test('complete typed Catalog schema is APPLIED and property order is irrelevant',()=>{const s=copy();s.tables=[{engine:'InnoDB',tableCollation:'utf8mb4_0900_ai_ci',tableName:'catalog_write_receipts'}];assert.equal(evaluateCatalogWriteSchema(s).state,'APPLIED')});
 test('NOT_APPLIED requires a known version and no partial metadata',()=>{const s={serverVersion:'9.6.0',tables:[],columns:[],indexes:[],foreignKeys:[],checks:[]};assert.equal(evaluateCatalogWriteSchema(s).state,'NOT_APPLIED');assert.equal(evaluateCatalogWriteSchema({...s,columns:model.columns}).state,'PARTIAL');assert.equal(evaluateCatalogWriteSchema({...s,serverVersion:undefined}).state,'PARTIAL')});

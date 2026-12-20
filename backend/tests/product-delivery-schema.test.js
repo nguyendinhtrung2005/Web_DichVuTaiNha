@@ -4,6 +4,19 @@ const sql=readFileSync(new URL('../../databases/proposals/011_product_staff_deli
 const model=productDeliverySchemaModel(sql);
 const snapshot=()=>structuredClone({...model,serverVersion:'9.6.0'});
 const inspect=s=>evaluateProductDeliverySchema(s,{migrationSql:sql});
+
+test('reviewed delivery SQL accepts LF and Windows CRLF with the same pinned content',()=>{
+ const lf=sql.replace(/\r\n/g,'\n');
+ assert.deepEqual(productDeliverySchemaModel(lf),productDeliverySchemaModel(lf.replace(/\n/g,'\r\n')));
+});
+test('delivery SQL content drift still fails closed for either line ending',()=>{
+ const lf=sql.replace(/\r\n/g,'\n');
+ for(const text of [lf,lf.replace(/\n/g,'\r\n')]){
+  for(const changed of [text.replace('CHECK(contract_version=1)','CHECK(contract_version=2)'),text+'\nDROP TABLE users;'])
+   assert.throws(()=>productDeliverySchemaModel(changed),{code:'PRODUCT_DELIVERY_SCHEMA_UNPROVEN'});
+ }
+ assert.throws(()=>productDeliverySchemaModel(null),{code:'PRODUCT_DELIVERY_SCHEMA_UNPROVEN'});
+});
 test('proposal011 is additive with the exact reviewed object counts',()=>{assert.equal(model.tables.length,3);assert.equal(model.columns.length,32);assert.equal(new Set(model.indexes.map(x=>x.tableName+'.'+x.indexName)).size,11);assert.equal(new Set(model.foreignKeys.map(x=>x.name)).size,9);assert.equal(model.checks.length,14)});
 test('complete typed metadata reports APPLIED without a write',()=>{const r=inspect(snapshot());assert.equal(r.state,'APPLIED');assert.deepEqual(r.problems,[]);assert.equal(r.sqlWritesPerformed,false);assert.equal(r.approvalRequired,true)});
 test('absence requires known empty metadata and a verified server version',()=>{const empty={serverVersion:'9.6.0',tables:[],columns:[],indexes:[],foreignKeys:[],checks:[]};assert.equal(inspect(empty).state,'NOT_APPLIED');assert.equal(inspect({...empty,serverVersion:null}).state,'PARTIAL');assert.equal(inspect({tables:[]}).state,'PARTIAL')});

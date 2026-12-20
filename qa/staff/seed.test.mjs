@@ -41,9 +41,10 @@ test('QA schema keeps the relevant worktree table definitions and FK chain witho
   const tables = [...schema.matchAll(/^CREATE TABLE IF NOT EXISTS (\w+)/gm)].map(match => match[1])
   assert.equal(tables.length, 15)
   assert.doesNotMatch(schema.replace(/^--.*$/gm, ''), /\b(?:DROP|ALTER|TRUNCATE|CREATE DATABASE|USE|FOREIGN_KEY_CHECKS)\b/i)
+  const normalizeDefinition = sql => sql.replace(/\r\n/g, '\n').replace(/^[\t ]+/gm, '')
   for (const table of tables.filter(name => name !== 'staff_qa_seed_marker')) {
     const actual = schema.match(new RegExp('CREATE TABLE IF NOT EXISTS ' + table + ' \\([\\s\\S]*?;'))[0]
     const original = source.match(new RegExp('CREATE TABLE ' + table + ' \\([\\s\\S]*?;'))[0]
-    assert.equal(actual.replace('CREATE TABLE IF NOT EXISTS', 'CREATE TABLE'), original)
+    assert.equal(normalizeDefinition(actual.replace('CREATE TABLE IF NOT EXISTS', 'CREATE TABLE')), normalizeDefinition(original))
   }
 })

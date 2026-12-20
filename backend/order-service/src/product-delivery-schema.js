@@ -41,7 +41,10 @@ function definitions(body){
  if(depth||quote)invalid();out.push(body.slice(start).trim());return out;
 }
 export function productDeliverySchemaModel(sql){
- if(typeof sql!=='string'||createHash('sha256').update(sql).digest('hex')!==productDeliverySqlSHA256)invalid();
+ if(typeof sql!=='string')invalid();
+ // Git may check out reviewed SQL as CRLF on Windows; keep the LF content pin.
+ sql=sql.replace(/\r\n/g,'\n');
+ if(createHash('sha256').update(sql).digest('hex')!==productDeliverySqlSHA256)invalid();
  const model={tables:[],columns:[],indexes:[],foreignKeys:[],checks:[]};
  const text=sql.replace(/--[^\r\n]*/g,'');const re=/CREATE TABLE ([a-z_]+)\s*\(([\s\S]+?)\)\s*ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;/gi;let m;
  while((m=re.exec(text))){

@@ -3,6 +3,8 @@ import{readFileSync}from'node:fs';import{createHash}from'node:crypto';import{can
 export const catalogWriteSqlSHA256='d4c45292b7430c6a34129b0e40b6f97446173d406e7de5b6c8bf51c3e97d6b61';
 const table='catalog_write_receipts',invalid=()=>{throw Object.assign(Error('CATALOG_WRITE_SCHEMA_UNPROVEN'),{code:'CATALOG_WRITE_SCHEMA_UNPROVEN',statusCode:503})};
 export function catalogWriteSchemaModel(sql=readFileSync(new URL('../../../databases/proposals/012_catalog_write_receipts.PROPOSAL.sql',import.meta.url),'utf8')){
+ // Normalize Git's Windows line endings without accepting SQL content drift.
+ if(typeof sql!=='string')invalid();sql=sql.replace(/\r\n/g,'\n');
  if(createHash('sha256').update(sql).digest('hex')!==catalogWriteSqlSHA256)invalid();const body=/CREATE TABLE catalog_write_receipts \(([\s\S]+)\) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;/.exec(sql);if(!body)invalid();
  const checks=definitions(body[1]).filter(x=>x.startsWith('CONSTRAINT ck_')).map(x=>{const c=/^CONSTRAINT ([a-z_]+) CHECK\(([\s\S]+)\)$/.exec(x);if(!c)invalid();canonical(c[2]);return{name:c[1],tableName:table,clause:c[2],enforced:'YES'}});if(checks.length!==6)invalid();
  const types={operation_id:'char(36)',actor_user_id:'bigint',resource_kind:'varchar(16)',resource_id:'bigint',action:'varchar(24)',request_hash:'binary(32)',before_version:'binary(32)',after_version:'binary(32)',result_json:'json',occurred_at:'datetime(3)'};
