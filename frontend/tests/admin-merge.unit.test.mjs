@@ -17,7 +17,7 @@ function fixture(respond = () => ({ ok: true, status: 200, body: { data: { items
     async fetch(url, init) { requests.push({ url, init }); const response = respond(); return { ok: response.ok, status: response.status, async json() { return response.body; } }; },
   });
   const catalogCommand = moduleAt('../packages/ui/src/components/admin/admin-catalog-command.tsx', {
-    '@cleanhome/core': core, react: {}, 'react/jsx-runtime': {}, '../ui/button': {},
+    '@cleanhome/core': core, '../shared/use-browser-snapshot': {}, react: {}, 'react/jsx-runtime': {}, '../ui/button': {},
   });
   const products = moduleAt('../packages/ui/src/components/admin/admin-products-api.ts', { '@cleanhome/core': core, './admin-catalog-command': catalogCommand });
   const orders = moduleAt('../packages/ui/src/components/admin/admin-product-orders-api.ts', { '@cleanhome/core': core });

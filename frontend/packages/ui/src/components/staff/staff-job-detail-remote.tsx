@@ -158,17 +158,17 @@ function StaffJobDetailContent({
   const { checkSession } = auth
 
   useEffect(() => {
+    let active = true
     const version = ++generation.current
     const controller = new AbortController()
     const timer = window.setTimeout(() => controller.abort(), 15_000)
-    setResult({ key: requestKey, data: null, error: "", notFound: false, loading: true })
     void (async () => {
       try {
         const data = await readDetail(id, controller.signal)
         if (controller.signal.aborted || version !== generation.current) return
         setResult({ key: requestKey, data, error: "", notFound: false, loading: false })
       } catch (error) {
-        if (version !== generation.current) return
+        if (!active || version !== generation.current) return
         setResult({
           key: requestKey,
           data: null,
@@ -182,7 +182,7 @@ function StaffJobDetailContent({
       }
     })()
     return () => {
-      ++generation.current
+      active = false
       controller.abort()
       window.clearTimeout(timer)
     }

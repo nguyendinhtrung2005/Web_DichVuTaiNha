@@ -14,11 +14,15 @@ function source(name) {
   if (cache.has(name)) return cache.get(name)
   const module = { exports: {} }, code = ts.transpileModule(readFileSync(new URL(name, root), 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020, jsx: ts.JsxEmit.ReactJSX } }).outputText
   vm.runInNewContext(code, { module, exports: module.exports, URL, URLSearchParams, require(id) {
+      if (id === '../../../../core/src/text-controls.mjs') return require('../../../packages/core/src/text-controls.mjs')
     if (id === './staff-team-model') return source('staff-team-model.ts')
     if (id === './staff-team-contract.mjs') return source('staff-team-contract.mjs')
     if (id === './staff-jobs-remote-model') return source('staff-jobs-remote-model.ts')
+    if (id === './staff-shared') return source('staff-shared.tsx')
     if (id === '@/components/ui/button') return { Button: ({ variant, ...props }) => React.createElement('button', props) }
     if (id === '@/components/shared/area-routes') return { AreaLink: props => React.createElement('a', props) }
+    if (id.startsWith('@/components/')) return source('../' + id.slice('@/components/'.length) + '.tsx')
+    if (id === '@/lib/utils' || id === '@/lib/config') return source('../../../../core/src/' + id.slice('@/lib/'.length) + '.ts')
     return require(id)
   } }, { timeout: 2000 })
   cache.set(name, module.exports); return module.exports
@@ -100,7 +104,7 @@ test('snapshot regression: retry and a fresh page read recover the real roster w
   assert.equal((await f.read()).browser.teamError, 'TEAM_READ_UNAVAILABLE')
   // Simulate the next SELECT observing the already committed assignment; the service performs no write.
   f.state.detailStatus = 'IN_PROGRESS'
-  for (const _ of ['retry', 'fresh-page-read']) {
+  for (let attempt = 0; attempt < 2; attempt++) {
     const result = await f.read()
     assert.equal(result.browser.databaseStatus, 'IN_PROGRESS')
     assert.equal(result.browser.team.members[0].status, 'IN_PROGRESS')
@@ -251,7 +255,7 @@ test('frontend team projection distinguishes currently working from the cumulati
   assert.deepEqual(plain(projection), { requiredStaffCount: null, assignedCount: 3, acceptedCount: 3, inProgressCount: 2, completedCount: 1, teamStatus: 'in-progress' })
   assert.equal(value.policy.enforced, false); assert.equal(value.policy.canStart, null)
   const html = render(value, { personalStatus: 'IN_PROGRESS', bookingStatus: 'in_progress', bookingId: '80', services: ['UNIT SERVICE'] })
-  assert.match(html, /Đơn dịch vụ <strong>#80/); assert.match(html, /UNIT SERVICE/); assert.match(html, /data-team-in-progress="2"/)
+  assert.match(html, /Đơn dịch vụ <strong\b[^>]*>#80/); assert.match(html, /UNIT SERVICE/); assert.match(html, /data-team-in-progress="2"/)
   assert.match(html, /Chưa có thông tin số nhân viên yêu cầu/); assert.doesNotMatch(html, /Đủ đội/)
   assert.deepEqual(plain(staffTeamProgress(null)), { requiredStaffCount: null, assignedCount: null, acceptedCount: null, inProgressCount: null, completedCount: null, teamStatus: 'unconfirmed' })
 })
@@ -276,7 +280,7 @@ test('missing requirement, cancelled/duplicate people and fallback never manufac
 test('team card has accessible progress and keyboard details, escapes permitted names, and retries a real read error', () => {
   const value = approved(); value.memberVisibility = 'APPROVED_ROSTER'; value.members.push({ assignmentId: '13', status: 'ACCEPTED', displayName: '<script>UNIT</script>', isSelf: false })
   const html = render(value)
-  assert.match(html, /<label[^>]*for=/); assert.match(html, /<progress[^>]*max="2"[^>]*value="0"/); assert.match(html, /<summary>/)
+  assert.match(html, /<label[^>]*for=/); assert.match(html, /<progress[^>]*max="2"[^>]*value="0"/); assert.match(html, /<summary\b[^>]*>/)
   assert.match(html, /&lt;script&gt;UNIT&lt;\/script&gt;/); assert.doesNotMatch(html, /<script>/)
   assert.match(render(null, { teamError: 'TEAM_READ_UNAVAILABLE' }), /role="alert"/); assert.match(render(null, { teamError: 'TEAM_READ_UNAVAILABLE' }), /Thử tải đội lại/)
   assert.doesNotMatch(render(team()), /phân công thay|Từ chối|Báo vắng|Đủ đội/)

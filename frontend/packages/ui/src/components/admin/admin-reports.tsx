@@ -36,34 +36,24 @@ function LegacyAdminReports() {
   const [exportError, setExportError] = useState("")
   const [serviceOrderReport, setServiceOrderReport] = useState<AdminServiceOrderReport | null>(null)
   const [serviceOrderReportError, setServiceOrderReportError] = useState("")
-  const [serviceOrderReportLoading, setServiceOrderReportLoading] = useState(false)
+  const [serviceOrderReportLoading, setServiceOrderReportLoading] = useState(true)
 
+  const authorized = role === "admin" && user?.role === "admin" && user.status === "active"
+  const invalidRange = Boolean(from && to && from > to), readKey = JSON.stringify([user?.id, authorized, from, to])
+  const [previousRead, setPreviousRead] = useState(readKey)
+  if (previousRead !== readKey) { setPreviousRead(readKey); setServiceOrderReport(null); setServiceOrderReportError(""); setServiceOrderReportLoading(authorized && !invalidRange) }
   useEffect(() => {
-    if (!user || role !== "admin" || user.role !== "admin" || user.status !== "active") {
-      setServiceOrderReport(null)
-      setServiceOrderReportError("")
-      setServiceOrderReportLoading(false)
-      return
-    }
-    if (from && to && from > to) {
-      setServiceOrderReport(null)
-      setServiceOrderReportError("")
-      setServiceOrderReportLoading(false)
-      return
-    }
+    if (!authorized || invalidRange) return
     const controller = new AbortController()
-    setServiceOrderReport(null)
-    setServiceOrderReportError("")
-    setServiceOrderReportLoading(true)
     void loadAdminServiceOrderReport(from, to, controller.signal).then((result) => {
-      setServiceOrderReport(result)
+      if (!controller.signal.aborted) setServiceOrderReport(result)
     }).catch((error: unknown) => {
       if (!controller.signal.aborted) setServiceOrderReportError(error instanceof ApiError ? error.message : "Chưa thể tải báo cáo trạng thái đơn.")
     }).finally(() => {
       if (!controller.signal.aborted) setServiceOrderReportLoading(false)
     })
     return () => controller.abort()
-  }, [from, to])
+  }, [from, to, authorized, invalidRange, user?.id])
 
   if (!s) return <AdminLoading />
   if (!user || role !== "admin" || user.role !== "admin" || user.status !== "active") return <AdminEmpty title="Vui lòng đăng nhập tài khoản quản trị viên" />

@@ -1,6 +1,6 @@
 "use client"
 
-import { useEffect, useId, useRef, useState, type ReactNode } from "react"
+import { useId, useRef, useState, type ReactNode } from "react"
 import { BotIcon } from "lucide-react"
 import { StaffSupportAssistant } from "./staff-support-assistant"
 import { StaffSupportWidgetContext } from "./staff-support-widget-context"
@@ -10,7 +10,8 @@ import { useStaffDisplayPreferences } from "./staff-display-preferences"
 export function StaffSupportWidgetProvider({ children, active, accountScope, checkSession }: { children: ReactNode; active: boolean; accountScope: string; checkSession: () => Promise<void> }) {
   const [open, setOpen] = useState(false), [mounted, setMounted] = useState(false)
   const launcher = useRef<HTMLButtonElement>(null), panelId = useId(), display = useStaffDisplayPreferences()
-  useEffect(() => { if (!active) { setOpen(false); setMounted(false) } }, [active])
+  const [previousActive, setPreviousActive] = useState(active)
+  if (previousActive !== active) { setPreviousActive(active); if (!active) { setOpen(false); setMounted(false) } }
   const openChat = () => { if (active) { setMounted(true); setOpen(true) } }
   const minimize = () => { setOpen(false); launcher.current?.focus() }
   return <StaffSupportWidgetContext.Provider value={active ? { openChat } : null}>

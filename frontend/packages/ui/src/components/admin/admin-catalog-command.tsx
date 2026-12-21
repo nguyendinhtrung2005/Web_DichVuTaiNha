@@ -1,5 +1,6 @@
 "use client"
-import {useEffect,useState} from 'react'
+import {useBrowserSnapshot} from "../shared/use-browser-snapshot"
+import { useState } from 'react'
 import {productCommandFailureDisposition,ApiError,apiRequest,productOperationId} from '@cleanhome/core'
 import {Button} from '../ui/button'
 export type CatalogWriteContext={actorId:string;expectedVersion:string|null|undefined}
@@ -24,9 +25,9 @@ export async function catalogWrite<T>(request:<R>(path:string,init?:RequestInit)
  const rows=await request<({id:string}&Record<string,unknown>)[]>('/admin/product-categories'),row=rows.find(x=>x.id===ack.resourceId);if(!row)throw new ApiError('Đã lưu nhưng chưa tải lại được danh mục.',503,'CATALOG_COMMITTED_REFRESH_UNAVAILABLE');return row as T
 }
 export function AdminCatalogPending({actor,refreshKey,onUpdated}:{actor:string;refreshKey:string;onUpdated:()=>Promise<void>}){
- const[value,setValue]=useState<Pending|null>(null),[error,setError]=useState(''),[busy,setBusy]=useState(false)
- useEffect(()=>{setError('');try{setValue(pending(actor))}catch(e){setError(e instanceof Error?e.message:'Chưa đọc được mã Catalog.')}},[actor,refreshKey])
+ const[operationError,setError]=useState(''),[busy,setBusy]=useState(false)
+ const snapshot=useBrowserSnapshot(()=>{void refreshKey;return pending(actor)}),value=snapshot.value,error=operationError||snapshot.error
  if(!value&&!error)return null
- async function inspect(){if(!value||busy)return;setBusy(true);setError('');try{const raw=await apiRequest<unknown>('/admin/catalog-write-operations/'+value.operationId);checkAck(raw,value);const current=pending(actor);if(current?.operationId!==value.operationId)throw Error('Mã đối chiếu đã thay đổi.');sessionStorage.removeItem(key(actor));setValue(null);await onUpdated()}catch(e){setError(e instanceof Error?e.message:'Chưa xác minh được kết quả. Không gửi mã mới.')}finally{setBusy(false)}}
+ async function inspect(){if(!value||busy)return;setBusy(true);setError('');try{const raw=await apiRequest<unknown>('/admin/catalog-write-operations/'+value.operationId);checkAck(raw,value);const current=pending(actor);if(current?.operationId!==value.operationId)throw Error('Mã đối chiếu đã thay đổi.');sessionStorage.removeItem(key(actor));await onUpdated()}catch(e){setError(e instanceof Error?e.message:'Chưa xác minh được kết quả. Không gửi mã mới.')}finally{setBusy(false)}}
  return <section className="space-y-2 rounded-xl border p-4" aria-label="Đối chiếu thao tác Catalog">{value&&<p>Thao tác Catalog đang chờ đối chiếu: {value.operationId}</p>}{error&&<p role="alert">{error}</p>}<Button variant="outline" disabled={!value||busy} onClick={()=>void inspect()}>Đọc kết quả thao tác đã lưu</Button></section>
 }

@@ -183,7 +183,7 @@ try {
           const ready = response.status === 200 && (expectedService ? (await response.json()).service === expectedService : true)
           if (!expectedService) await response.body?.cancel()
           if (ready) { append({ event: 'healthy', name: process.name, pid: process.child.pid, port: process.port }); return }
-        } catch {}
+        } catch { /* Bounded readiness probe; the caller still fails on startup timeout. */ }
       }
       await sleep(150)
     }

@@ -1,3 +1,4 @@
+import { hasAsciiControl } from '../../../../packages/core/src/text-controls.mjs'
 import { loadStaffAuthConfig } from './config.mjs'
 import { STAFF_SUPPORT_POLICY } from '../../../../packages/ui/src/components/staff/staff-support-questions.mjs'
 import { SUPPORT_CHAT_ENDPOINTS } from './support-chat-provider.mjs'
@@ -6,7 +7,7 @@ import { STAFF_CONVERSATION_POLICY, STAFF_CONVERSATION_LIMITS } from '../../../.
 /** The extended limit is deliberately unavailable in production or a non-local deployment. */
 function conversationTurnLimit(env, appOrigin) {
   let local = false
-  try { const url = new URL(appOrigin); local = url.protocol === 'http:' && ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname) } catch {}
+  try { const url = new URL(appOrigin); local = url.protocol === 'http:' && ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname) } catch { /* An invalid origin keeps the extended local-only allowance disabled. */ }
   return env.NODE_ENV === 'development' && local && env.STAFF_SUPPORT_AI_QA_ISOLATED === 'true' && env.STAFF_SUPPORT_AI_QA_MAX_TURNS === '30' ? 30 : STAFF_CONVERSATION_LIMITS.turns
 }
 
@@ -23,7 +24,7 @@ export function loadStaffSupportChatConfig(env = process.env, cwd = process.cwd(
     const model = env.STAFF_SUPPORT_AI_MODEL
     const maxOutputTokens = env.STAFF_SUPPORT_AI_MAX_OUTPUT_TOKENS || '512'
     if (endpoint.protocol === 'https:' && !endpoint.username && !endpoint.password && !endpoint.hash && !endpoint.search
-      && typeof apiKey === 'string' && apiKey.length >= 16 && apiKey.length <= 512 && !/[\s\u0000-\u001f\u007f]/.test(apiKey)
+      && typeof apiKey === 'string' && apiKey.length >= 16 && apiKey.length <= 512 && !(/\s/.test(apiKey) || hasAsciiControl(apiKey))
       && /^\d+$/.test(timeout) && Number(timeout) >= 100 && Number(timeout) <= 15000
       && ['gateway', 'openai-compatible'].includes(provider)
       && (provider !== 'openai-compatible' || Object.values(SUPPORT_CHAT_ENDPOINTS).includes(endpoint.toString()))

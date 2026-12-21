@@ -308,7 +308,6 @@ export function StaffJobStatus({
       }
     })()
     return () => {
-      ++generation.current
       mounted.current = false
       controller.abort()
       window.clearTimeout(timer)

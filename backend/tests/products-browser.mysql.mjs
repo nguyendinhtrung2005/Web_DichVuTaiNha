@@ -47,7 +47,7 @@ try {
     let ready = false;
     while (Date.now() < deadline) {
       if (next.exitCode !== null) throw new Error('Customer development server exited.');
-      try { if ((await fetch(appURL, { signal: AbortSignal.timeout(3000) })).ok) { ready = true; break; } } catch {}
+      try { if ((await fetch(appURL, { signal: AbortSignal.timeout(3000) })).ok) { ready = true; break; } } catch { /* Readiness probes are retried only until the startup deadline. */ }
       await pause(300);
     }
     if (!ready) throw new Error('Customer frontend did not start within 120 seconds.');

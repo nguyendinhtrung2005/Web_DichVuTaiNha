@@ -45,13 +45,18 @@ function SupportShortcuts() {
 function TicketDetail({ adapter, id, version, onClose }: { adapter: SupportDemoAdapter; id: string | null; version: number; onClose: () => void }) {
   const [ticket, setTicket] = useState<DemoTicket | null>(null), [loading, setLoading] = useState(true), [error, setError] = useState(""), [retry, setRetry] = useState(0)
   const [sample, setSample] = useState<DemoTicketResponse | null>(null), [sampleError, setSampleError] = useState(""), [sampleBusy, setSampleBusy] = useState(false)
+  const readKey = id + ":" + version + ":" + retry
+  const [previousRead, setPreviousRead] = useState({ adapter, key: readKey })
+  if (previousRead.adapter !== adapter || previousRead.key !== readKey) { setPreviousRead({ adapter, key: readKey }); setLoading(true); setTicket(null); setError("") }
+  const sampleKey = id + ":" + version
+  const [previousSample, setPreviousSample] = useState(sampleKey)
+  if (previousSample !== sampleKey) { setPreviousSample(sampleKey); setSample(null); setSampleError("") }
   useEffect(() => {
     if (!id) return
-    const controller = new AbortController(); setLoading(true); setTicket(null); setError("")
+    const controller = new AbortController()
     void adapter.detail(id, controller.signal).then(value => { if (!controller.signal.aborted) setTicket(value) }).catch(reason => { if (!controller.signal.aborted) setError(reason instanceof SupportDemoError ? reason.message : "Chưa thể mở yêu cầu minh họa.") }).finally(() => { if (!controller.signal.aborted) setLoading(false) })
     return () => controller.abort()
   }, [adapter, id, version, retry])
-  useEffect(() => { setSample(null); setSampleError("") }, [id, version])
   async function showSample() {
     if (!id || sampleBusy) return
     setSampleBusy(true); setSampleError("")
@@ -93,8 +98,10 @@ function SupportPanel({ adapter }: { adapter: SupportDemoAdapter }) {
   const [loading, setLoading] = useState(true), [busy, setBusy] = useState(false), [error, setError] = useState(""), [formError, setFormError] = useState(""), [notice, setNotice] = useState("")
   const [selected, setSelected] = useState<string | null>(null), [retry, setRetry] = useState(0), [version, setVersion] = useState(0)
   const operation = useRef<AbortController | null>(null), trigger = useRef<HTMLButtonElement | null>(null), heading = useRef<HTMLHeadingElement>(null), alertRef = useRef<HTMLDivElement>(null), formAlert = useRef<HTMLDivElement>(null), subjectRef = useRef<HTMLInputElement>(null)
+  const [previousRead, setPreviousRead] = useState({ adapter, retry })
+  if (previousRead.adapter !== adapter || previousRead.retry !== retry) { setPreviousRead({ adapter, retry }); setLoading(true); setSnapshot(null); setError("") }
   useEffect(() => {
-    const controller = new AbortController(); operation.current = controller; setLoading(true); setSnapshot(null); setError("")
+    const controller = new AbortController(); operation.current = controller
     void adapter.list(defaultSupportFilter(), controller.signal).then(value => { if (!controller.signal.aborted) { setSnapshot(value); if (value) setFilter({ ...value.filter }) } }).catch(reason => { if (!controller.signal.aborted) setError(reason instanceof SupportDemoError ? reason.message : "Chưa thể tải yêu cầu hỗ trợ minh họa. Vui lòng thử lại.") }).finally(() => { if (!controller.signal.aborted) setLoading(false) })
     return () => { controller.abort(); operation.current?.abort() }
   }, [adapter, retry])

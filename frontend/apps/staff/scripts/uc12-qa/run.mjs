@@ -1,5 +1,5 @@
 import { readFile, writeFile, mkdir } from 'node:fs/promises'
-import { createHash, randomUUID } from 'node:crypto'
+import { randomUUID } from 'node:crypto'
 import { parseEnv } from 'node:util'
 import { fileURLToPath } from 'node:url'
 import path from 'node:path'
@@ -274,7 +274,7 @@ try {
 } catch (error) {
   report.status = 'FAIL'; report.cases.push({ name: currentCase, fixture: failedFixture, status: 'FAIL', error: String(error.message).replace(/[A-Za-z0-9_-]{16,}\.[A-Za-z0-9_-]{16,}\.[A-Za-z0-9_-]{16,}/g, '[REDACTED]') })
   for (const account of accounts) if (account.password) report.cases.at(-1).error = report.cases.at(-1).error.split(account.password).join('[REDACTED]')
-  if (data && failedFixture) try { await data.recordResult(failedFixture, { status: 'FAIL', test: currentCase, error: report.cases.at(-1).error }) } catch {}
+  if (data && failedFixture) try { await data.recordResult(failedFixture, { status: 'FAIL', test: currentCase, error: report.cases.at(-1).error }) } catch { /* Preserve the primary failed case when writing secondary evidence also fails. */ }
   if (data) try { report.preservation = await data.assertPreserved() } catch { report.preservation = { outsideAllowlistUnchanged: false, action: 'Stopped all remaining mutations; no reset or restoration performed' } }
   console.log(JSON.stringify({ status: 'FAIL', case: currentCase, fixture: failedFixture, error: report.cases.at(-1).error })); process.exitCode = 1
 } finally {

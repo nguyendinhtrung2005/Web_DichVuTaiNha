@@ -1,3 +1,4 @@
+import { resolveQaExecutable } from '../../../../scripts/qa-executable.mjs'
 import { spawn } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
 import { access, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
@@ -12,7 +13,7 @@ if (process.env.RUN_STAFF_AUTH_FORM_BROWSER_TESTS !== 'true') {
 }
 const origin = new URL(process.env.STAFF_BFF_TEST_BASE_URL || 'http://localhost:3002').origin
 if (!['localhost', '127.0.0.1', '[::1]'].includes(new URL(origin).hostname)) throw new Error('Loopback Staff frontend required')
-const chromePath = process.env.STAFF_BFF_CHROME_PATH || 'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe'
+const chromePath = resolveQaExecutable('chrome')
 const artifactDir = process.env.STAFF_AUTH_FORM_QA_ARTIFACT_DIR
   ? resolve(process.env.STAFF_AUTH_FORM_QA_ARTIFACT_DIR) : await mkdtemp(join(tmpdir(), 'cleanhome-auth-form-report-'))
 const fixture = { phone: 'TEST-FORM-' + randomBytes(4).toString('hex'), password: randomBytes(24).toString('base64url') }
@@ -79,7 +80,7 @@ try {
   let port
   const deadline = Date.now() + 20000
   while (Date.now() < deadline) {
-    try { port = Number((await readFile(join(profile, 'DevToolsActivePort'), 'utf8')).split('\n')[0]); if (port) break } catch {}
+    try { port = Number((await readFile(join(profile, 'DevToolsActivePort'), 'utf8')).split('\n')[0]); if (port) break } catch { /* Bounded readiness probe; the caller still fails on startup timeout. */ }
     check(chrome.exitCode === null, 'OWNED_CHROME_START_FAILED')
     await delay(100)
   }
@@ -207,7 +208,7 @@ try {
   process.exitCode = 1
 } finally {
   clearTimeout(watchdog)
-  try { if (cdp) await cdp.send('Browser.close') } catch {}
+  try { if (cdp) await cdp.send('Browser.close') } catch { /* Best-effort cleanup of task-owned browser resources; process shutdown follows. */ }
   if (chrome && chrome.exitCode === null) chrome.kill()
   if (profile) {
     const target = resolve(profile)

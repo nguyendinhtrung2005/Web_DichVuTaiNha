@@ -8,7 +8,7 @@ import type {CheckoutMethod,PaymentFlow} from '@/lib/payment-ledger'
 import { CheckoutPayment } from "./checkout-payment"
 import { CustomerImage } from "./customer-image"
 
-import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type FormEvent } from "react"
+import { useLayoutEffect, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type FormEvent } from "react"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
 import { toast } from "sonner"
@@ -16,14 +16,13 @@ import { ArrowLeftIcon, ArrowRightIcon, RefreshCwIcon, ShoppingCartIcon, Trash2I
 import { addProductToCart, createProductOrder, getProductCartSnapshot, getProduct, getProducts, getProductOrder, getProductOrders, retryProductOrder, getProductPurchaseSnapshot, getServerProductPurchaseSnapshot, subscribeProductPurchase, retryPendingProductOrder, removeProductFromCart, subscribeProductCart, updateProductCartQuantity } from "@/lib/product-commerce"
 import { ApiError, apiRequest } from "@/lib/api-client"
 import { formatCurrency } from "@/lib/format"
-import type { Product, ProductCartItem, ProductOrder, ProductOrderItem, PaymentMethod } from "@/lib/types"
+import type { Product, ProductCartItem, ProductOrder, ProductOrderItem } from "@/lib/types"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
 import { useData } from "../../common"
 
 type ProductCategory = { id: string; name: string }
-type Page<T> = { items: T[]; total: number; page: number; limit: number }
 const serverCart: ProductCartItem[] = []
 const PRODUCT_ORDER_STATUS = {
   processing: "Đang xác minh tồn kho",
@@ -59,14 +58,12 @@ function useCartProducts() {
   const [missing, setMissing] = useState<Record<string, string>>({})
   const [revision, setRevision] = useState(0)
   const reload = useCallback(() => setRevision((current) => current + 1), [])
+  const [previousRead, setPreviousRead] = useState({ cart, revision })
+  if (previousRead.cart !== cart || previousRead.revision !== revision) { setPreviousRead({ cart, revision }); setProducts([]); setMissing({}); setError(""); setLoading(cart.length > 0) }
   useEffect(() => {
     let active = true
     const controller = new AbortController()
-    setProducts([])
-    setMissing({})
-    setError("")
-    if (!cart.length) { setLoading(false); return }
-    setLoading(true)
+    if (!cart.length) return
     Promise.all(cart.map(async (item) => {
       try { return { product: await getProduct(item.productId, controller.signal), id: item.productId } }
       catch (reason) { return { error: reason, id: item.productId } }
@@ -94,7 +91,8 @@ function useCartProducts() {
 function CartQuantity({ item, product }: { item: ProductCartItem; product?: Product }) {
   const [draft, setDraft] = useState(String(item.quantity))
   const [error, setError] = useState("")
-  useEffect(() => { setDraft(String(item.quantity)); setError("") }, [item.quantity])
+  const [previousQuantity, setPreviousQuantity] = useState(item.quantity)
+  if (previousQuantity !== item.quantity) { setPreviousQuantity(item.quantity); setDraft(String(item.quantity)); setError("") }
   const commit = () => {
     if (!product) return
     const quantity = /^[1-9]\d*$/.test(draft) ? Number(draft) : NaN
@@ -107,8 +105,8 @@ function CartQuantity({ item, product }: { item: ProductCartItem; product?: Prod
 }
 
 function PendingPurchaseNotice({ onResolved }: { onResolved?: (order: ProductOrder) => void }) {
-  const { user } = useData()
   const router = useRouter()
+  const { user } = useData()
   const purchase = useSyncExternalStore(subscribeProductPurchase, getProductPurchaseSnapshot, getServerProductPurchaseSnapshot)
   const [error, setError] = useState("")
   const pending = purchase.pending
@@ -175,10 +173,11 @@ function ProductCatalog() {
   const [error, setError] = useState("")
   const [revision, setRevision] = useState(0)
 
+  const readKey = JSON.stringify([submittedQuery, category, serviceId, revision])
+  const [previousRead, setPreviousRead] = useState(readKey)
+  if (previousRead !== readKey) { setPreviousRead(readKey); setLoading(true); setError(""); setProducts([]) }
   useEffect(() => {
     let active = true
-    setLoading(true)
-    setError("")
     Promise.all([
       getProducts({ q: submittedQuery, category, serviceId }),
       apiRequest<ProductCategory[]>("/catalog/product-categories"),
@@ -227,10 +226,11 @@ function ProductDetail({ slug }: { slug: string }) {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState("")
   const [revision, setRevision] = useState(0)
+  const readKey = slug + ":" + revision
+  const [previousRead, setPreviousRead] = useState(readKey)
+  if (previousRead !== readKey) { setPreviousRead(readKey); setLoading(true); setError(""); setProduct(null) }
   useEffect(() => {
     let active = true
-    setLoading(true)
-    setError("")
     getProduct(slug)
       .then((result) => { if (active) setProduct(result) })
       .catch((reason: unknown) => { if (active) setError(messageOf(reason)) })
@@ -302,8 +302,7 @@ export function ProductCartPage() {
 
 export function ProductCheckoutPage() {
   const { user } = useData()
-  const router = useRouter()
-  const { cart, byId, loading, error, missing, reload, valid, total } = useCartProducts()
+  const { cart, byId, loading, error, reload, valid, total } = useCartProducts()
   const [contact, setContact] = useState({ name: user?.name ?? "", phone: user?.phone ?? "", address: user?.address ?? "", note: "" })
   const [submitting, setSubmitting] = useState(false)
   const [submitError, setSubmitError] = useState("")
@@ -313,9 +312,8 @@ export function ProductCheckoutPage() {
   const [paymentFlow,setPaymentFlow]=useState<PaymentFlow>()
   const paymentReadiness=useCallback((ready:boolean,flow?:PaymentFlow)=>{setPaymentReady(ready);setPaymentFlow(flow)},[])
   const purchase = useSyncExternalStore(subscribeProductPurchase, getProductPurchaseSnapshot, getServerProductPurchaseSnapshot)
-  useEffect(() => {
-    setContact((value) => ({ ...value, name: value.name || user?.name || "", phone: value.phone || user?.phone || "", address: value.address || user?.address || "" }))
-  }, [user])
+  const [previousOwner, setPreviousOwner] = useState(user?.id)
+  if (previousOwner !== user?.id) { setPreviousOwner(user?.id); setContact({ name: user?.name ?? "", phone: user?.phone ?? "", address: user?.address ?? "", note: "" }); setCreated(null); setSubmitError(""); setSubmitting(false) }
   const resolved = (order: ProductOrder & {paymentCheckoutUrl?:string|null}) => {
     if (order.payment) setPaymentMethod(order.payment.method)
     if (order.status === "failed" && priceFailure(order.errorCode)) {
@@ -400,7 +398,7 @@ function OrderItems({ items }: { items: ProductOrderItem[] }) {
 export function ProductOrdersPage({id}:{id?:string}) {const{user}=useData();return <OwnedProductOrdersPage key={(user?.id??'guest')+'|'+(id??'list')} id={id}/>}
 function OwnedProductOrdersPage({ id }: { id?: string }) {
   const {user}=useData(),latestOwner=useRef(user?.id)
-  latestOwner.current=user?.id
+  useLayoutEffect(() => { latestOwner.current = user?.id }, [user?.id])
   const [orders, setOrders] = useState<ProductOrder[]>([])
   const [selected, setSelected] = useState<ProductOrder | null>(null)
   const [loading, setLoading] = useState(true)
@@ -408,15 +406,12 @@ function OwnedProductOrdersPage({ id }: { id?: string }) {
   const [notFound, setNotFound] = useState(false)
   const [revision, setRevision] = useState(0)
   const [busy, setBusy] = useState("")
+  const readKey = JSON.stringify([id, revision, user?.id])
+  const [previousRead, setPreviousRead] = useState(readKey)
+  if (previousRead !== readKey) { setPreviousRead(readKey); setLoading(true); setError(""); setNotFound(false); setOrders([]); setSelected(null); setBusy("") }
   useEffect(() => {
     let active = true
-    setLoading(true)
-    setError("")
-    setNotFound(false)
-    setOrders([])
-    setSelected(null)
-    setBusy("")
-    if(!user){setLoading(false);return()=>{active=false}}
+    if(!user?.id)return
     const load = id
       ? getProductOrder(id).then((order) => ({ items: [order] }))
       : getProductOrders().then((items) => ({ items }))

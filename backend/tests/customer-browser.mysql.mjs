@@ -6,7 +6,7 @@ import { runCustomerBrowserFlow } from '../../frontend/tests/customer-browser.cd
 import { stopChild } from '../../frontend/tests/cdp.mjs';
 
 const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
-const frontend = fileURLToPath(new URL('../../frontend/', import.meta.url));
+
 const artifacts = fileURLToPath(new URL('../.test-artifacts/', import.meta.url));
 const appURL = 'http://localhost:3001';
 const gatewayURL = 'http://localhost:4100';

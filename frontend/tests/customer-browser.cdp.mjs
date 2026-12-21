@@ -1,5 +1,4 @@
 import assert from 'node:assert/strict';
-import { randomBytes } from 'node:crypto';
 import { launchBrowser } from './cdp.mjs';
 
 export async function runCustomerBrowserFlow({ appURL, gatewayURL, fixture, artifactDirectory, env = process.env }) {

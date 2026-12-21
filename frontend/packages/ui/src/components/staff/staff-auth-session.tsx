@@ -199,6 +199,7 @@ export function StaffAuthProvider({ children }: { children: ReactNode }) {
     }
   }, [begin])
 
+  const cancelSessionWork = useCallback(() => { ++generation.current; pending.current?.abort(); mutation.current = false; inspection.current = null }, [])
   useEffect(() => {
     void checkSession()
     const markActivity = () => { lastActivity.current = Date.now() }
@@ -209,12 +210,12 @@ export function StaffAuthProvider({ children }: { children: ReactNode }) {
     document.addEventListener("visibilitychange", checkVisible)
     for (const event of ["pointerdown", "keydown", "wheel", "touchstart"]) window.addEventListener(event, markActivity, { passive: true })
     return () => {
-      ++generation.current; pending.current?.abort(); mutation.current = false; inspection.current = null
+      cancelSessionWork()
       window.removeEventListener("focus", checkVisible)
       document.removeEventListener("visibilitychange", checkVisible)
       for (const event of ["pointerdown", "keydown", "wheel", "touchstart"]) window.removeEventListener(event, markActivity)
     }
-  }, [checkSession])
+  }, [checkSession, cancelSessionWork])
 
   useEffect(() => {
     if (session?.renewable !== true) return

@@ -1,6 +1,6 @@
 "use client"
 
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { useData, money } from '../../common'
 import { AreaLink as Link } from '../shared/area-routes'
 import { Button } from '../ui/button'
@@ -23,6 +23,7 @@ function Row({kind,row,onEdit}:{kind:DirectoryKind;row:DirectoryRecord;onEdit:(i
 export function AdminDirectory({kind}:{kind:DirectoryKind}) {
   const {user,role}=useData(),[filters,setFilters]=useState<DirectoryFilters>(()=>defaults(kind)),[reload,setReload]=useState(0)
   const[selected,setSelected]=useState<string|null>(null)
+  const closeSelection=useCallback(()=>setSelected(null),[]), refreshDirectory=useCallback(()=>setReload(n=>n+1),[])
   const [result,setResult]=useState<{scope:string;data:DirectoryPage|null;error:string}|null>(null)
   const authorized=role==='admin'&&user?.role==='admin'&&user.status==='active'
   const scope=JSON.stringify([user?.id,kind,filters,reload]),current=result?.scope===scope?result:null
@@ -33,14 +34,14 @@ export function AdminDirectory({kind}:{kind:DirectoryKind}) {
     },200)
     return()=>{clearTimeout(timer);controller.abort()}
   },[authorized,scope,kind,filters])
-  useEffect(()=>{if(current?.data&&filters.page>Math.max(1,Math.ceil(current.data.total/current.data.limit)))setFilters(f=>({...f,page:1}))},[current,filters.page])
+  if(current?.data&&filters.page>Math.max(1,Math.ceil(current.data.total/current.data.limit)))setFilters(f=>({...f,page:1}))
   if(!authorized)return <AdminEmpty title="Vui lòng đăng nhập tài khoản quản trị viên"/>
   const data=current?.data,loading=!current
   const change=(key:Exclude<keyof DirectoryFilters,'page'>,value:string)=>setFilters(f=>({...f,[key]:value,page:1}))
   const headers=kind==='accounts'?['Mã','Tài khoản','Vai trò','Trạng thái','Ngày tạo','Thao tác']:kind==='services'?['Mã','Dịch vụ','Nhóm','Đơn giá và thời lượng','Trạng thái','Thao tác']:['Mã','Đơn / nhân viên','Điểm đánh giá','Nhận xét','Ngày đánh giá','Thao tác']
   return <section className="admin-page min-w-0 space-y-5" data-admin-directory={kind}>
     <AdminPageHeader title={titles[kind]} description="Danh sách được cập nhật từ máy chủ."/>
-    <AdminDirectoryActions key={actorKey(user?.id||'',kind)} kind={kind} selected={selected} onClose={()=>setSelected(null)} onDone={()=>setReload(n=>n+1)}/>
+    <AdminDirectoryActions key={actorKey(user?.id||'',kind)} kind={kind} selected={selected} onClose={closeSelection} onDone={refreshDirectory}/>
     <form className="flex min-w-0 flex-wrap items-end gap-3" onSubmit={event=>event.preventDefault()}>
       <label className="min-w-0 flex-1 text-sm">Tìm kiếm<Input aria-label="Tìm kiếm" maxLength={120} value={filters.q} onChange={e=>change('q',e.target.value)}/></label>
       {kind==='accounts'&&<><label className="text-sm">Vai trò<select aria-label="Vai trò" className="block min-h-11 rounded-lg border px-3" value={filters.role||''} onChange={e=>change('role',e.target.value)}><option value="">Tất cả</option><option value="customer">Khách hàng</option><option value="staff">Nhân viên</option></select></label><label className="text-sm">Trạng thái<select aria-label="Trạng thái" className="block min-h-11 rounded-lg border px-3" value={filters.status||''} onChange={e=>change('status',e.target.value)}><option value="">Tất cả</option><option value="active">Hoạt động</option><option value="locked">Đã khóa</option></select></label></>}

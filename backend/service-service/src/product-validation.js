@@ -1,5 +1,6 @@
+import { hasAsciiControl } from '../../shared/validation.js'
+
 export const PRODUCT_STATUSES = new Set(["AVAILABLE", "OUT_OF_STOCK", "INACTIVE"])
-const CONTROL_CHARACTERS = /[\u0000-\u001f\u007f]/
 
 function text(value, field, { required = false, max = 5000 } = {}) {
   if (typeof value !== "string") {
@@ -8,7 +9,7 @@ function text(value, field, { required = false, max = 5000 } = {}) {
   }
   const cleaned = value.trim()
   if (required && !cleaned) throw new ValidationError(`${field} là bắt buộc.`)
-  if (cleaned.length > max || CONTROL_CHARACTERS.test(cleaned)) throw new ValidationError(`${field} vượt giới hạn hoặc chứa ký tự không hợp lệ.`)
+  if (cleaned.length > max || hasAsciiControl(cleaned)) throw new ValidationError(`${field} vượt giới hạn hoặc chứa ký tự không hợp lệ.`)
   return cleaned
 }
 
@@ -40,7 +41,7 @@ function validateImageUrl(value) {
   try {
     const url = new URL(imageUrl)
     if (url.protocol === "https:" && url.hostname && !url.username && !url.password) return imageUrl
-  } catch {}
+  } catch { /* Malformed absolute URLs are rejected by the validation error below. */ }
   throw new ValidationError("Ảnh cần dùng đường dẫn nội bộ hoặc URL HTTPS hợp lệ.")
 }
 

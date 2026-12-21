@@ -1,6 +1,6 @@
 ﻿"use client"
 
-import { useEffect, useRef, useState } from "react"
+import { useCallback, useLayoutEffect, useEffect, useRef, useState } from "react"
 import { getCancellationContext, sendCancellationRequest, sendCancellationDecision, cancellationReasonError, cancellationRequestRetry, cancellationDecisionRetry, cancellationNeedsSameKey, cancellationBlockMessage, isCancellationDisabled, type CancellationContext, type CancellationRequest, type CancellationDecision, type CancellationRole } from "@/lib/service-cancellation"
 import { Field, useData } from "../../common"
 import { Button } from "../ui/button"
@@ -14,7 +14,7 @@ export function ServiceCancellationCard({ bookingId, role: expectedRole, revisio
   const { user, role } = useData()
   const identity = `${expectedRole}:${role}:${user?.id ?? "none"}:${bookingId}`
   const liveIdentity = useRef(identity)
-  liveIdentity.current = identity
+  useLayoutEffect(() => { liveIdentity.current = identity }, [identity])
   const epoch = useRef(0)
   const [context, setContext] = useState<CancellationContext | null>(null)
   const [loading, setLoading] = useState(true)
@@ -31,15 +31,20 @@ export function ServiceCancellationCard({ bookingId, role: expectedRole, revisio
   const requestInput = useRef<CancellationRequest | null>(null)
   const decisionInput = useRef<CancellationDecision | null>(null)
   const mutex = useRef(false)
+  const authorized = Boolean(user?.id && role === expectedRole)
+  const readKey = JSON.stringify([identity, revision, reload, authorized])
+  const [previousIdentity, setPreviousIdentity] = useState(identity), [previousRead, setPreviousRead] = useState(readKey)
+  if (previousIdentity !== identity) { setPreviousIdentity(identity); setOpen(false); setReason(""); setConfirm(false); setPending(false); setBusy(false); setMessage(""); setError("") }
+  if (previousRead !== readKey) { setPreviousRead(readKey); setLoading(authorized); setContext(null); setDisabled(false) }
+  const invalidateEpoch = useCallback(() => { epoch.current++ }, [])
   useEffect(() => {
     epoch.current++; requestInput.current = null; decisionInput.current = null; mutex.current = false
-    setOpen(false); setReason(""); setConfirm(false); setPending(false); setBusy(false); setMessage(""); setError("")
-    return () => { epoch.current++ }
-  }, [identity])
+    return invalidateEpoch
+  }, [identity, invalidateEpoch])
   useEffect(() => {
     const controller = new AbortController(), generation = epoch.current
-    setLoading(true); setContext(null); setDisabled(false); onAvailability(null)
-    if (!user || role !== expectedRole) { setLoading(false); return () => controller.abort() }
+    onAvailability(null)
+    if (!authorized) return () => controller.abort()
     void getCancellationContext(bookingId, expectedRole, controller.signal).then(next => {
       if (controller.signal.aborted || generation !== epoch.current || liveIdentity.current !== identity) return
       setContext(next); onAvailability(true)
@@ -50,7 +55,7 @@ export function ServiceCancellationCard({ bookingId, role: expectedRole, revisio
       else setError(failure instanceof Error ? failure.message : "Chưa thể kiểm tra điều kiện hủy. Vui lòng thử lại.")
     }).finally(() => { if (!controller.signal.aborted && generation === epoch.current) setLoading(false) })
     return () => controller.abort()
-  }, [bookingId, expectedRole, identity, user?.id, role, revision, reload, onAvailability])
+  }, [bookingId, expectedRole, identity, authorized, revision, reload, onAvailability])
   if (!user || role !== expectedRole || disabled) return null
   const validation = cancellationReasonError(reason)
   const allowed = Boolean(context && (expectedRole === "customer" ? context.canRequest : context.canDecide && (action === "reject" || context.canCancel)))

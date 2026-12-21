@@ -104,9 +104,8 @@ export function StaffLayout({
   const extraItems = [...STAFF_SECONDARY_NAVIGATION, ...STAFF_FOOTER_NAVIGATION]
   const activeExtra = extraItems.find((item) => staffSidebarNavigationActive(item.href, route))
 
-  useEffect(() => {
-    setMobileOpen(false)
-  }, [pathname])
+  const [previousPath, setPreviousPath] = useState(pathname)
+  if (previousPath !== pathname) { setPreviousPath(pathname); setMobileOpen(false) }
 
   useEffect(() => {
     const desktop = window.matchMedia("(min-width: 1024px)")

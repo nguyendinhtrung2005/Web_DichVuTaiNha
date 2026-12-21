@@ -1,3 +1,4 @@
+import { resolveQaExecutable } from '../../../../scripts/qa-executable.mjs'
 import { spawn } from 'node:child_process'
 import { readFile, writeFile, mkdir, mkdtemp, rm, access } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
@@ -13,7 +14,7 @@ const employee = { phone: process.env.STAFF_BFF_TEST_PHONE_A, password: process.
 const customer = { phone: process.env.STAFF_BFF_TEST_PHONE_CUSTOMER, password: process.env.STAFF_BFF_TEST_PASSWORD_CUSTOMER }
 if (![employee.phone, employee.password, customer.phone, customer.password].every(x => typeof x === 'string' && x.length)) throw new Error('Real credentials are required; values withheld')
 const expectedId = process.env.STAFF_BFF_TEST_USER_ID_A || '9109002'
-const chromePath = process.env.STAFF_BFF_CHROME_PATH || 'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe'
+const chromePath = resolveQaExecutable('chrome')
 const artifactDir = resolve('.auth-data/qa/browser')
 const report = { browser: 'Chrome headless, isolated QA profile', origin, checks: [], screenshots: [], exceptions: 0, credentialLeakDetected: false }
 let chrome, profile, cdp, failedAt = 'initialization'
@@ -99,7 +100,7 @@ try {
   const deadline = Date.now() + 20000
   let port
   while (Date.now() < deadline) {
-    try { port = Number((await readFile(join(profile, 'DevToolsActivePort'), 'utf8')).split('\n')[0]); if (port) break } catch {}
+    try { port = Number((await readFile(join(profile, 'DevToolsActivePort'), 'utf8')).split('\n')[0]); if (port) break } catch { /* Bounded readiness probe; the caller still fails on startup timeout. */ }
     if (chrome.exitCode !== null) throw new Error('Owned headless Chrome did not start')
     await delay(100)
   }
@@ -201,7 +202,7 @@ try {
   report.pass = report.checks.length; report.fail = 1; report.failedAt = failedAt; report.error = scrub(error.message)
   process.exitCode = 1
 } finally {
-  try { if (cdp) await cdp.send('Browser.close') } catch {}
+  try { if (cdp) await cdp.send('Browser.close') } catch { /* Best-effort cleanup of task-owned browser resources; process shutdown follows. */ }
   if (chrome && chrome.exitCode === null) chrome.kill()
   if (profile) {
     const target = resolve(profile), base = resolve(tmpdir())

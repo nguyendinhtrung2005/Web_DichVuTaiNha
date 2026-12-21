@@ -29,7 +29,6 @@ export function ServiceCatalog({ services }: { services: Service[] }) {
     let cancelled = false
     const controller = new AbortController()
     if (!query.trim() && !category && !cleaningType) {
-      setSearch({ key: searchKey, items: activeServices })
       return
     }
     const timer = setTimeout(() => {
@@ -55,10 +54,12 @@ export function ServiceCatalog({ services }: { services: Service[] }) {
     }
   }, [query, category, cleaningType, searchKey, activeServices, retry])
 
-  const searching = search.key !== searchKey
+  const unfiltered = !query.trim() && !category && !cleaningType
+  const currentSearch = unfiltered ? { key: searchKey, items: activeServices, error: undefined } : search
+  const searching = currentSearch.key !== searchKey
   const result = useMemo(() => {
-    return [...search.items].sort((a, b) => (sort === "up" ? a.price - b.price : sort === "down" ? b.price - a.price : 0))
-  }, [search.items, sort])
+    return [...currentSearch.items].sort((a, b) => (sort === "up" ? a.price - b.price : sort === "down" ? b.price - a.price : 0))
+  }, [currentSearch.items, sort])
   const hasFilters = Boolean(query || category || cleaningType || sort)
   const resetFilters = () => {
     setQuery("")
@@ -213,7 +214,7 @@ export function ServiceCatalog({ services }: { services: Service[] }) {
         <p className="m-0 text-sm" style={{ color: "var(--ch-muted-b)" }} role="status" aria-live="polite" aria-atomic="true">
           {searching ? (
             "Đang tìm dịch vụ..."
-          ) : search.error ? (
+          ) : currentSearch.error ? (
             "Chưa thể tải kết quả tìm kiếm"
           ) : result.length ? (
             <>
@@ -242,7 +243,7 @@ export function ServiceCatalog({ services }: { services: Service[] }) {
           <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3" role="status" aria-label="Đang tải kết quả tìm kiếm">
             {[0, 1, 2].map((item) => <ServiceCardSkeleton key={item} />)}
           </div>
-        ) : search.error ? (
+        ) : currentSearch.error ? (
           <div
             role="alert"
             className="rounded-[var(--ch-radius-card)] border-[1.5px] p-6"
@@ -252,7 +253,7 @@ export function ServiceCatalog({ services }: { services: Service[] }) {
               Chưa thể tìm dịch vụ
             </h2>
             <p className="my-4 text-sm leading-7" style={{ color: "var(--ch-muted-b)" }}>
-              {search.error}
+              {currentSearch.error}
             </p>
             <button
               type="button"

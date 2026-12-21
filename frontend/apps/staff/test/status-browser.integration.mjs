@@ -1,3 +1,4 @@
+import { resolveQaExecutable } from '../../../../scripts/qa-executable.mjs'
 import { spawn } from 'node:child_process'
 import { readFile, writeFile, mkdir, mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
@@ -92,9 +93,9 @@ let interceptError = false
 const deadline = setTimeout(() => { chrome?.kill(); process.exitCode = 1 }, 240000); deadline.unref()
 try {
   await mkdir(folder, { recursive: true }); profile = await mkdtemp(join(tmpdir(), 'cleanhome-staff-uc12-browser-'))
-  chrome = spawn(process.env.STAFF_BFF_CHROME_PATH || 'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe', ['--headless=new', '--no-first-run', '--disable-background-networking', '--disable-extensions', '--disable-sync', '--remote-debugging-address=127.0.0.1', '--remote-debugging-port=0', '--user-data-dir=' + profile, '--window-size=1440,1000', 'about:blank'], { windowsHide: true, stdio: 'ignore' })
+  chrome = spawn(resolveQaExecutable('chrome'), ['--headless=new', '--no-first-run', '--disable-background-networking', '--disable-extensions', '--disable-sync', '--remote-debugging-address=127.0.0.1', '--remote-debugging-port=0', '--user-data-dir=' + profile, '--window-size=1440,1000', 'about:blank'], { windowsHide: true, stdio: 'ignore' })
   let port
-  for (let i = 0; i < 150; i++) { try { port = Number((await readFile(join(profile, 'DevToolsActivePort'), 'utf8')).split('\n')[0]); if (port) break } catch {} await sleep(100) }
+  for (let i = 0; i < 150; i++) { try { port = Number((await readFile(join(profile, 'DevToolsActivePort'), 'utf8')).split('\n')[0]); if (port) break } catch { /* Bounded readiness probe; the caller still fails on startup timeout. */ } await sleep(100) }
   check(port, 'Owned Chrome startup timed out')
   const pages = await (await fetch('http://127.0.0.1:' + port + '/json/list', { signal: AbortSignal.timeout(5000) })).json()
   const socket = new WebSocket(pages.find(p => p.type === 'page').webSocketDebuggerUrl)
@@ -107,7 +108,7 @@ try {
       // Every PATCH failure remains a test failure and is always blocked.
       if (params.request.method === 'GET' && error.message === 'CDP command rejected') report.cancelledReadInterceptions++
       else interceptError = true
-      try { await cdp.send('Fetch.failRequest', { requestId: params.requestId, errorReason: 'BlockedByClient' }) } catch {}
+      try { await cdp.send('Fetch.failRequest', { requestId: params.requestId, errorReason: 'BlockedByClient' }) } catch { /* The interception failure is already recorded; the request may have closed. */ }
     })
   })
   await cdp.send('Page.enable'); await cdp.send('Runtime.enable'); await cdp.send('Network.enable')
@@ -173,7 +174,7 @@ try {
   report.error = String(error.message).split(password).join('[REDACTED]').replace(/[A-Za-z0-9_-]{16,}\.[A-Za-z0-9_-]{16,}\.[A-Za-z0-9_-]{16,}/g, '[REDACTED]'); process.exitCode = 1
 } finally {
   clearTimeout(deadline)
-  try { await cdp?.send('Browser.close') } catch {}
+  try { await cdp?.send('Browser.close') } catch { /* Best-effort cleanup of task-owned browser resources; process shutdown follows. */ }
   if (chrome?.exitCode === null) chrome.kill()
   if (profile && dirname(resolve(profile)) === resolve(tmpdir()) && basename(profile).startsWith('cleanhome-staff-uc12-browser-')) {
     try { await rm(profile, { recursive: true, force: true, maxRetries: 3, retryDelay: 200 }); report.profileClosed = true } catch { report.profileClosed = false }

@@ -1,5 +1,4 @@
 import { fixtureRegistryMatchesTarget } from '../shared/qa-fixture-target.js';
-import { randomBytes } from 'node:crypto';
 import { mkdir, readFile, writeFile, unlink } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';

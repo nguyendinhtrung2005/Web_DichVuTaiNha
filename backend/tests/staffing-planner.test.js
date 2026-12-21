@@ -7,6 +7,7 @@ function fixture(options={}){
  const log=[];let writes=0;
  const connection={async query(sql){log.push({sql});return [[]];},async execute(sql,values){
   log.push({sql,values});
+  if(options.readOnlyDependencies&&/FROM (?:branches|service_auto_assignment_config)\b/.test(sql)&&/FOR UPDATE/.test(sql))throw Object.assign(Error('Synthetic missing write privilege on dependency'),{code:'ER_TABLEACCESS_DENIED_ERROR'});
   if(sql.includes('information_schema.columns'))return [[{name:'required_staff_count'},{name:'staffing_snapshot'}]];
   if(sql.includes('information_schema.tables'))return [[{name:'branch_services'},{name:'service_auto_assignment_config'},{name:'service_required_skills'}]];
   if(sql==='SELECT * FROM bookings WHERE id=? FOR UPDATE')return [[{id:'1',status:'PENDING',branch_id:'5',scheduled_start:new Date(Date.now()+2*86400000),scheduled_end:new Date(Date.now()+2*86400000+3600000),staffing_snapshot:null,...options.booking}]];
@@ -37,6 +38,15 @@ test('planner atomically creates exactly two unique assignments, locks employees
 });
 test('planner never overwrites an existing assignment or accepts an employee schedule overlap',async()=>{
  for(const option of [{existingAssignments:[{id:'8'}]},{overlap:true}]){const f=fixture(option);await assert.rejects(f.planner.put('1','7',valid()),e=>['STAFFING_PLAN_FROZEN','SCHEDULE_CONFLICT'].includes(e.code));assert.equal(f.log.some(c=>c.sql.startsWith('INSERT INTO assignments')),false);assert.equal(f.log.some(c=>c.sql==='ROLLBACK'),true);}
+});
+
+test('planner works with SELECT-only reference tables while keeping exclusive booking/employee locks',async()=>{
+ const f=fixture({readOnlyDependencies:true}),result=await f.planner.put('1','7',valid());
+ assert.equal(result.requiredStaffCount,2);
+ const referenceReads=f.log.filter(c=>/FROM (?:branches|service_auto_assignment_config)\b/.test(c.sql));
+ assert.equal(referenceReads.length,2);assert.ok(referenceReads.every(c=>c.sql.endsWith('FOR SHARE')));
+ assert.ok(f.log.some(c=>c.sql==='SELECT * FROM bookings WHERE id=? FOR UPDATE'));
+ assert.equal(f.log.filter(c=>c.sql.startsWith('SELECT e.id FROM employees')&&c.sql.endsWith('FOR UPDATE')).length,2);
 });
 test('planner rolls back a failed second assignment and discards a connection whose rollback failed',async()=>{
  for(const rollbackFails of [false,true]){const f=fixture({failSecond:true,rollbackFails});await assert.rejects(f.planner.put('1','7',valid()));assert.equal(f.log.some(c=>c.sql==='COMMIT'),false);assert.equal(f.log.some(c=>c.sql==='ROLLBACK'),true);assert.equal(f.log.some(c=>c.sql==='DESTROY'),rollbackFails);assert.equal(f.log.some(c=>c.sql==='RELEASE'),!rollbackFails);}

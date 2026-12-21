@@ -22,15 +22,14 @@ export function StaffJobs() {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState("")
 
+  const readJobsKey = [page, query, sort, status, role, user?.role, user?.id].join(":")
+  const [previousJobs, setPreviousJobs] = useState({ owner: null, key: readJobsKey })
+  if (previousJobs.owner !== null || previousJobs.key !== readJobsKey) { setPreviousJobs({ owner: null, key: readJobsKey }); setLoading(true); setResult(null); setError("") }
   useEffect(() => {
     if (!user || role !== "staff" || user.role !== "staff") {
-      setLoading(false)
-      setResult(null)
       return
     }
     const controller = new AbortController()
-    setLoading(true)
-    setError("")
     void loadStaffJobs({ page: page + 1, pageSize: PAGE_SIZE, q: query.trim(), status, sort }, controller.signal)
       .then(setResult)
       .catch((reason: unknown) => {

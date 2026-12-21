@@ -1,5 +1,5 @@
 "use client"
-import {useCallback,useEffect,useRef,useState} from 'react'
+import {useCallback,useEffect,useLayoutEffect,useRef,useState} from 'react'
 import {ApiError,productCommandFailureDisposition,checkedProductDeliveryAck,isProductDeliveryJob,isProductDeliveryPage,productStaffDeliveryLabels,savePendingDelivery,loadPendingDelivery,clearPendingDelivery,type PendingDeliveryOperation,type ProductDeliveryJob,type ProductDeliveryPage,type ProductDeliveryTransition} from '@cleanhome/core'
 import {Button} from '../ui/button'
 import {useStaffAuth} from './staff-auth-session'
@@ -17,14 +17,16 @@ async function deliveryRequest(actor:string,path:string,body?:ProductDeliveryTra
 }
 export function StaffProductDeliveries(){const auth=useStaffAuth(),actor=auth?.session?.user.id;if(auth?.status!=='authenticated'||!actor)return <p role="status">Vui lòng đăng nhập bằng tài khoản nhân viên.</p>;return <DeliveryWorkspace key={actor} actor={actor}/>}
 function DeliveryWorkspace({actor}:{actor:string}){
- const[page,setPage]=useState(1),[status,setStatus]=useState(''),[data,setData]=useState<ProductDeliveryPage|null>(null),[selected,setSelected]=useState(''),[job,setJob]=useState<ProductDeliveryJob|null>(null),[error,setError]=useState(''),[feedback,setFeedback]=useState(''),[loading,setLoading]=useState(false),[busy,setBusy]=useState(false),[pending,setPending]=useState<PendingDeliveryOperation|null>(null),[storageBlocked,setStorageBlocked]=useState(false);
- const live=useRef(true),lock=useRef(false),generation=useRef(0),view=useRef('');view.current=selected;
- useEffect(()=>{live.current=true;return()=>{live.current=false;generation.current++}},[]);
+ const[page,setPage]=useState(1),[status,setStatus]=useState(''),[data,setData]=useState<ProductDeliveryPage|null>(null),[selected,setSelected]=useState(''),[job,setJob]=useState<ProductDeliveryJob|null>(null),[error,setError]=useState(''),[feedback,setFeedback]=useState(''),[loading,setLoading]=useState(true),[busy,setBusy]=useState(false),[pending,setPending]=useState<PendingDeliveryOperation|null>(null),[storageBlocked,setStorageBlocked]=useState(false);
+ const live=useRef(true),lock=useRef(false),generation=useRef(0),view=useRef('');
+ useLayoutEffect(()=>{view.current=selected},[selected]);
+ useEffect(()=>{live.current=true;return()=>{live.current=false}},[]);
  const list=useCallback(async(signal?:AbortSignal)=>{const raw=await deliveryRequest(actor,'?'+new URLSearchParams({page:String(page),limit:'20',...(status?{status}:{})}),undefined,signal);if(!isProductDeliveryPage(raw)||raw.page!==page)throw Error('Danh sách giao hàng không hợp lệ.');return raw},[actor,page,status]);
- useEffect(()=>{const c=new AbortController();setLoading(true);setError('');void list(c.signal).then(value=>{if(!c.signal.aborted)setData(value)}).catch(e=>{if(!c.signal.aborted)setError(e instanceof Error?e.message:'Chưa tải được giao hàng.')}).finally(()=>{if(!c.signal.aborted)setLoading(false)});return()=>c.abort()},[list]);
- useEffect(()=>{const c=new AbortController();generation.current++;setJob(null);setPending(null);setError('');setFeedback('');setStorageBlocked(false);if(!selected)return()=>c.abort();const scope='assignment-'+selected;
-  try{setPending(loadPendingDelivery(window.sessionStorage,actor,scope))}catch{setStorageBlocked(true);setError('Chưa đọc được mã thao tác đang chờ. Không gửi yêu cầu mới.')}
-  void deliveryRequest(actor,'/'+selected,undefined,c.signal).then(raw=>{if(!isProductDeliveryJob(raw,true)||raw.id!==selected)throw Error('Chi tiết giao hàng không hợp lệ.');if(!c.signal.aborted)setJob(raw)}).catch(e=>{if(!c.signal.aborted)setError(e instanceof Error?e.message:'Chưa tải được chi tiết.')});return()=>c.abort();
+ const listKey=actor+':'+page+':'+status;const[previousList,setPreviousList]=useState(listKey);if(previousList!==listKey){setPreviousList(listKey);setLoading(true);setError('');setData(null)}
+ useEffect(()=>{const c=new AbortController();void list(c.signal).then(value=>{if(!c.signal.aborted)setData(value)}).catch(e=>{if(!c.signal.aborted)setError(e instanceof Error?e.message:'Chưa tải được giao hàng.')}).finally(()=>{if(!c.signal.aborted)setLoading(false)});return()=>c.abort()},[list]);
+ const detailKey=actor+':'+selected;const[previousDetail,setPreviousDetail]=useState(detailKey);if(previousDetail!==detailKey){setPreviousDetail(detailKey);setJob(null);setPending(null);setError('');setFeedback('');setStorageBlocked(false)}
+ useEffect(()=>{const c=new AbortController();generation.current++;if(!selected)return()=>c.abort();const scope='assignment-'+selected;
+  void deliveryRequest(actor,'/'+selected,undefined,c.signal).then(raw=>{if(!isProductDeliveryJob(raw,true)||raw.id!==selected)throw Error('Chi tiết giao hàng không hợp lệ.');if(!c.signal.aborted){try{setPending(loadPendingDelivery(window.sessionStorage,actor,scope))}catch{setStorageBlocked(true);setError('Chưa đọc được mã thao tác đang chờ. Không gửi yêu cầu mới.')};setJob(raw)}}).catch(e=>{if(!c.signal.aborted)setError(e instanceof Error?e.message:'Chưa tải được chi tiết.')});return()=>c.abort();
  },[actor,selected]);
  const validView=(g:number,id:string)=>live.current&&generation.current===g&&view.current===id;
  async function execute(inspect=false){

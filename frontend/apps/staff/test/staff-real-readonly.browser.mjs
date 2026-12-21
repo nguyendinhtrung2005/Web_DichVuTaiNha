@@ -1,3 +1,4 @@
+import { resolveQaExecutable } from '../../../../scripts/qa-executable.mjs'
 import { spawn } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
 import { access, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
@@ -24,7 +25,7 @@ const expected = Object.fromEntries(['A', 'B'].map(name => {
   if (ids && (ids.some(id => !/^[1-9]\d{0,18}$/.test(id)) || new Set(ids).size !== ids.length)) throw Error('INVALID_READ_ONLY_ASSIGNMENT_METADATA')
   return [name, ids]
 }))
-const chromePath = process.env.STAFF_BFF_CHROME_PATH || 'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe'
+const chromePath = resolveQaExecutable('chrome')
 const artifactDir = resolve('.auth-data/qa/real-readonly-' + new Date().toISOString().replace(/[:.]/g, '-'))
 const report = { layer: publicOnly ? 'Real Next Staff BFF and Chrome anonymous checks; no authenticated Backend claim' : 'Real Next Staff BFF → real Auth/Staff services and Chrome; business reads only', origin, checks: [], layouts: [], counts: {}, faultInjection: [], screenshots: [], exceptions: 0, forbiddenRequests: 0,
   notRun: publicOnly ? ['Authenticated wrong/right password, session, logout, A/B detail404, Dashboard/jobs/detail/schedule DTO comparisons: Auth/Staff services and A/B credentials unavailable', 'Authenticated modules/fallback/loading/error/retry: services unavailable'] : [],
@@ -122,7 +123,7 @@ async function layouts(label) {
 async function clickText(text, scope = 'main') { check(await cdp.evaluate('(()=>{const b=[...document.querySelectorAll(' + JSON.stringify(scope + ' button') + ')].find(b=>b.innerText.includes(' + JSON.stringify(text) + ')&&!b.disabled);if(!b)return false;b.click();return true})()'), 'RETRY_BUTTON_MISSING') }
 async function releaseFault() { const old = fault; fault = null; if (old) for (const requestId of old.pending) await cdp.send('Fetch.continueRequest', { requestId }); return old }
 
-const overall = setTimeout(() => { try { cdp?.socket.close() } catch {} if (chrome?.exitCode === null) chrome.kill() }, 360000); overall.unref()
+const overall = setTimeout(() => { try { cdp?.socket.close() } catch { /* Best-effort cleanup of task-owned browser resources; process shutdown follows. */ } if (chrome?.exitCode === null) chrome.kill() }, 360000); overall.unref()
 try {
   await mkdir(artifactDir, { recursive: true })
   let cookieA, cookieB, rowsA, rowsB
@@ -156,7 +157,7 @@ try {
   profile = await mkdtemp(join(tmpdir(), 'cleanhome-staff-real-readonly-'))
   chrome = spawn(chromePath, ['--headless=new', '--no-first-run', '--no-default-browser-check', '--disable-extensions', '--disable-background-networking', '--disable-sync', '--remote-debugging-address=127.0.0.1', '--remote-debugging-port=0', '--user-data-dir=' + profile, '--window-size=1440,1000', 'about:blank'], { windowsHide: true, stdio: 'ignore' })
   const deadline = Date.now() + 20000; let port
-  while (Date.now() < deadline) { try { port = Number((await readFile(join(profile, 'DevToolsActivePort'), 'utf8')).split('\n')[0]); if (port) break } catch {} check(chrome.exitCode === null, 'OWNED_CHROME_DID_NOT_START'); await delay(100) }
+  while (Date.now() < deadline) { try { port = Number((await readFile(join(profile, 'DevToolsActivePort'), 'utf8')).split('\n')[0]); if (port) break } catch { /* Bounded readiness probe; the caller still fails on startup timeout. */ } check(chrome.exitCode === null, 'OWNED_CHROME_DID_NOT_START'); await delay(100) }
   check(port, 'OWNED_CHROME_START_TIMEOUT')
   const pages = await (await fetch('http://127.0.0.1:' + port + '/json/list', { signal: AbortSignal.timeout(5000) })).json(), page = pages.find(p => p.type === 'page')
   const socket = new WebSocket(page.webSocketDebuggerUrl)
@@ -215,7 +216,7 @@ try {
   await step('Chrome Dashboard counts match real read-only API', async () => {
     for (const [id, status] of [['waiting', 'WAITING'], ['progress', 'IN_PROGRESS'], ['done', 'DONE']]) {
       const result = await live('/api/staff/jobs?' + new URLSearchParams({ status, page: '1', pageSize: '1', sort: 'asc' }))
-      const actual = await cdp.evaluate('document.querySelector(' + JSON.stringify('[data-dashboard-stat="' + id + '"] [data-dashboard-value]') + ').innerText.replace(/\D/g,"")')
+      const actual = await cdp.evaluate('document.querySelector(' + JSON.stringify('[data-dashboard-stat="' + id + '"] [data-dashboard-value]') + ').innerText.replace(/\\D/g,"")')
       check(result.status === 200 && Number(actual) === result.data.pagination.total, 'DASHBOARD_REAL_COUNT_MISMATCH_' + id)
     }
     await layouts('dashboard')
@@ -296,8 +297,8 @@ try {
 } catch (error) { report.failedAt = failedAt; report.error = safe(error.message); process.exitCode = 1 }
 finally {
   clearTimeout(overall)
-  try { await releaseFault() } catch {}
-  try { if (cdp) await cdp.send('Browser.close') } catch {}
+  try { await releaseFault() } catch { /* Best-effort cleanup of task-owned browser resources; process shutdown follows. */ }
+  try { if (cdp) await cdp.send('Browser.close') } catch { /* Best-effort cleanup of task-owned browser resources; process shutdown follows. */ }
   if (chrome?.exitCode === null) chrome.kill()
   for (const cookie of cookies) { try { const result = await http('/api/auth/logout', { method: 'POST', body: {}, cookie }); check(result.status === 200, 'QA_SESSION_CLEANUP_FAILED') } catch { report.sessionCleanupFailed = true; process.exitCode = 1 } }
   if (profile) {

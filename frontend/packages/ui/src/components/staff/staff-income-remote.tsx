@@ -231,10 +231,13 @@ export function StaffIncomeRemote({ accountId, checkSession }: { accountId: stri
   const [error, setError] = useState("")
   const [retry, setRetry] = useState(0)
 
+  const requestScope = accountId + ":" + month + ":" + retry
+  const [previousScope, setPreviousScope] = useState(requestScope)
+  if (previousScope !== requestScope) { setPreviousScope(requestScope); setLoading(true); setError(""); setEstimate(null) }
+
   useEffect(() => {
     const controller = new AbortController()
     const timer = window.setTimeout(() => { if (!controller.signal.aborted) { setError("Hết thời gian đọc tiền công dự kiến. Vui lòng thử lại."); setEstimate(null); setLoading(false); controller.abort() } }, 20_000)
-    setLoading(true); setError(""); setEstimate(null)
     void readStaffIncome(month, accountId, controller.signal)
       .then(value => { if (!controller.signal.aborted) setEstimate(value) })
       .catch(reason => { if (!controller.signal.aborted) { setError(staffIncomeMessage(reason)); if (reason instanceof StaffIncomeRequestError && ([401, 403].includes(reason.status) || reason.code === "STAFF_SESSION_CHANGED")) { try { void Promise.resolve(checkSession?.()).catch(() => {}) } catch {} } } })

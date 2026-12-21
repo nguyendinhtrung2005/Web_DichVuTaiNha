@@ -34,9 +34,12 @@ function NoticeIcon({ item }: { item: DemoNotification }) {
 function NotificationDetail({ adapter, id, version, onClose, onRead, busy }: { adapter: NotificationDemoAdapter; id: string | null; version: number; onClose: () => void; onRead: (id: string) => void; busy: boolean }) {
   const [item, setItem] = useState<DemoNotification | null>(null), [error, setError] = useState(""), [loading, setLoading] = useState(true), [retry, setRetry] = useState(0)
   const display = useStaffDisplayPreferences()
+  const readDetailKey = id + ":" + version + ":" + retry
+  const [previousDetail, setPreviousDetail] = useState({ owner: adapter, key: readDetailKey })
+  if (previousDetail.owner !== adapter || previousDetail.key !== readDetailKey) { setPreviousDetail({ owner: adapter, key: readDetailKey }); setLoading(true); setError(""); setItem(null) }
   useEffect(() => {
     if (!id) return
-    const controller = new AbortController(); setLoading(true); setError(""); setItem(null)
+    const controller = new AbortController()
     void adapter.detail(id, controller.signal).then(value => { if (!controller.signal.aborted) setItem(value) }).catch(() => { if (!controller.signal.aborted) setError("Chưa thể mở thông báo. Vui lòng thử lại.") }).finally(() => { if (!controller.signal.aborted) setLoading(false) })
     return () => controller.abort()
   }, [adapter, id, version, retry])
@@ -50,9 +53,11 @@ function NotificationsPanel({ adapter }: { adapter: NotificationDemoAdapter }) {
   const [error, setError] = useState(""), [notice, setNotice] = useState(""), [loading, setLoading] = useState(true), [busy, setBusy] = useState(false), [retry, setRetry] = useState(0), [version, setVersion] = useState(0)
   const operation = useRef<AbortController | null>(null), mutation = useRef(false), trigger = useRef<HTMLButtonElement | null>(null), unreadTab = useRef<HTMLButtonElement>(null)
   const isDemo = adapter.kind === "demo"
+  const readListKey = String(retry)
+  const [previousList, setPreviousList] = useState({ owner: adapter, key: readListKey })
+  if (previousList.owner !== adapter || previousList.key !== readListKey) { setPreviousList({ owner: adapter, key: readListKey }); setLoading(true); setReport(null); setError("") }
   useEffect(() => {
     const controller = new AbortController(); operation.current = controller
-    setLoading(true); setReport(null); setError("")
     void adapter.list("all", controller.signal).then(value => { if (!controller.signal.aborted) setReport(value) }).catch(() => { if (!controller.signal.aborted) setError("Chưa thể tải thông báo minh họa. Vui lòng thử lại.") }).finally(() => { if (!controller.signal.aborted) setLoading(false) })
     return () => { controller.abort(); operation.current?.abort(); mutation.current = false }
   }, [adapter, retry])

@@ -1,11 +1,11 @@
 import { spawn } from 'node:child_process'
 import { createHash, randomUUID } from 'node:crypto'
 import { constants } from 'node:fs'
-import { link, lstat, mkdir, open, readFile, unlink } from 'node:fs/promises'
+import { link, lstat, mkdir, open, unlink } from 'node:fs/promises'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { resolveQaExecutable } from '../../../../../scripts/qa-executable.mjs'
 
-const MYSQLDUMP = 'C:\\Program Files\\MySQL\\MySQL Server 9.6\\bin\\mysqldump.exe'
 const TABLES = ['bookings', 'booking_items', 'assignments', 'booking_status_history']
 const ROOT = path.resolve(fileURLToPath(new URL('../../.auth-data/qa/', import.meta.url)))
 const fail = message => { throw new Error(message) }
@@ -86,7 +86,7 @@ async function fileBytes(file) {
 function osEnvironment() {
   return Object.fromEntries(['PATH', 'Path', 'SystemRoot', 'ComSpec', 'TEMP', 'TMP', 'USERPROFILE', 'LOCALAPPDATA', 'APPDATA'].filter(name => process.env[name]).map(name => [name, process.env[name]]))
 }
-async function clientVersion() {
+async function clientVersion(MYSQLDUMP) {
   const child = spawn(MYSQLDUMP, ['--no-defaults', '--version'], { env: osEnvironment(), windowsHide: true, stdio: ['ignore', 'pipe', 'ignore'] })
   let output = ''
   child.stdout.on('data', chunk => { if (output.length < 2048) output += chunk.toString('utf8') })
@@ -99,7 +99,7 @@ async function clientVersion() {
 }
 
 /** Executes read-only mysqldump, never executes the resulting SQL. */
-export async function backupWithMysqlDump({ db, artifactDir, pool }) {
+export async function backupWithMysqlDump({ db, artifactDir, pool, mysqldumpPath }) {
   if (!db || db.host !== '127.0.0.1' || Number(db.port) !== 3306 || db.database !== 'cleanhome_staff_test'
     || typeof db.user !== 'string' || !db.user || typeof db.password !== 'string') fail('Dump is limited to the explicitly configured QA connection')
   const directory = path.resolve(artifactDir || ''), target = path.join(directory, 'mysql-9.6-backup.sql'), metadataPath = path.join(directory, 'mysql-9.6-backup.json')
@@ -115,7 +115,8 @@ export async function backupWithMysqlDump({ db, artifactDir, pool }) {
     return { ...metadata, readBackVerifiedAt: iso() }
   }
   try { await lstat(target); fail('Dump exists without metadata; manual review required before any overwrite') } catch (error) { if (error.code !== 'ENOENT') throw error }
-  const version = await clientVersion(), gate = await assertNoConcurrentWriters(pool)
+  const MYSQLDUMP=resolveQaExecutable('mysqldump',{configured:mysqldumpPath})
+  const version = await clientVersion(MYSQLDUMP), gate = await assertNoConcurrentWriters(pool)
   const connection = await pool.getConnection(), counts = {}
   try {
     const [server] = await connection.query('SELECT DATABASE() databaseName,VERSION() version')
@@ -124,7 +125,7 @@ export async function backupWithMysqlDump({ db, artifactDir, pool }) {
   } finally { connection.release() }
   const temporary = path.join(directory, '.mysql-9.6-backup.' + randomUUID() + '.tmp')
   const handle = await open(temporary, 'wx', 0o600)
-  let child, timer
+  let child, timer, failure, completed
   try {
     child = spawn(MYSQLDUMP, ['--no-defaults', '--protocol=TCP', '--host=127.0.0.1', '--port=3306', '--user=' + db.user,
       '--single-transaction', '--skip-lock-tables', '--skip-add-locks', '--skip-add-drop-table', '--no-tablespaces', '--set-gtid-purged=OFF', '--column-statistics=0', '--default-character-set=utf8mb4', db.database, ...TABLES],
@@ -144,11 +145,15 @@ export async function backupWithMysqlDump({ db, artifactDir, pool }) {
     try { await meta.writeFile(JSON.stringify(metadata, null, 2) + '\n', 'utf8'); await meta.sync() } finally { await meta.close() }
     const readBack = validateSql(await fileBytes(target), counts)
     if (readBack.sha256 !== metadata.sha256) fail('Published backup read-back checksum failed')
-    return metadata
+    completed = metadata
+  } catch (error) {
+    failure = error
   } finally {
     clearTimeout(timer)
     if (child && child.exitCode === null) child.kill()
-    try { await handle.close() } catch {}
-    try { await unlink(temporary) } catch (error) { if (error.code !== 'ENOENT') throw error }
+    try { await handle.close() } catch { /* May already be closed after fsync; preserve the primary backup failure. */ }
+    try { await unlink(temporary) } catch (error) { if (error.code !== 'ENOENT' && !failure) failure = error }
   }
+  if (failure) throw failure
+  return completed
 }

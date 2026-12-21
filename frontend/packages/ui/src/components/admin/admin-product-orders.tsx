@@ -6,12 +6,11 @@ import {productDeliveryLabels} from "@cleanhome/core"
 
 import { useCallback, useEffect, useRef, useState } from "react"
 import { AreaLink as Link } from "@/components/shared/area-routes"
-import { ArrowLeftIcon, CheckIcon, MapPinIcon, PhoneIcon, RotateCcwIcon, UserRoundIcon, XIcon } from "lucide-react"
+import { ArrowLeftIcon, MapPinIcon, PhoneIcon, RotateCcwIcon, UserRoundIcon } from "lucide-react"
 import { Field, money, useData } from "../../common"
 import { Button } from "../ui/button"
 import { Card, CardContent } from "../ui/card"
 import { Input } from "../ui/input"
-import { AdminDialog } from "./admin-dialog"
 import { AdminEmpty, AdminLoading, AdminPageHeader, formatAdminTime } from "./admin-shared"
 import {
   getProductOrder,
@@ -73,21 +72,22 @@ function ProductOrderList() {
   const [error, setError] = useState<ProductOrderApiError | null>(null)
   const latestRequest = useRef(0)
 
-  const load = useCallback(async () => {
+  const readKey = JSON.stringify([page, query, status])
+  const [previousRead, setPreviousRead] = useState(readKey)
+  if (previousRead !== readKey) { setPreviousRead(readKey); setLoading(true); setError(null) }
+  const load = useCallback(() => {
     const request = ++latestRequest.current
-    setLoading(true)
-    setError(null)
-    try {
-      const result = await listProductOrders({ search: query.trim(), status, page, pageSize: PAGE_SIZE })
+return listProductOrders({ search: query.trim(), status, page, pageSize: PAGE_SIZE }).then((result) => {
       if (request !== latestRequest.current) return
+      setError(null)
       setOrders(result.items)
       setTotal(result.total)
-    } catch (reason) {
+    }).catch((reason) => {
       if (request !== latestRequest.current) return
       setError(reason instanceof ProductOrderApiError ? reason : new ProductOrderApiError("Đã xảy ra lỗi khi tải đơn mua.", 500, "REQUEST_FAILED"))
-    } finally {
+    }).finally(() => {
       if (request === latestRequest.current) setLoading(false)
-    }
+    })
   }, [page, query, status])
 
   useEffect(() => {
@@ -113,7 +113,7 @@ function ProductOrderList() {
       </div>
     </section>
 
-    {error ? <ErrorState error={error} retry={() => { void load() }} /> : loading ? <AdminLoading /> : orders.length === 0
+    {error ? <ErrorState error={error} retry={() => { setLoading(true); setError(null); void load() }} /> : loading ? <AdminLoading /> : orders.length === 0
       ? <AdminEmpty title={total ? "Không tìm thấy đơn mua phù hợp" : "Chưa có đơn mua sản phẩm"} description={total ? "Thử từ khóa khác hoặc thay đổi bộ lọc trạng thái." : "Đơn mua sản phẩm sẽ xuất hiện tại đây khi khách hàng đặt hàng."} action={hasFilters ? <Button variant="outline" className="min-h-11" onClick={clearFilters}>Xóa bộ lọc</Button> : undefined} />
       : <>
         <div className="grid min-w-0 gap-4 lg:hidden">
@@ -156,17 +156,12 @@ function ProductOrderDetail({ id }: { id: string }) {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<ProductOrderApiError | null>(null)
 
-  const load = useCallback(async () => {
-    setLoading(true)
-    setError(null)
-    try {
-      setOrder(await getProductOrder(id))
-    } catch (reason) {
+  const [previousId, setPreviousId] = useState(id)
+  if (previousId !== id) { setPreviousId(id); setLoading(true); setError(null); setOrder(null) }
+  const load = useCallback(() => getProductOrder(id).then(value => { setOrder(value); setError(null) }).catch(reason => {
       setError(reason instanceof ProductOrderApiError ? reason : new ProductOrderApiError("Đã xảy ra lỗi khi tải đơn mua.", 500, "REQUEST_FAILED"))
-    } finally {
-      setLoading(false)
-    }
-  }, [id])
+
+  }).finally(() => setLoading(false)), [id])
 
   useEffect(() => { void load() }, [load])
 

@@ -7,7 +7,7 @@ const invalid=()=>{throw new HttpError(503,'PRODUCT_DELIVERY_SCHEMA_UNPROVEN','S
 const qname=x=>typeof x==='string'&&/^[a-z][a-z0-9_]*$/.test(x);
 export function canonicalDeliveryExpression(input){
  if(typeof input!=='string'||!input||input.length>16000)invalid();
- const re=/\s+|\\'(?:[^'\\]|\\.)*?\\'|'(?:''|[^'])*'|\x60(?:\x60\x60|[^\x60])+\x60|>=|<=|<>|!=|[=><()+,\-]|[a-z_][a-z0-9_]*|\d+/iy;
+ const re=/\s+|\\'(?:[^'\\]|\\.)*?\\'|'(?:''|[^'])*'|\x60(?:\x60\x60|[^\x60])+\x60|>=|<=|<>|!=|[=><()+,-]|[a-z_][a-z0-9_]*|\d+/iy;
  const t=[];let at=0,m;
  while(at<input.length){re.lastIndex=at;m=re.exec(input);if(!m)invalid();at=re.lastIndex;const x=m[0];if(/^\s+$/.test(x))continue;
   if(x.startsWith("\\'"))t.push(['str',x.slice(2,-2)]);
@@ -41,7 +41,10 @@ function definitions(body){
  if(depth||quote)invalid();out.push(body.slice(start).trim());return out;
 }
 export function productDeliverySchemaModel(sql){
- if(typeof sql!=='string'||createHash('sha256').update(sql).digest('hex')!==productDeliverySqlSHA256)invalid();
+ if(typeof sql!=='string')invalid();
+ // Git may check out reviewed SQL as CRLF on Windows; keep the LF content pin.
+ sql=sql.replace(/\r\n/g,'\n');
+ if(createHash('sha256').update(sql).digest('hex')!==productDeliverySqlSHA256)invalid();
  const model={tables:[],columns:[],indexes:[],foreignKeys:[],checks:[]};
  const text=sql.replace(/--[^\r\n]*/g,'');const re=/CREATE TABLE ([a-z_]+)\s*\(([\s\S]+?)\)\s*ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;/gi;let m;
  while((m=re.exec(text))){

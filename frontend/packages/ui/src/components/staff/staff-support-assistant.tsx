@@ -1,6 +1,6 @@
 "use client"
 
-import { useEffect, useId, useRef, useState, type FormEvent, type KeyboardEvent } from "react"
+import { useCallback, useEffect, useId, useRef, useState, type FormEvent, type KeyboardEvent } from "react"
 import { BotIcon, BookOpenIcon, MinusIcon, RefreshCwIcon, SearchIcon, SendIcon, Trash2Icon, UserRoundIcon } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { STAFF_SUPPORT_POLICY, STAFF_USAGE_HELP } from "./staff-support-questions.mjs"
@@ -42,24 +42,29 @@ export function StaffSupportAssistant({ accountScope, enabled = true, checkSessi
   const limitReached = freeText && (turnCount >= maxTurns || serverLimitReached)
   const limitMessage = `Đã đạt giới hạn ${maxTurns} lượt của cuộc trò chuyện này. Bạn có thể bắt đầu cuộc trò chuyện mới; hạn mức theo tài khoản vẫn áp dụng.`
   const append = (message: Message) => setMessages(current => [...current.slice(-19), message])
-  const resetComposer = () => { setQuery(""); setSuggestionsOpen(false); setActiveIndex(-1); setHint("") }
+  const resetComposer = useCallback(() => { setQuery(""); setSuggestionsOpen(false); setActiveIndex(-1); setHint("") }, [])
   const appendFaq = (item: StaffSupportQuestion) => setMessages(current => current.at(-1)?.author === "faq" && current.at(-1)?.questionId === item.id ? current : [...current.slice(-19), { id: crypto.randomUUID(), author: "faq", body: item.answer, questionId: item.id }])
-  const clearRemote = () => fetch("/api/staff/support/chat", { method: "DELETE", credentials: "same-origin", cache: "no-store", redirect: "error", keepalive: true, headers: { "X-Staff-Account-Id": accountScope }, signal: AbortSignal.timeout(5000) })
-  useEffect(() => () => { if (conversation.current) { conversation.current = null; void clearRemote().catch(() => {}) } }, [accountScope])
-  useEffect(() => { if (open && state !== "loading") inputRef.current?.focus() }, [open, state === "loading"])
-  useEffect(() => { if (open && !busy && !unauthorized && typeof document !== "undefined" && document.activeElement === document.body) inputRef.current?.focus() }, [open, state])
+  const clearRemote = useCallback(() => fetch("/api/staff/support/chat", { method: "DELETE", credentials: "same-origin", cache: "no-store", redirect: "error", keepalive: true, headers: { "X-Staff-Account-Id": accountScope }, signal: AbortSignal.timeout(5000) }), [accountScope])
+  useEffect(() => () => { if (conversation.current) { conversation.current = null; void clearRemote().catch(() => {}) } }, [clearRemote])
+  useEffect(() => { if (open && state !== "loading") inputRef.current?.focus() }, [open, state, busy, unauthorized])
+  useEffect(() => { if (open && !busy && !unauthorized && typeof document !== "undefined" && document.activeElement === document.body) inputRef.current?.focus() }, [open, state, busy, unauthorized])
   useEffect(() => { const log = logRef.current; if (log) log.scrollTop = log.scrollHeight }, [messages, state, open])
   useEffect(() => { if (suggestionsOpen && activeIndex >= 0) (listRef.current?.children.item(activeIndex) as HTMLElement | null)?.scrollIntoView({ block: "nearest" }) }, [suggestionsOpen, activeIndex])
-  function sessionFailure(status: number) {
+  const sessionFailure = useCallback((status: number) => {
     setMessages([]); resetComposer(); setPendingPrompt(null); conversation.current = null; setTurnCount(0); setServerLimitReached(false); setState("unauthorized")
     setError(status === 403 ? "Tài khoản không có quyền sử dụng trợ lý. Vui lòng kiểm tra lại phiên đăng nhập." : "Phiên đăng nhập đã thay đổi. Vui lòng tải lại trang.")
     try { void Promise.resolve(checkSession?.()).catch(() => {}) } catch { /* Keep sending disabled if session inspection fails. */ }
+  }, [checkSession, resetComposer])
+  const [previousRead, setPreviousRead] = useState({ accountScope, enabled, retry })
+  if (previousRead.accountScope !== accountScope || previousRead.enabled !== enabled || previousRead.retry !== retry) {
+    const ownerChanged = previousRead.accountScope !== accountScope
+    setPreviousRead({ accountScope, enabled, retry }); setError(""); setState(enabled && /^[1-9]\d{0,18}$/.test(accountScope) ? "loading" : "unavailable")
+    if (ownerChanged) { setMessages([]); setQuery(""); setSuggestionsOpen(false); setActiveIndex(-1); setHint(""); setPendingPrompt(null); setTurnCount(0); setServerLimitReached(false); setMaxTurns(STAFF_CONVERSATION_LIMITS.turns); setFreeText(false) }
   }
   useEffect(() => {
-    if (owner.current !== accountScope) { owner.current = accountScope; setMessages([]); resetComposer(); setPendingPrompt(null); conversation.current = null; setTurnCount(0); setServerLimitReached(false); setMaxTurns(STAFF_CONVERSATION_LIMITS.turns) }
-    setError("")
-    if (!enabled || !/^[1-9]\d{0,18}$/.test(accountScope)) { setState("unavailable"); return }
-    const controller = new AbortController(); operation.current = controller; setState("loading")
+    if (owner.current !== accountScope) { owner.current = accountScope; conversation.current = null }
+    if (!enabled || !/^[1-9]\d{0,18}$/.test(accountScope)) return
+    const controller = new AbortController(); operation.current = controller
     const timer = window.setTimeout(() => controller.abort(), 18000)
     void fetch("/api/staff/support/chat", { credentials: "same-origin", cache: "no-store", redirect: "error", signal: controller.signal, headers: { Accept: "application/json", "X-Staff-Account-Id": accountScope } })
       .then(async response => {
@@ -77,7 +82,7 @@ export function StaffSupportAssistant({ accountScope, enabled = true, checkSessi
       }).catch(() => { if (operation.current === controller) { setError("Chưa thể kiểm tra kết nối trợ lý. Vui lòng thử lại."); setState("error") } })
       .finally(() => window.clearTimeout(timer))
     return () => { operation.current?.abort(); operation.current = null; controller.abort(); locked.current = false }
-  }, [accountScope, enabled, retry, checkSession])
+  }, [accountScope, enabled, retry, sessionFailure])
 
   async function sendPrompt(prompt: Prompt, resend = false) {
     if (locked.current || busy || unauthorized || !enabled) return
@@ -158,7 +163,7 @@ export function StaffSupportAssistant({ accountScope, enabled = true, checkSessi
     <form className="staff-chat-composer" onSubmit={send} aria-describedby={`${id}-privacy`}>
       <div className="staff-chat-combobox" onBlur={event => { if (!event.currentTarget.contains(event.relatedTarget)) { setSuggestionsOpen(false); setActiveIndex(-1) } }}>
         <label htmlFor={`${id}-input`} className="sr-only">Hỏi Trợ lý CleanHome</label>
-        <textarea ref={inputRef} id={`${id}-input`} rows={2} role="combobox" aria-multiline="true" aria-autocomplete="list" aria-haspopup="listbox" aria-expanded={displaySuggestions && !busy && !unauthorized} aria-controls={displaySuggestions && !busy && !unauthorized ? `${id}-suggestions` : undefined} aria-activedescendant={displaySuggestions && activeIndex >= 0 && suggestions[activeIndex] ? `${id}-option-${suggestions[activeIndex].id}` : undefined} aria-describedby={`${id}-privacy`} autoComplete="off" maxLength={STAFF_CONVERSATION_LIMITS.inputLength} placeholder="Nhắn cho Trợ lý CleanHome..." value={query} disabled={busy || unauthorized} data-staff-chat-input onFocus={() => { setSuggestionsOpen(Boolean(query.trim()) || messages.length === 0 && !error); setActiveIndex(-1) }} onChange={event => { setQuery(event.target.value); setActiveIndex(-1); setSuggestionsOpen(true); setHint("") }} onKeyDown={navigateSuggestions} />
+        <textarea ref={inputRef} id={`${id}-input`} rows={2} role="combobox" aria-autocomplete="list" aria-haspopup="listbox" aria-expanded={displaySuggestions && !busy && !unauthorized} aria-controls={displaySuggestions && !busy && !unauthorized ? `${id}-suggestions` : undefined} aria-activedescendant={displaySuggestions && activeIndex >= 0 && suggestions[activeIndex] ? `${id}-option-${suggestions[activeIndex].id}` : undefined} aria-describedby={`${id}-privacy`} autoComplete="off" maxLength={STAFF_CONVERSATION_LIMITS.inputLength} placeholder="Nhắn cho Trợ lý CleanHome..." value={query} disabled={busy || unauthorized} data-staff-chat-input onFocus={() => { setSuggestionsOpen(Boolean(query.trim()) || messages.length === 0 && !error); setActiveIndex(-1) }} onChange={event => { setQuery(event.target.value); setActiveIndex(-1); setSuggestionsOpen(true); setHint("") }} onKeyDown={navigateSuggestions} />
         {displaySuggestions && !busy && !unauthorized && <div className="staff-chat-suggestions"><p>{query.trim() ? "Gợi ý phù hợp" : "Câu hỏi phổ biến"}</p><ul ref={listRef} id={`${id}-suggestions`} role="listbox" aria-label="Gợi ý câu hỏi FAQ">{suggestions.map((item, index) => <li key={item.id} id={`${id}-option-${item.id}`} role="option" aria-selected={activeIndex === index} data-staff-chat-option={item.id} onMouseDown={event => event.preventDefault()} onClick={() => choose(item)}><SearchIcon aria-hidden="true" /><span>{item.question}</span></li>)}</ul></div>}
       </div>
       <button type="submit" className="staff-chat-send" disabled={!validInput.ok || busy || unauthorized} aria-label="Gửi tin nhắn" data-staff-chat-send><SendIcon aria-hidden="true" /></button>

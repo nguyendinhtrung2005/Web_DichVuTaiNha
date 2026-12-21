@@ -1,7 +1,7 @@
 "use client"
 
 import {CustomerAddressMvp} from "./customer-address-mvp"
-import { useEffect, useLayoutEffect, useRef, useState, type ChangeEvent, type FormEvent, type ReactNode } from "react"
+import { useEffect, useLayoutEffect, useRef, useState, type FormEvent, type ReactNode } from "react"
 import Link from "next/link"
 import { CalendarDaysIcon, CameraIcon, InfoIcon, LoaderCircleIcon, MapPinIcon, PencilIcon, UserRoundIcon } from "lucide-react"
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
@@ -19,8 +19,6 @@ import { validateCustomerProfile as validateProfile } from "./account-validation
 type ProfileValues = { name: string; email: string; phone: string; address: string; avatar: string }
 type ProfileErrors = Partial<Record<keyof ProfileValues, string>>
 type Feedback = { message: string; warning?: boolean }
-const AVATAR_TYPES = new Set(["image/png", "image/jpeg", "image/webp"])
-const MAX_AVATAR_BYTES = 1024 * 1024
 
 function valuesOf(user: User): ProfileValues {
   return { name: user.name, email: user.email, phone: user.phone, address: user.address, avatar: user.avatar || "" }
@@ -35,51 +33,23 @@ function ProfileContent({ user }: { user: User }) {
   const [values, setValues] = useState<ProfileValues>(() => valuesOf(user))
   const [errors, setErrors] = useState<ProfileErrors>({})
   const [submitError, setSubmitError] = useState("")
-  const [avatarError, setAvatarError] = useState("")
-  const [avatarReading, setAvatarReading] = useState(false)
   const [busy, setBusy] = useState(false)
   const [feedback, setFeedback] = useState<Feedback | null>(null)
   const mounted = useRef(false)
   const saving = useRef(false)
   const draftUser = useRef(user)
-  const reading = useRef(false)
-  const uploadVersion = useRef(0)
-  const fileReader = useRef<FileReader | null>(null)
-  const decodingImage = useRef<HTMLImageElement | null>(null)
-  const fileInput = useRef<HTMLInputElement | null>(null)
   const nameInput = useRef<HTMLInputElement | null>(null)
   const editButton = useRef<HTMLButtonElement | null>(null)
   const feedbackElement = useRef<HTMLDivElement | null>(null)
   const focusIntent = useRef<"name" | "edit" | "feedback" | null>(null)
 
-  function cancelAvatarRead() {
-    uploadVersion.current += 1
-    const reader = fileReader.current
-    if (reader) {
-      reader.onload = null
-      reader.onerror = null
-      reader.onabort = null
-      if (reader.readyState === FileReader.LOADING) reader.abort()
-    }
-    fileReader.current = null
-    const image = decodingImage.current
-    if (image) { image.onload = null; image.onerror = null; image.src = "" }
-    decodingImage.current = null
-    reading.current = false
-  }
-
   useEffect(() => {
     mounted.current = true
     return () => {
       mounted.current = false
-      cancelAvatarRead()
       focusIntent.current = null
     }
   }, [])
-
-  useEffect(() => {
-    if (!editing) setValues(valuesOf(user))
-  }, [user, editing])
 
   useLayoutEffect(() => {
     const target = focusIntent.current
@@ -105,12 +75,9 @@ function ProfileContent({ user }: { user: User }) {
     if (saving.current) return
     draftUser.current = user
     focusAfterRender("name")
-    cancelAvatarRead()
-    setAvatarReading(false)
     setValues(valuesOf(user))
     setErrors({})
     setSubmitError("")
-    setAvatarError("")
     setFeedback(null)
     setEditing(true)
   }
@@ -118,75 +85,16 @@ function ProfileContent({ user }: { user: User }) {
   const cancelEditing = () => {
     if (saving.current) return
     focusAfterRender("edit")
-    cancelAvatarRead()
-    setAvatarReading(false)
     setValues(valuesOf(user))
     setErrors({})
     setSubmitError("")
-    setAvatarError("")
     setFeedback(null)
     setEditing(false)
   }
 
-  const keepCurrentAvatar = () => {
-    cancelAvatarRead()
-    setAvatarReading(false)
-    setAvatarError("")
-    setValues((previous) => ({ ...previous, avatar: user.avatar || "" }))
-    if (fileInput.current) fileInput.current.value = ""
-  }
-
-  const readAvatar = (event: ChangeEvent<HTMLInputElement>) => {
-    const file = event.target.files?.[0]
-    if (!file || saving.current) return
-    cancelAvatarRead()
-    setAvatarReading(false)
-    setAvatarError("")
-    if (!AVATAR_TYPES.has(file.type)) { setAvatarError("Chọn ảnh PNG, JPEG hoặc WebP."); event.target.value = ""; return }
-    if (file.size === 0 || file.size > MAX_AVATAR_BYTES) { setAvatarError("Chọn ảnh có dung lượng từ 1 byte đến 1 MB."); event.target.value = ""; return }
-    const version = uploadVersion.current
-    const reader = new FileReader()
-    fileReader.current = reader
-    reading.current = true
-    setAvatarReading(true)
-
-    const failRead = (message: string) => {
-      if (!mounted.current || version !== uploadVersion.current) return
-      fileReader.current = null
-      decodingImage.current = null
-      reading.current = false
-      setAvatarReading(false)
-      setAvatarError(message)
-      if (fileInput.current) fileInput.current.value = ""
-    }
-    reader.onerror = () => failRead("Chưa đọc được ảnh. Vui lòng chọn lại.")
-    reader.onabort = () => failRead("Việc đọc ảnh đã dừng. Vui lòng chọn lại.")
-    reader.onload = () => {
-      if (!mounted.current || version !== uploadVersion.current) return
-      const imageData = reader.result
-      if (typeof imageData !== "string" || !/^data:image\/(png|jpeg|webp);base64,/.test(imageData)) { failRead("Ảnh không hợp lệ. Vui lòng chọn lại."); return }
-      const image = new window.Image()
-      decodingImage.current = image
-      image.onerror = () => failRead("Không thể mở ảnh này. Vui lòng chọn ảnh khác.")
-      image.onload = () => {
-        if (!mounted.current || version !== uploadVersion.current) return
-        if (!image.naturalWidth || !image.naturalHeight) { failRead("Ảnh không hợp lệ. Vui lòng chọn lại."); return }
-        fileReader.current = null
-        decodingImage.current = null
-        reading.current = false
-        setAvatarReading(false)
-        setAvatarError("")
-        setValues((previous) => ({ ...previous, avatar: imageData }))
-      }
-      image.src = imageData
-    }
-    try { reader.readAsDataURL(file) } catch { failRead("Chưa đọc được ảnh. Vui lòng chọn lại.") }
-  }
-
   const saveProfile = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
-    if (saving.current || reading.current) return
-    if (avatarError) { fileInput.current?.focus(); return }
+    if (saving.current) return
     const nextValues = { name: values.name.trim(), email: values.email.trim(), phone: values.phone.trim(), address: values.address.trim(), avatar: values.avatar }
     const validationErrors = validateProfile(nextValues)
     setErrors(validationErrors)
@@ -240,7 +148,7 @@ function ProfileContent({ user }: { user: User }) {
         <Card className="min-w-0 overflow-visible rounded-2xl shadow-none ring-border [--card-spacing:--spacing(6)]">
           <CardHeader><div className="flex flex-col items-start gap-4 sm:flex-row sm:items-center sm:justify-between"><h2 className="m-0 text-lg leading-7 font-semibold">{editing ? "Chỉnh sửa thông tin" : "Thông tin cá nhân"}</h2>{!editing && <Button ref={editButton} variant="outline" className="w-full sm:w-auto" onClick={startEditing}><PencilIcon data-icon="inline-start" aria-hidden="true" />Chỉnh sửa thông tin</Button>}</div></CardHeader>
           <CardContent>
-            {editing ? <form noValidate onSubmit={saveProfile} aria-busy={busy || avatarReading} className="space-y-6">
+            {editing ? <form noValidate onSubmit={saveProfile} aria-busy={busy} className="space-y-6">
               <div className="grid min-w-0 gap-5 sm:grid-cols-2">
                 <div className="min-w-0 sm:col-span-2"><Field label="Họ và tên" error={errors.name}><Input ref={nameInput} name="name" required autoComplete="name" maxLength={100} value={values.name} disabled={busy} onChange={(event) => changeValue("name", event.target.value)} /></Field></div>
                 <Field label="Email (không bắt buộc)" error={errors.email} hint="Có thể dùng email này để đăng nhập."><Input name="email" type="email" autoComplete="email" maxLength={254} value={values.email} disabled={busy} onChange={(event) => changeValue("email", event.target.value)} /></Field>
@@ -249,7 +157,7 @@ function ProfileContent({ user }: { user: User }) {
               </div>
               <section className="rounded-xl border border-border bg-slate-50/60 p-4 sm:p-5" aria-label="Ảnh đại diện"><div className="mb-4 flex items-center gap-2.5"><CameraIcon aria-hidden="true" className="size-5 text-primary" /><h3 className="m-0 text-sm font-semibold">Ảnh đại diện</h3></div><Field label="Chọn ảnh đại diện" hint="Chưa hỗ trợ lưu ảnh đại diện trong schema hiện tại."><Input name="avatar" type="file" disabled className="h-auto min-h-11 py-2" /></Field></section>
               {submitError && <p role="alert" className="m-0 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm leading-7 text-red-800">{submitError}</p>}
-              <div className="flex flex-col gap-3 border-t border-border pt-6 sm:flex-row sm:justify-end"><Button type="submit" disabled={busy || avatarReading || Boolean(avatarError)} className="px-5">{busy ? <><LoaderCircleIcon aria-hidden="true" className="animate-spin motion-reduce:animate-none" />Đang lưu...</> : "Lưu hồ sơ"}</Button><Button type="button" variant="outline" disabled={busy} onClick={cancelEditing}>Hủy thay đổi</Button></div>
+              <div className="flex flex-col gap-3 border-t border-border pt-6 sm:flex-row sm:justify-end"><Button type="submit" disabled={busy} className="px-5">{busy ? <><LoaderCircleIcon aria-hidden="true" className="animate-spin motion-reduce:animate-none" />Đang lưu...</> : "Lưu hồ sơ"}</Button><Button type="button" variant="outline" disabled={busy} onClick={cancelEditing}>Hủy thay đổi</Button></div>
               <p className="m-0 text-xs leading-6 text-muted-foreground">Họ tên, số điện thoại và email được lưu vào tài khoản qua API.</p>
             </form> : <dl className="m-0 grid min-w-0 gap-x-6 gap-y-6 sm:grid-cols-2"><ProfileItem label="Họ và tên">{user.name}</ProfileItem><ProfileItem label="Số điện thoại">{user.phone}</ProfileItem><ProfileItem label="Email" wide><span className="break-all">{user.email}</span></ProfileItem><ProfileItem label="Địa chỉ mặc định" wide>{user.address || <span className="font-normal text-muted-foreground">Chưa có địa chỉ mặc định.</span>}</ProfileItem></dl>}
           </CardContent>

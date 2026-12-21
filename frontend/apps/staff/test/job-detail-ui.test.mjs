@@ -20,6 +20,7 @@ function sourceModule(name) {
   vm.runInNewContext(output, {
     module, exports: module.exports, URLSearchParams, URL,
     require(name) {
+      if (name === '../../../../core/src/text-controls.mjs') return require('../../../packages/core/src/text-controls.mjs')
       if (name === './staff-jobs-remote-model') return sourceModule('staff-jobs-remote-model.ts')
       if (name === './staff-team-contract.mjs') return sourceModule('staff-team-contract.mjs')
       throw new Error('Unexpected dependency in pure Staff detail model')

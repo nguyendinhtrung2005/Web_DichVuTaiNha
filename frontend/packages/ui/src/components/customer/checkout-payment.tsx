@@ -19,12 +19,14 @@ export function CheckoutPayment({
   const [error, setError] = useState("")
   const [reload, setReload] = useState(0)
 
+  const [previousReload, setPreviousReload] = useState(reload)
+  if (previousReload !== reload) { setPreviousReload(reload); setError(""); setCap(null) }
   useEffect(() => {
     const controller = new AbortController()
     onReady?.(false)
-    setError("")
     getPaymentCapabilities(false, controller.signal)
       .then((v) => {
+        if (controller.signal.aborted) return
         setCap(v)
         onReady?.(!v.enabled || v.schemaReady, v.enabled ? "ledger_v2" : undefined)
       })

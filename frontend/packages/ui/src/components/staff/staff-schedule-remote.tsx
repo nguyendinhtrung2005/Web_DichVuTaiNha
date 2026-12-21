@@ -1,6 +1,6 @@
 "use client"
 
-import { useEffect, useRef, useState, type FormEvent } from "react"
+import { useEffect, useMemo, useRef, useState, type FormEvent } from "react"
 import { useSearchParams } from "next/navigation"
 import { ArrowRightIcon, CalendarDaysIcon, ChevronDownIcon, ChevronLeftIcon, ChevronRightIcon, MapPinIcon, SlidersHorizontalIcon } from "lucide-react"
 import { AreaLink as Link } from "@/components/shared/area-routes"
@@ -88,7 +88,8 @@ export function StaffScheduleRemote() {
 function StaffScheduleContent({ identity, auth }: { identity: string; auth: StaffAuth }) {
   const params = useSearchParams()
   const [defaults] = useState(() => defaultStaffScheduleQuery())
-  const query = parseStaffScheduleLocation(params.toString()) || defaults
+  const search = params.toString()
+  const query = useMemo(() => parseStaffScheduleLocation(search) || defaults, [search, defaults])
   const setQuery = (next: StaffScheduleQuery) => window.history.replaceState(null, "", staffScheduleHref(next))
   const [from, setFrom] = useState(query.from), [to, setTo] = useState(query.to)
   const [rangeError, setRangeError] = useState("")
@@ -98,24 +99,26 @@ function StaffScheduleContent({ identity, auth }: { identity: string; auth: Staf
   const generation = useRef(0), alert = useRef<HTMLDivElement>(null)
   const serialized = staffScheduleQueryString(query), requestKey = `${identity}:${serialized}:${retry}`
   const { checkSession } = auth
-  useEffect(() => { setFrom(query.from); setTo(query.to); setRangeError("") }, [query.from, query.to])
+  const dateScope = query.from + ":" + query.to
+  const [previousDateScope, setPreviousDateScope] = useState(dateScope)
+  if (previousDateScope !== dateScope) { setPreviousDateScope(dateScope); setFrom(query.from); setTo(query.to); setRangeError("") }
   useEffect(() => {
+    let active = true
     const version = ++generation.current, controller = new AbortController()
     const timer = window.setTimeout(() => controller.abort(), 20_000)
-    setResult({ key: requestKey, data: null, error: "", loading: true })
     void (async () => {
       try {
         const data = await readSchedule(query, controller.signal)
         if (controller.signal.aborted || version !== generation.current) return
         setResult({ key: requestKey, data, error: "", loading: false })
       } catch (error) {
-        if (version !== generation.current) return
+        if (!active || version !== generation.current) return
         setResult({ key: requestKey, data: null, error: scheduleMessage(error), loading: false })
         if (error instanceof ScheduleRequestError && [401, 403].includes(error.status)) await checkSession()
       } finally { window.clearTimeout(timer) }
     })()
-    return () => { ++generation.current; controller.abort(); window.clearTimeout(timer) }
-  }, [checkSession, serialized, requestKey])
+    return () => { active = false; controller.abort(); window.clearTimeout(timer) }
+  }, [checkSession, query, requestKey])
   const current = result.key === requestKey ? result : null, loading = !current || current.loading, payload = current?.data || null
   useEffect(() => { if (current?.error) alert.current?.focus() }, [current?.error])
   function applyRange(event: FormEvent<HTMLFormElement>) {

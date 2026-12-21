@@ -6,7 +6,7 @@ import {createApp as orderApp} from '../order-service/src/app.js';
 import {createApp as gatewayApp} from '../api-gateway/src/app.js';
 import {createConfig} from '../shared/config.js';
 import {createSigningKeys,issueToken,verifyToken} from '../shared/auth-tokens.js';
-import {listen,closeServer,HttpError} from '../shared/http.js';
+import {listen,closeServer} from '../shared/http.js';
 import {canonicalVnpay,hmacVnpay} from '../payment-service/src/vnpay-sandbox.js';
 const op='00000000-0000-4000-8000-000000000001',intent='1'.repeat(32);
 async function fixture(t){const config=createConfig({},{generateLocalSecrets:true}),keys=createSigningKeys(config),calls=[];const payment={id:intent,orderType:'booking',orderId:'1',customerId:'2',method:'CASH',status:'UNPAID',amountVnd:'100000',environment:'QA'},result={payment,attempt:null};

@@ -1,3 +1,4 @@
+import { resolveQaExecutable } from '../../../../scripts/qa-executable.mjs'
 import { spawn } from 'node:child_process'
 import { readFile, writeFile, mkdir, mkdtemp, rm, access } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
@@ -26,7 +27,7 @@ const to = rowsA.concat(rowsB).map(row => localDay(row.expectedEndAt)).sort().at
 if (!from || !to || (Date.parse(to) - Date.parse(from)) / DAY > 365) throw new Error('Verified schedule range exceeds the bounded QA scope')
 const baseQuery = { from, to, page: '1', pageSize: '100', sort: 'asc' }
 const calendarPath = '/lich-lam-viec?' + new URLSearchParams({ ...baseQuery, view: 'list', anchor: from })
-const chromePath = process.env.STAFF_BFF_CHROME_PATH || 'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe'
+const chromePath = resolveQaExecutable('chrome')
 const artifactDir = resolve('.auth-data/qa/uc11/' + (scenario === 'outage' ? 'browser-outage' : 'browser'))
 const report = { browser: 'Chrome headless with isolated QA profile', scenario, origin, checks: [], screenshots: [], exceptions: 0, credentialLeakDetected: false }
 let chrome, profile, cdp, failedAt = 'initialization', responseCount = 0
@@ -142,14 +143,14 @@ function expected(rows, query) {
   const start = Date.parse(query.from + 'T00:00:00Z') - VN, end = Date.parse(query.to + 'T00:00:00Z') + DAY - VN
   return rows.filter(row => Date.parse(row.scheduledAt) < end && Date.parse(row.expectedEndAt) > start)
 }
-const overallTimeout = setTimeout(() => { report.timedOut = true; try { cdp?.socket.close() } catch {} if (chrome && chrome.exitCode === null) chrome.kill() }, 240000)
+const overallTimeout = setTimeout(() => { report.timedOut = true; try { cdp?.socket.close() } catch { /* Best-effort cleanup of task-owned browser resources; process shutdown follows. */ } if (chrome && chrome.exitCode === null) chrome.kill() }, 240000)
 overallTimeout.unref()
 try {
   await access(chromePath); await mkdir(artifactDir, { recursive: true })
   profile = await mkdtemp(join(tmpdir(), 'cleanhome-staff-uc11-browser-'))
   chrome = spawn(chromePath, ['--headless=new', '--no-first-run', '--no-default-browser-check', '--disable-extensions', '--disable-background-networking', '--disable-sync', '--remote-debugging-address=127.0.0.1', '--remote-debugging-port=0', '--user-data-dir=' + profile, '--window-size=1440,1000', 'about:blank'], { windowsHide: true, stdio: 'ignore' })
   const deadline = Date.now() + 20000; let port
-  while (Date.now() < deadline) { try { port = Number((await readFile(join(profile, 'DevToolsActivePort'), 'utf8')).split('\n')[0]); if (port) break } catch {} if (chrome.exitCode !== null) throw new Error('Owned Chrome did not start'); await delay(100) }
+  while (Date.now() < deadline) { try { port = Number((await readFile(join(profile, 'DevToolsActivePort'), 'utf8')).split('\n')[0]); if (port) break } catch { /* Bounded readiness probe; the caller still fails on startup timeout. */ } if (chrome.exitCode !== null) throw new Error('Owned Chrome did not start'); await delay(100) }
   check(port, 'DevTools startup timed out')
   const pages = await (await fetch('http://127.0.0.1:' + port + '/json/list', { signal: AbortSignal.timeout(5000) })).json(), page = pages.find(value => value.type === 'page')
   check(page?.webSocketDebuggerUrl, 'Owned browser page unavailable')
@@ -282,7 +283,7 @@ try {
   report.pass = report.checks.length; report.fail = 1; report.skip = 0; report.failedAt = failedAt; report.error = scrub(error.message); process.exitCode = 1
 } finally {
   clearTimeout(overallTimeout)
-  try { if (cdp) await cdp.send('Browser.close') } catch {}
+  try { if (cdp) await cdp.send('Browser.close') } catch { /* Best-effort cleanup of task-owned browser resources; process shutdown follows. */ }
   if (chrome && chrome.exitCode === null) chrome.kill()
   if (profile) {
     const target = resolve(profile), base = resolve(tmpdir())

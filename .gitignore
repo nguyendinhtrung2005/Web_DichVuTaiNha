@@ -26,7 +26,14 @@ frontend/apps/customer/.customer-browser-tsconfig.json
 !**/.env.sample
 **/.auth-data/
 **/.private/
+/backend.private/
 **/secrets/
 **/database-secret.json
 **/*credentials*.xml
 **/*.dpapi
+
+# One-shot owner operators: preserved locally with their original approval pins.
+# Portable offline helpers/tests are versioned separately; these are not setup tools.
+/backend/scripts/local-mysql-checkpoint-a.mjs
+/backend/scripts/local-mysql-checkpoint-b.mjs
+/backend/scripts/local-mysql-checkpoint-c.mjs

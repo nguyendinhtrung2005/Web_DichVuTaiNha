@@ -1,7 +1,8 @@
 "use client"
+import Image from "next/image"
 
 import {AdminCatalogPending} from "./admin-catalog-command"
-import { useCallback, useEffect, useRef, useState, type FormEvent } from "react"
+import { useLayoutEffect, useCallback, useEffect, useRef, useState, type FormEvent } from "react"
 import { ImageIcon, PackageIcon, PencilIcon, PlusIcon, RotateCcwIcon, Trash2Icon } from "lucide-react"
 import { Field, money, useData } from "../../common"
 import { Button } from "../ui/button"
@@ -134,45 +135,42 @@ export function AdminProducts() {
   const scope = [role, user?.id ?? '', user?.role ?? '', user?.status ?? ''].join('|')
   const canManage = !!user && role === 'admin' && user.role === 'admin' && user.status === 'active'
   const currentScope = useRef(scope), mounted = useRef(false), productRequest = useRef(0), categoryRequest = useRef(0), mutationLock = useRef(false)
-  currentScope.current = scope
+  useLayoutEffect(() => { currentScope.current = scope }, [scope])
   const isCurrent = useCallback((wanted: string) => mounted.current && currentScope.current === wanted, [])
   useEffect(() => {
     mounted.current = true
-    return () => { mounted.current = false; productRequest.current++; categoryRequest.current++ }
+    return () => { mounted.current = false }
   }, [scope])
-  useEffect(() => {
-    setCategories([]); setProducts([]); setTotal(0); setDialog(null)
-    setMutationError(''); setFeedback(''); setLoadError(null); setCategoryLoadError(null)
-  }, [scope])
+  const [previousScope, setPreviousScope] = useState(scope)
+  if (previousScope !== scope) { setPreviousScope(scope); setCategories([]); setProducts([]); setTotal(0); setDialog(null); setMutationError(''); setFeedback(''); setLoadError(null); setCategoryLoadError(null) }
+  const readKey = JSON.stringify([scope, query, categoryId, status, page])
+  const [previousRead, setPreviousRead] = useState(readKey)
+  if (previousRead !== readKey) { setPreviousRead(readKey); setLoading(true); setLoadError(null) }
 
-  const loadCategories = useCallback(async () => {
+  const loadCategories = useCallback(() => {
     if (!canManage || !isCurrent(scope)) return
     const request = ++categoryRequest.current
-    setCategoryLoadError(null)
-    try {
-      const result = await listProductCategories()
-      if (isCurrent(scope) && request === categoryRequest.current) setCategories(result)
-    } catch (error) {
+return listProductCategories().then((result) => {
+      if (isCurrent(scope) && request === categoryRequest.current) { setCategoryLoadError(null); setCategories(result) }
+    }).catch((error) => {
       if (isCurrent(scope) && request === categoryRequest.current) setCategoryLoadError(error instanceof AdminProductApiError ? error : new AdminProductApiError('Đã xảy ra lỗi khi tải danh mục.', 500, 'REQUEST_FAILED'))
-    }
+    })
   }, [canManage, isCurrent, scope])
 
-  const loadProducts = useCallback(async () => {
+  const loadProducts = useCallback(() => {
     if (!canManage || !isCurrent(scope)) return
     const request = ++productRequest.current
-    setLoading(true); setLoadError(null)
-    try {
-      const result = await listAdminProducts({ search: query.trim(), categoryId, status, page, pageSize: PAGE_SIZE })
+    return listAdminProducts({ search: query.trim(), categoryId, status, page, pageSize: PAGE_SIZE }).then((result) => {
       if (!isCurrent(scope) || request !== productRequest.current) return
-      setProducts(result.items); setTotal(result.total)
-    } catch (error) {
+      setLoadError(null); setProducts(result.items); setTotal(result.total)
+    }).catch((error) => {
       if (isCurrent(scope) && request === productRequest.current) setLoadError(error instanceof AdminProductApiError ? error : new AdminProductApiError('Đã xảy ra lỗi khi tải sản phẩm.', 500, 'REQUEST_FAILED'))
-    } finally {
+    }).finally(() => {
       if (isCurrent(scope) && request === productRequest.current) setLoading(false)
-    }
+    })
   }, [canManage, categoryId, isCurrent, page, query, scope, status])
   const reloadProducts = useRef(loadProducts)
-  reloadProducts.current = loadProducts
+  useLayoutEffect(() => { reloadProducts.current = loadProducts }, [loadProducts])
   useEffect(() => { void loadCategories() }, [loadCategories])
   useEffect(() => { void loadProducts() }, [loadProducts])
 
@@ -294,7 +292,7 @@ export function AdminProducts() {
       {!loadError && <p role="status" aria-live="polite" className="m-0 mt-5 border-t border-border pt-4 text-sm text-muted-foreground"><strong className="text-foreground">{total}</strong> sản phẩm</p>}
     </section>
 
-    {loadError || categoryLoadError ? <ErrorNotice error={loadError || categoryLoadError!} retry={() => { void loadProducts(); void loadCategories() }} /> : loading
+    {loadError || categoryLoadError ? <ErrorNotice error={loadError || categoryLoadError!} retry={() => { setLoading(true); setLoadError(null); setCategoryLoadError(null); void loadProducts(); void loadCategories() }} /> : loading
       ? <AdminLoading />
       : products.length === 0
         ? <AdminEmpty title={total ? "Không tìm thấy sản phẩm phù hợp" : "Chưa có sản phẩm"} description={total ? "Thử từ khóa hoặc bộ lọc khác." : "Tạo sản phẩm đầu tiên để bắt đầu quản lý giá, ảnh và tồn kho."} action={total ? <Button variant="outline" className="min-h-11" onClick={clearFilters}>Xóa bộ lọc</Button> : undefined} />
@@ -303,7 +301,7 @@ export function AdminProducts() {
           const image = product.images.find((item) => item.isPrimary) || product.images[0]
           return <Card key={product.id} className="min-w-0 overflow-hidden rounded-2xl shadow-none ring-border">
             <div className="relative flex aspect-[16/9] items-center justify-center bg-slate-100 text-muted-foreground">
-              {image ? <img src={image.imageUrl} alt={product.name} loading="lazy" className="absolute inset-0 size-full object-cover" /> : <div className="flex flex-col items-center gap-2 text-sm"><ImageIcon aria-hidden="true" className="size-7" />Chưa có ảnh</div>}
+              {image ? <Image unoptimized width={320} height={320} src={image.imageUrl} alt={product.name} loading="lazy" className="absolute inset-0 size-full object-cover" /> : <div className="flex flex-col items-center gap-2 text-sm"><ImageIcon aria-hidden="true" className="size-7" />Chưa có ảnh</div>}
             </div>
             <CardContent className="flex min-w-0 flex-col gap-4 p-5">
               <div className="flex min-w-0 flex-wrap items-start justify-between gap-2"><div className="min-w-0"><p className="m-0 text-xs font-medium text-primary">{product.categoryName}</p><h3 className="m-0 mt-1 break-words text-base font-semibold">{product.name}</h3></div><span className="rounded-full bg-slate-100 px-2.5 py-1 text-xs font-medium">{STATUS_LABEL[product.status]}</span></div>
@@ -351,7 +349,7 @@ export function AdminProducts() {
         <Field label="Mức tồn tối thiểu"><Input required type="number" min="0" step="1" value={productForm.minStock} onChange={(event) => setProductForm((current) => ({ ...current, minStock: event.target.value }))} /></Field>
         <div className="sm:col-span-2"><Field label="Trạng thái bán"><select value={productForm.status} onChange={(event) => setProductForm((current) => ({ ...current, status: event.target.value as ProductStatus }))}>{Object.entries(STATUS_LABEL).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></Field></div>
         <div className="sm:col-span-2"><Field label="URL hình ảnh" hint="Mỗi dòng một URL; ảnh đầu tiên được chọn làm ảnh đại diện. Chỉ hỗ trợ URL HTTPS hoặc đường dẫn nội bộ."><Textarea rows={3} value={productForm.images} onChange={(event) => setProductForm((current) => ({ ...current, images: event.target.value }))} /></Field></div>
-        {productForm.images.split(/\r?\n/).map((url) => url.trim()).filter(Boolean).slice(0, 4).map((url) => <div key={url} className="relative aspect-video overflow-hidden rounded-xl bg-slate-100 sm:col-span-1"><img src={url} alt="Xem trước sản phẩm" className="size-full object-cover" onError={(event) => { event.currentTarget.style.visibility = "hidden" }} /></div>)}
+        {productForm.images.split(/\r?\n/).map((url) => url.trim()).filter(Boolean).slice(0, 4).map((url) => <div key={url} className="relative aspect-video overflow-hidden rounded-xl bg-slate-100 sm:col-span-1"><Image unoptimized width={320} height={320} src={url} alt="Xem trước sản phẩm" className="size-full object-cover" onError={(event) => { event.currentTarget.style.visibility = "hidden" }} /></div>)}
         <p className="m-0 flex items-start gap-2 rounded-xl bg-slate-50 p-3 text-xs leading-5 text-muted-foreground sm:col-span-2"><PackageIcon aria-hidden="true" className="mt-0.5 size-4 shrink-0" />Số lượng đang giữ do đơn hàng quyết định và không thể sửa tại đây. Tồn kho mới không được thấp hơn số lượng đang giữ.</p>
       </div> : dialog.kind === "category" ? <div className="grid min-w-0 gap-5">
         <Field label="Tên danh mục"><Input required maxLength={100} value={categoryForm.name} onChange={(event) => setCategoryForm((current) => ({ ...current, name: event.target.value }))} /></Field>

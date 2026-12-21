@@ -56,9 +56,8 @@ export function SiteHeader({ route, user, onLogout }: { route: string; user: Use
   const headerRef = useRef<HTMLElement>(null)
   const toggleRef = useRef<HTMLButtonElement>(null)
 
-  useEffect(() => {
-    setMenuOpen(false)
-  }, [pathname])
+  const [previousPath, setPreviousPath] = useState(pathname)
+  if (previousPath !== pathname) { setPreviousPath(pathname); setMenuOpen(false) }
 
   useEffect(() => {
     if (!menuOpen) return

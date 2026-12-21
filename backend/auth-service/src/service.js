@@ -1,4 +1,5 @@
 import { verifyPassword, getDummyHash, isSupportedPasswordHash } from './password.js'
+import { hasAsciiControl } from '../../shared/validation.js'
 
 export class AuthError extends Error {
   constructor(status, code, message) { super(message); this.status = status; this.code = code }
@@ -13,7 +14,7 @@ function activeUser(user) {
 export function loginInput(value) {
   if (!value || typeof value !== 'object' || Array.isArray(value) || Object.keys(value).some(key => !['phone', 'password', 'role'].includes(key))) throw new AuthError(400, 'INVALID_INPUT', 'Thông tin đăng nhập không hợp lệ.')
   const { phone, password, role } = value
-  if (typeof phone !== 'string' || !phone.trim() || phone.trim().length > 20 || /[\u0000-\u001f\u007f]/.test(phone)
+  if (typeof phone !== 'string' || !phone.trim() || phone.trim().length > 20 || hasAsciiControl(phone)
     || typeof password !== 'string' || Array.from(password).length < 1 || Array.from(password).length > 128 || Buffer.byteLength(password, 'utf8') > 512
     || (role !== undefined && !roles.has(role))) throw new AuthError(400, 'INVALID_INPUT', 'Thông tin đăng nhập không hợp lệ.')
   return { phone: phone.trim(), password, role }

@@ -20,7 +20,7 @@ function fixture(options = {}) {
   const pool = { async getConnection() {
     let tx, unlock; return {
       async query(sql) { log.push({ sql }); return [[]]; }, async beginTransaction() { log.push({ sql: 'BEGIN' }); },
-      async execute(sql, values = []) { if(sql.includes("information_schema.tables")&&sql.includes("\'payment_intents\'"))return [[]]; log.push({ sql, values });
+      async execute(sql, values = []) { if(sql.includes("information_schema.tables")&&sql.includes("'payment_intents'"))return [[]]; log.push({ sql, values });
         if (sql.includes('information_schema.columns')) return [Array.from({ length: options.missingSchema ? 0 : 6 }, () => ({}))];
         if (sql.includes('information_schema.tables')) return [options.missingMapping ? [] : ["bookings","assignments","notifications","branch_services","service_auto_assignment_config","service_required_skills","employee_availability","voucher_redemptions","booking_status_history"].filter(name => sql.includes("'" + name + "'") && !(options.nonTransactionalHistory && name === 'booking_status_history')).map(table_name => ({ table_name }))];
         if (sql.startsWith('SELECT id,employee_id,status,check_in_at')) { const wait = tail; tail = new Promise(r => { unlock = r; }); await wait; tx = structuredClone(state); return [tx.assignments]; }

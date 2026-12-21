@@ -1,6 +1,7 @@
 "use client"
 
-import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
+import { useMemo, useRef, useState, type FormEvent } from 'react'
+import { useBrowserSnapshot } from "./use-browser-snapshot"
 import Link from 'next/link'
 import { DownloadIcon, FileUpIcon, LoaderCircleIcon, ShieldCheckIcon } from 'lucide-react'
 import { previewMigration, parsePrivateBackup, snapshotChecksum, createPrivateBackup, canonicalSnapshot, type MigrationSource, type MigrationCollection } from '@/lib/data-migration'
@@ -17,7 +18,6 @@ import { downloadPrivateBackup } from './data-export'
 const labels: Record<MigrationCollection, string> = { users: 'Tài khoản', services: 'Dịch vụ', orders: 'Đơn dịch vụ', payments: 'Thanh toán', reviews: 'Đánh giá' }
 const localCustomerKey = 'cleanhome-demo-state-customer'
 const buttonStyle = 'min-h-11 whitespace-normal'
-type Target = ReturnType<typeof readUnifiedEnvelope>
 
 export function DataSetupGate() { return <DataManagement setup /> }
 
@@ -25,7 +25,8 @@ export function DataSetupGate() { return <DataManagement setup /> }
 export function DataManagement({ setup = false }: { setup?: boolean }) {
   const dataStatus = useDataStatus()
   const user = useCurrentUser()
-  const [target, setTarget] = useState<Target | null>(null)
+  const snapshot = useBrowserSnapshot(readUnifiedEnvelope)
+  const target = snapshot.value
   const [sources, setSources] = useState<MigrationSource[]>([])
   const [choices, setChoices] = useState<Record<string, string>>({})
   const [busy, setBusy] = useState(false)
@@ -50,7 +51,6 @@ export function DataManagement({ setup = false }: { setup?: boolean }) {
   const canImport = sources.length > 0 && preview.unresolved === 0 && preview.issues.length === 0 && expectedRaw !== undefined
     && canManage && !dataStatus.dirty && target?.status !== 'unavailable' && (expectedRaw === null || targetBackedUp === expectedRaw)
 
-  useEffect(() => { setTarget(readUnifiedEnvelope()) }, [dataStatus.revision, dataStatus.status])
   function feedbackFocus() { requestAnimationFrame(() => feedback.current?.focus({ preventScroll: false })) }
   async function task(action: () => Promise<void>) {
     if (mutex.current) return
@@ -60,7 +60,7 @@ export function DataManagement({ setup = false }: { setup?: boolean }) {
     finally { mutex.current = false; setBusy(false); feedbackFocus() }
   }
   async function backupTarget() { await task(async () => {
-    const current = readUnifiedEnvelope(); setTarget(current)
+    const current = readUnifiedEnvelope()
     if (current.status === 'ready' && !isAdmin) throw new Error('Chỉ quản trị viên đang hoạt động được sao lưu toàn bộ dữ liệu chung.')
     if (current.raw === null) throw new Error('Chưa có dữ liệu chung để sao lưu.')
     await downloadPrivateBackup(current.raw, { role: 'unified', origin: window.location.origin, key: UNIFIED_STORAGE_KEY })
@@ -73,7 +73,7 @@ export function DataManagement({ setup = false }: { setup?: boolean }) {
     setLocalBackedUp(raw); setNotice('Đã yêu cầu tải bản sao Customer. Hãy kiểm tra file trước khi thêm nguồn này.')
   }) }
   async function collectTarget(): Promise<{ source?: MigrationSource; raw: string | null }> {
-    const current = readUnifiedEnvelope(); setTarget(current)
+    const current = readUnifiedEnvelope()
     if (current.status === 'ready' && !isAdmin) throw new Error('Chỉ quản trị viên đang hoạt động được nhập hoặc đối chiếu dữ liệu chung.')
     if (dataStatus.dirty) throw new Error('Bản hiện tại có thay đổi chưa lưu. Hãy sao lưu bản này và xác nhận tải lại trước khi nhập dữ liệu.')
     if (current.status === 'unavailable') throw new Error('Chưa thể đọc dữ liệu chung. Hãy cho phép lưu trữ hoặc thử trình duyệt khác.')
@@ -118,7 +118,7 @@ export function DataManagement({ setup = false }: { setup?: boolean }) {
     })
   }
   async function prepareSeed() { await task(async () => {
-    const current = readUnifiedEnvelope(); setTarget(current)
+    const current = readUnifiedEnvelope()
     if (current.status !== 'missing') throw new Error('Chỉ khởi tạo khi chưa có dữ liệu chung. Hãy dùng quy trình sao lưu và nhập cho dữ liệu hiện có.')
     const state = createSeedState()
     setSources([{ id: 'project-source', name: 'Dữ liệu phát triển có sẵn trong dự án', state: { ...state, session: null }, checksum: await snapshotChecksum(JSON.stringify(state)), origin: window.location.origin, key: 'project-existing-data' }])
@@ -142,13 +142,13 @@ export function DataManagement({ setup = false }: { setup?: boolean }) {
       const snapshot = getStoreSnapshot()
       if (!reloadApproved || !snapshot || !dirtyBackup || dirtyBackup !== canonicalSnapshot({ ...snapshot, session: null })) throw new Error('Hãy sao lưu đúng bản thay đổi hiện tại và đánh dấu xác nhận trước khi tải lại.')
       reloadUnifiedData()
-      setReloadConfirm(false); setReloadApproved(false); setDirtyBackup(''); setSources([]); setChoices({}); setExpectedRaw(undefined); setSeedMode(false); setTarget(readUnifiedEnvelope())
+      setReloadConfirm(false); setReloadApproved(false); setDirtyBackup(''); setSources([]); setChoices({}); setExpectedRaw(undefined); setSeedMode(false)
       setNotice('Đã tải lại dữ liệu đã lưu. Bản thay đổi trước đó được giữ trong file sao lưu bạn vừa tải.')
     })
   }
   function resetPreview() {
     if (mutex.current) return
-    setSources([]); setChoices({}); setExpectedRaw(undefined); setSeedMode(false); setError(''); setNotice(''); setTarget(readUnifiedEnvelope())
+    setSources([]); setChoices({}); setExpectedRaw(undefined); setSeedMode(false); setError(''); setNotice('')
   }
   function closeConfirmation() { if (!mutex.current) { setConfirm(false); setApproved(false); requestAnimationFrame(() => opener.current?.focus()) } }
   async function importData(event: FormEvent<HTMLFormElement>) {
@@ -162,7 +162,7 @@ export function DataManagement({ setup = false }: { setup?: boolean }) {
       if (!result.ok) throw new Error(result.error)
       const saved = readUnifiedEnvelope()
       if (saved.status !== 'ready' || !saved.envelope || saved.envelope.revision !== result.revision) throw new Error('Chưa kiểm chứng được dữ liệu vừa lưu. Hãy giữ các file sao lưu và tải lại để kiểm tra.')
-      setTarget(saved); setSources([]); setChoices({}); setExpectedRaw(undefined); setConfirm(false); setApproved(false); setSeedMode(false)
+      setSources([]); setChoices({}); setExpectedRaw(undefined); setConfirm(false); setApproved(false); setSeedMode(false)
       setNotice('Đã lưu dữ liệu chung trên trình duyệt này. Các nguồn cũ được giữ nguyên; bạn cần đăng nhập để tiếp tục.')
     })
   }

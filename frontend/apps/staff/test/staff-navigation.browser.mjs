@@ -1,3 +1,4 @@
+import { resolveQaExecutable } from '../../../../scripts/qa-executable.mjs'
 import { spawn } from 'node:child_process'
 import { readFile, writeFile, mkdir, mkdtemp, access } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
@@ -12,7 +13,7 @@ if (process.env.RUN_STAFF_NAV_BROWSER_TESTS !== 'true') {
 const origin = new URL(process.env.STAFF_BFF_TEST_BASE_URL || 'http://localhost:3102').origin
 if (!['localhost', '127.0.0.1'].includes(new URL(origin).hostname)) throw new Error('LOOPBACK_REQUIRED')
 const folder = process.env.STAFF_NAV_ARTIFACT_DIR ? resolve(process.env.STAFF_NAV_ARTIFACT_DIR) : await mkdtemp(join(tmpdir(), 'cleanhome-staff-navigation-'))
-const chromePath = process.env.STAFF_BFF_CHROME_PATH || 'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe'
+const chromePath = resolveQaExecutable('chrome')
 const report = { layer: 'Chrome UI with explicit BFF doubles; not real Auth/Backend E2E', checks: [], layouts: [], exceptions: 0 }
 const delay = ms => new Promise(done => setTimeout(done, ms))
 function check(ok, code) { if (!ok) throw new Error(code) }
@@ -81,7 +82,7 @@ try {
   const profile = join(folder, 'chrome-profile'); await mkdir(profile, { recursive: true })
   chrome = spawn(chromePath, ['--headless=new', '--no-first-run', '--no-default-browser-check', '--disable-extensions', '--disable-sync', '--disable-background-networking', '--remote-debugging-address=127.0.0.1', '--remote-debugging-port=0', '--user-data-dir=' + profile, 'about:blank'], { windowsHide: true, stdio: 'ignore' })
   let port
-  for (let i = 0; i < 200; i++) { try { port = Number((await readFile(join(profile, 'DevToolsActivePort'), 'utf8')).split('\n')[0]); if (port) break } catch {} await delay(100) }
+  for (let i = 0; i < 200; i++) { try { port = Number((await readFile(join(profile, 'DevToolsActivePort'), 'utf8')).split('\n')[0]); if (port) break } catch { /* Bounded readiness probe; the caller still fails on startup timeout. */ } await delay(100) }
   check(port, 'CHROME_START_FAILED')
   const targets = await (await fetch('http://127.0.0.1:' + port + '/json/list', { signal: AbortSignal.timeout(5000) })).json()
   socket = new WebSocket(targets.find(p => p.type === 'page').webSocketDebuggerUrl)
@@ -164,7 +165,7 @@ try {
   report.status = 'PASS'
 } catch (e) { report.status = 'FAIL'; report.checks.push({ name: failedAt, status: 'FAIL', code: /^[A-Z_]+$/.test(e.message) ? e.message : 'DETAILS_WITHHELD' }); process.exitCode = 1 }
 finally {
-  clearTimeout(timeout); try { await cdp?.send('Browser.close') } catch {} socket?.close(); if (chrome?.exitCode === null) chrome.kill()
+  clearTimeout(timeout); try { await cdp?.send('Browser.close') } catch { /* Best-effort cleanup of task-owned browser resources; process shutdown follows. */ } socket?.close(); if (chrome?.exitCode === null) chrome.kill()
   report.pass = report.checks.filter(c => c.status === 'PASS').length; report.fail = report.checks.filter(c => c.status === 'FAIL').length
   await writeFile(join(folder, 'report.json'), JSON.stringify(report, null, 2))
   console.log(JSON.stringify({ status: report.status, pass: report.pass, fail: report.fail, layouts: report.layouts.length, artifacts: folder }))

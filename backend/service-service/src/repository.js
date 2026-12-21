@@ -43,7 +43,7 @@ function parseConfig(raw) {
   return value;
 }
 
-function stringList(value, key) {
+function stringList(value, _key) {
   if (value === undefined) return [];
   if (!Array.isArray(value) || value.length > 100 || value.some((entry) => typeof entry !== 'string' || entry.length > 4000)) throw badCatalog();
   return value;

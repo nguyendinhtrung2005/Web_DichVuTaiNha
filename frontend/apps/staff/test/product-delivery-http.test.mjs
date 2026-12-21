@@ -1,6 +1,5 @@
 import test from 'node:test';import assert from 'node:assert/strict';
 import {createProductDeliveryHttp,loadProductDeliveryConfig} from '../lib/server/product-delivery-http.mjs';
-import {AuthBffError} from '../lib/server/auth-core.mjs';
 import {validProductDeliveryJob,validProductDeliveryAck,validProductDeliveryPage,deliveryAckMatches} from '../../../packages/core/src/product-delivery-validation.mjs';
 const origin='http://localhost:3402',sid='A'.repeat(43),op='86a01f22-dbd7-4458-b652-000000000001';
 const job=()=>({id:'21',productOrderId:'9',status:'ASSIGNED',revision:1,assignedAt:'2026-11-30T01:00:00.000Z',acceptedAt:null,startedAt:null,deliveredAt:null,voided:false});

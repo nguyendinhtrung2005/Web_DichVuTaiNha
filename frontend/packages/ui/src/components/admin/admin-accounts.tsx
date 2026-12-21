@@ -68,7 +68,7 @@ function AdminAccountsLocal() {
   const submitting = useRef(false)
   const mounted = useRef(true)
   const latestState = useRef(s)
-  latestState.current = s
+  useLayoutEffect(() => { latestState.current = s }, [s])
   const openedState = useRef<AppState | null>(null)
   const dialogTrigger = useRef<HTMLElement | null>(null)
   const formScope = useRef<HTMLDivElement>(null)

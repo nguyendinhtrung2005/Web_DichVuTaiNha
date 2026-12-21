@@ -1,9 +1,9 @@
 // Deterministic SQL/transaction doubles. No database, fixtures, passwords or production connections.
 import test from 'node:test';import assert from 'node:assert/strict';import {randomUUID} from 'node:crypto';
-import {createAdminAccounts} from '../user-service/src/admin-accounts.js';import {createAdminServices,validateAdminServicePolicy} from '../service-service/src/admin-services.js';import {createModeration} from '../review-service/src/moderation.js';import {createAdminWriteEngine,version} from '../shared/admin-write.js';
+import {createAdminAccounts} from '../user-service/src/admin-accounts.js';import {createAdminServices,validateAdminServicePolicy} from '../service-service/src/admin-services.js';import {createModeration} from '../review-service/src/moderation.js';import {version} from '../shared/admin-write.js';
 const date=new Date('2026-11-27T00:00:00Z'),password='SYNTHETIC_INITIAL_PASSWORD_ONLY',policy={version:1,group:'ve-sinh',pricingMode:'fixed',minQuantity:1,defaultQuantity:1,baseMinutes:0,quantityLabel:'giờ'};
 const cmd=()=>({operationId:randomUUID(),reason:'QA isolated operation'}),profile={name:'Synthetic Account',phone:'0399999999',email:'qa@example.invalid'};
-function database({staffMode='blocked',reviewMode='preapproval',commitLost=false,auditFail=false,verifyUserFail=false}={}){
+function database({staffMode='blocked',reviewMode='preapproval',commitLost=false,auditFail=false,verifyUserFail=false,readOnlyServiceCategory=false,immutableReview=false}={}){
  const state={users:new Map([['1',{id:'1',full_name:'Other Admin',phone:'QA1',email:null,role:'ADMIN',status:'ACTIVE',created_at:date}],['3',{id:'3',full_name:'QA Admin',phone:'QA3',email:null,role:'ADMIN',status:'ACTIVE',created_at:date}],['2',{id:'2',full_name:'QA Customer',phone:'0390000002',email:'old@example.invalid',role:'CUSTOMER',status:'ACTIVE',created_at:date}],['4',{id:'4',full_name:'QA Staff',phone:'QA4',email:null,role:'EMPLOYEE',status:'ACTIVE',created_at:date}]]),employees:new Map([['2',{id:'2',user_id:'4',branch_id:'1',status:'ACTIVE',verification_status:'VERIFIED'}]]),branches:new Map([['1',{id:'1',status:'ACTIVE',name:'QA branch'}]]),categories:new Map([['1',{id:'1',is_active:1,name:'QA cleaning'}],['2',{id:'2',is_active:0,name:'Inactive'}]]),services:new Map([['7',{id:'7',category_id:'1',name:'QA Service',description:'QA description',unit:'giờ',base_price:125000,duration_minutes:60,is_active:1,customer_config:JSON.stringify({...policy,included:['KEEP_EXISTING_SCOPE']})}]]),reviews:new Map([['9',{id:'9',booking_id:'36',employee_id:'2',rating:5,comment:'QA review',created_at:date}]]),moderation:new Map([['9',{state:'PENDING',revision:1,decided_by:null,reason:null,updated_at:date}]]),receipts:new Map(),assignments:[],nextUser:10,nextService:10};
  const stats={released:0,destroyed:0,hashes:0},queries=[];let tail=Promise.resolve(),lost=commitLost;
  function run(s,sql,a=[]){queries.push({sql,args:a});if(sql.startsWith('SELECT COUNT(*) AS deliveryPresent FROM information_schema.tables'))return[[{deliveryPresent:0}]];
@@ -25,12 +25,12 @@ function database({staffMode='blocked',reviewMode='preapproval',commitLost=false
   if(sql.startsWith("UPDATE employees SET verification_status='VERIFIED'")){const e=s.employees.get(a[0]);if(!e||String(e.user_id)!==a[1]||e.status!=='INACTIVE'||e.verification_status!=='PENDING')return[{affectedRows:0}];e.status='ACTIVE';e.verification_status='VERIFIED';return[{affectedRows:1}]}
   if(sql.startsWith("UPDATE users SET status='ACTIVE'")){if(verifyUserFail)return[{affectedRows:0}];s.users.get(a[0]).status='ACTIVE';return[{affectedRows:1}]}
   if(sql.startsWith('UPDATE users SET status')){s.users.get(a[0]).status='INACTIVE';return[{affectedRows:1}]}
-  if(sql.startsWith('SELECT s.id')){const r=s.services.get(String(a[0]));return[[r?{...r,category_name:s.categories.get(r.category_id).name,category_active:s.categories.get(r.category_id).is_active}:null].filter(Boolean)]}
+  if(sql.startsWith('SELECT s.id')){if(readOnlyServiceCategory&&sql.includes('FOR UPDATE')&&!sql.endsWith('FOR UPDATE OF s FOR SHARE OF c'))throw Object.assign(Error('Category permits SELECT only'),{code:'ER_TABLEACCESS_DENIED_ERROR'});const r=s.services.get(String(a[0]));return[[r?{...r,category_name:s.categories.get(r.category_id).name,category_active:s.categories.get(r.category_id).is_active}:null].filter(Boolean)]}
   if(sql.startsWith('SELECT id,is_active'))return[[s.categories.get(String(a[0]))].filter(Boolean)];
   if(sql.startsWith('INSERT INTO services')){const id=String(s.nextService++);s.services.set(id,{id,category_id:a[0],name:a[1],description:a[2],unit:a[3],base_price:a[4],duration_minutes:a[5],is_active:1,customer_config:a[6]});return[{insertId:id,affectedRows:1}]}
   if(sql.startsWith('UPDATE services SET category')){Object.assign(s.services.get(a[7]),{category_id:a[0],name:a[1],description:a[2],unit:a[3],base_price:a[4],duration_minutes:a[5],customer_config:a[6]});return[{affectedRows:1}]}
   if(sql.startsWith('UPDATE services SET is_active')){s.services.get(a[1]).is_active=a[0];return[{affectedRows:1}]}
-  if(sql.startsWith('SELECT id,booking_id'))return[[s.reviews.get(String(a[0]))].filter(Boolean)];
+  if(sql.startsWith('SELECT id,booking_id')){if(immutableReview&&sql.includes('FOR UPDATE'))throw Object.assign(Error('Review content has no UPDATE permission'),{code:'ER_TABLEACCESS_DENIED_ERROR'});return[[s.reviews.get(String(a[0]))].filter(Boolean)];}
   if(sql.startsWith('SELECT state,revision'))return[[s.moderation.get(String(a[0]))].filter(Boolean)];
   if(sql.startsWith('INSERT INTO review_moderation')){const old=s.moderation.get(a[0]);s.moderation.set(a[0],{state:a[1],revision:(old?.revision??0)+1,decided_by:a[2],reason:a[3],decision_operation_id:a[4],updated_at:new Date(date.getTime()+1000)});return[{affectedRows:1}]}
   throw Error('UNEXPECTED_SQL_DOUBLE:'+sql);
@@ -39,6 +39,23 @@ function database({staffMode='blocked',reviewMode='preapproval',commitLost=false
  const options={settings:async()=>({enabled:true,key:Buffer.alloc(32,7),staffMode,reviewMode}),schemaReady:async()=>true,hashPassword:async()=>{stats.hashes++;return'SYNTHETIC_SCRYPT_HASH'}};return{pool,options,accounts:createAdminAccounts(pool,options),services:createAdminServices(pool,options),moderation:createModeration(pool,options)};
 }
 const createAccount=()=>({...cmd(),...profile,password,role:'customer'}),createService=()=>({...cmd(),categoryId:'1',name:'New QA service',description:'Isolated synthetic description',unit:'giờ',price:125000,durationMinutes:60,customerConfig:policy});
+test('service update/status retain the service write lock with a SELECT-only category dependency',async()=>{
+ const f=database({readOnlyServiceCategory:true}),before=await f.services.detail('7'),categories=structuredClone(f.pool.state.categories);
+ const body={...createService(),expectedVersion:before.version,name:'Updated safe service'};
+ const updated=await f.services.update('3','7',body);assert.equal(updated.status,'active');assert.equal(f.pool.state.services.get('7').name,'Updated safe service');
+ assert.equal((await f.services.update('3','7',body)).replayed,true);
+ await f.services.status('3','7',{...cmd(),expectedVersion:updated.version,status:'inactive'});
+ assert.deepEqual(f.pool.state.categories,categories);assert.equal(f.pool.state.services.get('7').is_active,0);assert.equal(f.pool.state.receipts.size,2);
+ assert.equal(f.pool.queries.filter(r=>r.sql.startsWith('SELECT s.id')&&r.sql.endsWith('FOR UPDATE OF s FOR SHARE OF c')).length,2);
+});
+test('moderation locks its mutable projection exclusively while shared-locking immutable review content',async()=>{
+ const f=database({immutableReview:true}),original=structuredClone(f.pool.state.reviews.get('9')),before=await f.moderation.detail('9');
+ const result=await f.moderation.decide('3','9',{...cmd(),state:'APPROVED',expectedVersion:before.version});assert.equal(result.status,'APPROVED');
+ await assert.rejects(f.moderation.decide('1','9',{...cmd(),state:'REJECTED',expectedVersion:before.version}),{code:'ADMIN_STALE_VERSION'});
+ assert.deepEqual(f.pool.state.reviews.get('9'),original);assert.equal(f.pool.state.moderation.get('9').state,'APPROVED');assert.equal(f.pool.state.receipts.size,1);
+ assert.ok(f.pool.queries.some(r=>r.sql.startsWith('SELECT id,booking_id')&&r.sql.endsWith('FOR SHARE')));
+ assert.ok(f.pool.queries.some(r=>r.sql.startsWith('SELECT state,revision')&&r.sql.endsWith('FOR UPDATE')));
+});
 test('Customer create atomically records a safe receipt and same command replays after restart',async()=>{const f=database(),input=createAccount(),r=await f.accounts.create('3',input);assert.equal(f.pool.state.users.size,5);assert.equal(r.replayed,false);assert.equal(f.pool.stats.hashes,1);const restarted=createAdminAccounts(f.pool,f.options),again=await restarted.create('3',input);assert.equal(again.id,r.id);assert.equal(again.replayed,true);assert.equal(f.pool.stats.hashes,1);assert.equal(JSON.stringify([...f.pool.state.receipts.values()]).includes(password),false);assert.equal(JSON.stringify(again).includes('SYNTHETIC_SCRYPT_HASH'),false)});
 test('concurrent duplicate create makes one account and one committed receipt',async()=>{const f=database(),data=createAccount(),r=await Promise.all([f.accounts.create('3',data),f.accounts.create('3',data)]);assert.equal(r[0].id,r[1].id);assert.equal(f.pool.state.users.size,5);assert.equal(f.pool.state.receipts.size,1)});
 test('same operation with changed password is a conflict, without password in audit',async()=>{const f=database(),data=createAccount();await f.accounts.create('3',data);await assert.rejects(f.accounts.create('3',{...data,password:password+'CHANGED'}),e=>e.code==='ADMIN_OPERATION_CONFLICT');assert.equal(f.pool.state.users.size,5)});

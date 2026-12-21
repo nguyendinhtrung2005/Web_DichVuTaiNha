@@ -16,10 +16,12 @@ export function StaffReviewsSection({ accountScope, checkSession }: { accountSco
   const [query, setQuery] = useState<StaffReviewsQuery>(() => ({ ...defaultStaffStatisticsRange(), rating: null, page: 1, pageSize: 10 }))
   const [draft, setDraft] = useState({ from: query.from, to: query.to, rating: "" }), [filterError, setFilterError] = useState("")
   const [state, setState] = useState<State>(null), [retry, setRetry] = useState(0)
+  const readKey = JSON.stringify([accountScope, query, retry])
+  const [previousRead, setPreviousRead] = useState(readKey)
+  if (previousRead !== readKey) { setPreviousRead(readKey); setState(null) }
   useEffect(() => {
     const controller = new AbortController()
     const timer = window.setTimeout(() => { setState({ error: "Hết thời gian tải đánh giá. Vui lòng thử lại." }); controller.abort() }, 20000)
-    setState(null)
     void readStaffReviews(query, accountScope, controller.signal).then(data => {
       if (!controller.signal.aborted) setState({ data })
     }).catch(error => {

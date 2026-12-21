@@ -1,4 +1,5 @@
 import{spawnSync}from'node:child_process';import{fileURLToPath}from'node:url';
+import{tmpdir}from'node:os';import{join,dirname,resolve}from'node:path';
 import test from'node:test';import assert from'node:assert/strict';import{EventEmitter}from'node:events';import fs from'node:fs/promises';
 import{assertPublicBackendAttestation,readPublicBackendMetadata,ngrokProcessOptions,stopPublicComponents,safePublicCode}from'./public-sandbox-owner.mjs';
 const config={origin:'https://qa-mock-only.ngrok-free.dev',ngrokExe:'D:/MOCK_ONLY/ngrok.exe'},settings={purpose:'cleanhome-unified-disposable-qa',taskStorageRoot:'D:/CleanHome_Unified_QA_Tasks/mock-sandbox-unit'};
@@ -56,8 +57,10 @@ test('invalid ready PID cannot create a Windows query',()=>{
  for(const pid of [null,0,-1,'1;MOCK',1.5,Number.MAX_SAFE_INTEGER+1])assert.throws(()=>readPublicBackendMetadata(pid,{execute:()=>{throw Error('MUST_NOT_RUN')}}),/PUBLIC_BACKEND_READY_NOT_PROVEN/);
 });
 
-test('stale QA stop archival preserves bytes and rejects active backend, new stop, other instance, reparse and changed control file',async()=>{
- const ps=fileURLToPath(new URL('./Invoke-PublicSandbox.ps1',import.meta.url)),fixture=await fs.mkdtemp('D:/CleanHome_Unified_QA_Tasks/public-backend-metadata-fix-20261129-61c3f0a8/mock-control-');
+test('stale QA stop archival preserves bytes and rejects active backend, new stop, other instance, reparse and changed control file',async t=>{
+ const ps=fileURLToPath(new URL('./Invoke-PublicSandbox.ps1',import.meta.url)),fixture=await fs.mkdtemp(join(tmpdir(),'cleanhome-public-control-'));
+ assert.equal(dirname(fixture),resolve(tmpdir()));
+ t.after(()=>fs.rm(fixture,{recursive:true,force:true}));
  const quote=v=>"'"+v.replaceAll("'","''")+"'";
  const command=String.raw`
 $ErrorActionPreference='Stop';Set-StrictMode -Version 2

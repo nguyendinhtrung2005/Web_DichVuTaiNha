@@ -1,11 +1,12 @@
 import {HttpError,reply} from '../../shared/http.js';
+import {hasAsciiControl} from '../../shared/validation.js';
 import {exactBody,operationId} from '../../payment-service/src/payment-v2-domain.js';
 const fail=(s,c)=>{throw new HttpError(s,c,c)};
 const id=x=>{if(typeof x!=='string'||!/^[1-9]\d{0,18}$/.test(x)||BigInt(x)>9223372036854775807n)fail(400,'INVALID_PRODUCT_DELIVERY_ID');return x};
 const revision=x=>{if(!Number.isSafeInteger(x)||x<1||x>=Number.MAX_SAFE_INTEGER)fail(400,'INVALID_PRODUCT_DELIVERY_REVISION');return x};
 export function deliveryAssignmentInput(body){
  exactBody(body,['operationId','employeeId','expectedFulfillmentRevision','reason']);
- if(typeof body.reason!=='string'||body.reason.trim().length<3||body.reason.length>500||/[\u0000-\u001f\u007f]/.test(body.reason))fail(400,'INVALID_PRODUCT_DELIVERY_REASON');
+ if(typeof body.reason!=='string'||body.reason.trim().length<3||body.reason.length>500||hasAsciiControl(body.reason))fail(400,'INVALID_PRODUCT_DELIVERY_REASON');
  return{operationId:operationId(body.operationId),employeeId:id(body.employeeId),expectedFulfillmentRevision:revision(body.expectedFulfillmentRevision),reason:body.reason.trim()};
 }
 export function deliveryTransitionInput(body){

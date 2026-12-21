@@ -161,7 +161,7 @@ export function CustomerAuth({
                 <br />
                 thêm thời gian cho bạn.
               </p>
-              <p className="m-0 mt-4 max-w-sm text-[15px] leading-[1.65]" style={{ color: "var(--ch-muted-b)" }}>
+              <p className="m-0 mt-4 max-w-sm text-[15px] leading-[1.65]" style={{ color: "var(--ch-ink)" }}>
                 Khám phá dịch vụ phù hợp, chọn thời gian mong muốn và xem lại những yêu cầu của bạn ở một nơi.
               </p>
             </div>

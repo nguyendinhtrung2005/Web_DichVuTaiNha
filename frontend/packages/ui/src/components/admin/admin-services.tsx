@@ -1,5 +1,6 @@
 "use client"
 
+import Image from "next/image"
 import { PORTAL_API_ENABLED } from "@/lib/env"
 import { AdminDirectory } from "./admin-directory-remote"
 
@@ -49,8 +50,9 @@ function ServiceStatus({ status }: { status: Service["status"] }) {
 
 function ServiceImage({ source, name, small = false }: { source: string; name: string; small?: boolean }) {
   const [failed, setFailed] = useState(false)
-  useEffect(() => { setFailed(false) }, [source])
-  return <div className={`relative shrink-0 bg-slate-100 ${small ? "size-16 rounded-xl" : "aspect-[16/9] w-full rounded-t-2xl"}`}>{!failed && isSafeServiceImage(source) ? <img src={source} alt={name} width={small ? 64 : 640} height={small ? 64 : 360} loading="lazy" decoding="async" onError={() => setFailed(true)} className={`absolute inset-0 h-full w-full object-cover ${small ? "rounded-xl" : "rounded-t-2xl"}`} /> : <div role="img" aria-label={`Chưa tải được ảnh ${name}`} className="absolute inset-0 flex flex-col items-center justify-center gap-2 text-muted-foreground"><ImageIcon aria-hidden="true" className="size-6" />{!small && <span className="text-xs">Chưa tải được ảnh</span>}</div>}</div>
+  const [previousSource, setPreviousSource] = useState(source)
+  if (previousSource !== source) { setPreviousSource(source); setFailed(false) }
+  return <div className={`relative shrink-0 bg-slate-100 ${small ? "size-16 rounded-xl" : "aspect-[16/9] w-full rounded-t-2xl"}`}>{!failed && isSafeServiceImage(source) ? <Image unoptimized src={source} alt={name} width={small ? 64 : 640} height={small ? 64 : 360} loading="lazy" decoding="async" onError={() => setFailed(true)} className={`absolute inset-0 h-full w-full object-cover ${small ? "rounded-xl" : "rounded-t-2xl"}`} /> : <div role="img" aria-label={`Chưa tải được ảnh ${name}`} className="absolute inset-0 flex flex-col items-center justify-center gap-2 text-muted-foreground"><ImageIcon aria-hidden="true" className="size-6" />{!small && <span className="text-xs">Chưa tải được ảnh</span>}</div>}</div>
 }
 
 function ServiceSummary({ input, status }: { input: AdminServiceInput; status: Service["status"] }) {
@@ -77,7 +79,7 @@ function AdminServicesLocal() {
   const [busy, setBusy] = useState(false)
   const [feedback, setFeedback] = useState<Feedback | null>(null)
   const latestState = useRef(s)
-  latestState.current = s
+  useLayoutEffect(() => { latestState.current = s }, [s])
   const openedState = useRef<AppState | null>(null)
   const submitting = useRef(false)
   const mounted = useRef(true)

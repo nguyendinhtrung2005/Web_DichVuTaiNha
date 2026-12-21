@@ -1,11 +1,11 @@
 // Transaction and query doubles only: MOCK_PASS, not MySQL/Chrome acceptance.
 import test from 'node:test';import assert from 'node:assert/strict';
-import {createModeration} from '../review-service/src/moderation.js';import {createRepository} from '../review-service/src/repository.js';
+import {createRepository} from '../review-service/src/repository.js';
 const order={id:'36',customerId:'2',serviceId:'7',staffId:'2',status:'completed'},date=new Date('2026-11-27T01:00:00Z');
-function fixture({present=1,ready=true,mode='preapproval',failInsert=false,failCommit=false,failRollback=false,failRelease=false}={}){
+function fixture({present=1,ready=true,mode='preapproval',failInsert=false,failCommit=false,failRollback=false,failRelease=false,failDestroy=false,releaseResult=1,failPoolRelease=false}={}){
  const state={reviews:[],moderation:[],present},events=[],stats={connect:0,release:0,destroy:0};let local=null;
  async function run(s,sql,args=[]){events.push(sql);if(sql.startsWith('SELECT COUNT(*) AS present'))return[[{present:state.present}]];
-  if(sql.includes('GET_LOCK'))return[[{acquired:1}]];if(sql.includes('RELEASE_LOCK')){if(failRelease)throw Error('INJECTED_RELEASE');return[[{released:1}]]}
+  if(sql.includes('GET_LOCK'))return[[{acquired:1}]];if(sql.includes('RELEASE_LOCK')){if(failRelease)throw Error('INJECTED_RELEASE');return[[{released:releaseResult}]]}
   if(sql==='SELECT id FROM reviews WHERE booking_id = ? LIMIT 1')return[s.reviews.filter(r=>r.booking_id===args[0]).map(r=>({id:r.id}))];
   if(sql.startsWith('INSERT INTO reviews ')){const id=String(s.reviews.length+10);s.reviews.push({id,booking_id:args[0],employee_id:args[1],rating:args[2],comment:args[3],created_at:date});return[{insertId:id}]}
   if(sql.startsWith('INSERT INTO review_moderation(')){if(failInsert)throw Error('INJECTED_MODERATION_INSERT');s.moderation.push({review_id:args[0],state:args[1],revision:1,reason:'INTERNAL_REASON_NOT_FOR_CUSTOMER'});return[{affectedRows:1}]}
@@ -15,7 +15,7 @@ function fixture({present=1,ready=true,mode='preapproval',failInsert=false,failC
   if(sql.startsWith('SELECT review_id,state FROM review_moderation'))return[s.moderation.filter(m=>args.includes(m.review_id)).map(m=>({review_id:m.review_id,state:m.state}))];
   throw Error('UNEXPECTED_SQL_DOUBLE:'+sql);
  }
- const connection={async execute(q,a){return run(local??state,q,a)},async beginTransaction(){events.push('BEGIN');local=structuredClone({reviews:state.reviews,moderation:state.moderation})},async commit(){events.push('COMMIT');state.reviews=local.reviews;state.moderation=local.moderation;local=null;if(failCommit)throw Error('INJECTED_COMMIT')},async rollback(){events.push('ROLLBACK');if(failRollback)throw Error('INJECTED_ROLLBACK');local=null},release(){stats.release++},destroy(){stats.destroy++;local=null}};
+ const connection={async execute(q,a){return run(local??state,q,a)},async beginTransaction(){events.push('BEGIN');local=structuredClone({reviews:state.reviews,moderation:state.moderation})},async commit(){events.push('COMMIT');state.reviews=local.reviews;state.moderation=local.moderation;local=null;if(failCommit)throw Error('INJECTED_COMMIT')},async rollback(){events.push('ROLLBACK');if(failRollback)throw Error('INJECTED_ROLLBACK');local=null},release(){stats.release++;if(failPoolRelease)throw Error('INJECTED_POOL_RELEASE')},destroy(){stats.destroy++;local=null;if(failDestroy)throw Error('INJECTED_DESTROY')}};
  const pool={async execute(q,a){return run(state,q,a)},async query(q,a){return run(state,q,a)},async getConnection(){stats.connect++;return connection}};
  const options={admin:{schemaReady:async()=>ready,settings:async()=>({enabled:false,reason:'ADMIN_CRUD_DISABLED',reviewMode:mode})}};
  return{state,events,stats,pool,options,repository:createRepository(pool,options)};
@@ -28,6 +28,16 @@ for(const[mode,state]of[['preapproval','PENDING']])test('explicit '+mode+' propo
 test('moderation insert failure rolls back both records; rollback failure destroys pool connection',async()=>{for(const failRollback of[false,true]){const f=fixture({failInsert:true,failRollback});await assert.rejects(f.repository.create(order,{rating:5,comment:'QA'}),e=>failRollback?e.code==='REVIEW_ROLLBACK_UNCONFIRMED':e.message==='INJECTED_MODERATION_INSERT');assert.equal(f.state.reviews.length,0);assert.equal(f.state.moderation.length,0);assert.equal(f.stats.destroy,failRollback?1:0);assert.equal(f.stats.release,failRollback?0:1)}});
 test('lost commit response never returns uncertain connection to pool; subsequent review request cannot duplicate',async()=>{const f=fixture({failCommit:true});await assert.rejects(f.repository.create(order,{rating:5,comment:'QA'}),e=>e.code==='REVIEW_COMMIT_OUTCOME_UNKNOWN');assert.equal(f.stats.destroy,1);assert.equal(f.stats.release,0);assert.equal(f.state.reviews.length,1);await assert.rejects(f.repository.create(order,{rating:5,comment:'duplicate'}),e=>e.code==='REVIEW_ALREADY_EXISTS');assert.equal(f.state.reviews.length,1)});
 test('unreleased advisory lock destroys session; invalid booking never begins transaction',async()=>{const f=fixture({failRelease:true});await f.repository.create(order,{rating:5,comment:'QA'});assert.equal(f.stats.destroy,1);assert.equal(f.stats.release,0);const g=fixture();await assert.rejects(g.repository.create({...order,status:'in-progress'},{rating:5,comment:'QA'}),e=>e.code==='REVIEW_NOT_ALLOWED');assert.equal(g.stats.connect,0)});
+
+test('transport cleanup failure cannot replace a committed review or an unknown transaction result',async()=>{
+ for(const options of [{failRelease:true},{releaseResult:0},{failCommit:true},{failInsert:true,failRollback:true}]){
+  const f=fixture({...options,failDestroy:true});
+  if(options.failCommit||options.failRollback)await assert.rejects(f.repository.create(order,{rating:5,comment:'QA'}),e=>e.code===(options.failCommit?'REVIEW_COMMIT_OUTCOME_UNKNOWN':'REVIEW_ROLLBACK_UNCONFIRMED'));
+  else assert.equal((await f.repository.create(order,{rating:5,comment:'QA'})).moderationState,'PENDING');
+  assert.equal(f.stats.destroy,1);assert.equal(f.stats.release,0);
+  assert.equal(f.events.filter(event=>event==='COMMIT').length,options.failRollback?0:1);
+ }
+});
 
 test('unapproved visibility mode cannot auto-approve a newly submitted review',async()=>{const f=fixture({mode:'visibility'});await assert.rejects(f.repository.create(order,{rating:5,comment:'QA'}),e=>e.code==='REVIEW_MODERATION_POLICY_REQUIRED');assert.equal(f.stats.connect,0)});
 test('APPROVED marker without matching committed Admin evidence is not counted publicly',async()=>{const f=fixture();f.state.reviews=[{id:'1',booking_id:'36',employee_id:'2',rating:5,comment:'QA',created_at:date}];f.state.moderation=[{review_id:'1',state:'APPROVED',auditValid:false}];assert.deepEqual(await f.repository.summarizeBookings(['36']),{count:0,ratingSum:0});const sql=f.events.find(q=>q.startsWith('SELECT COUNT(*) AS count'));for(const required of["JOIN admin_change_receipts ar","ar.resource_id=m.review_id","ar.actor_user_id=m.decided_by","ar.action='review.decide'","ar.state='COMMITTED'","$.operationId","$.version"])assert.ok(sql.includes(required),required)});
@@ -43,3 +53,8 @@ test('Admin pending pagination includes legacy without inventing APPROVED and us
  const approved=await repository.listAdmin({...filters,moderation:'APPROVED'});assert.equal(approved.total,1);assert.equal(approved.items[0].id,'3');const counts=calls.filter(c=>c.sql.startsWith('SELECT COUNT(*) AS total')),pages=calls.filter(c=>c.sql.startsWith('SELECT id, booking_id'));for(let i=0;i<counts.length;i++){assert.deepEqual(counts[i].args,pages[i].args.slice(0,-2));assert.ok(pages[i].sql.includes(counts[i].sql.slice(counts[i].sql.indexOf(' WHERE '))))}
 });
 test('Admin can read a legacy review before DDL, but cannot silently create its moderation row',async()=>{const row={id:'8',booking_id:'36',employee_id:'2',rating:4,comment:'Synthetic legacy only',created_at:date},calls=[],pool={async execute(q){calls.push(q);if(q.includes('information_schema.TABLES'))return[[{present:0}]];if(q.startsWith('SELECT id,booking_id'))return[[row]];throw Error('UNEXPECTED_SQL')},getConnection(){throw Error('NO_WRITE_ALLOWED')}};const r=createRepository(pool);const detail=await r.admin.detail('8');assert.equal(detail.moderationState,null);assert.equal(detail.legacyUnmoderated,true);assert.equal(detail.comment,row.comment);assert.equal(calls.some(q=>/^(INSERT|UPDATE|DELETE)/.test(q)),false);assert.deepEqual(await r.summarizeBookings(['36']),{count:0,ratingSum:0})});
+
+test('pool release failure cannot replace a known review COMMIT ACK or an acknowledged rollback error',async()=>{
+ for(const failDestroy of[false,true]){const f=fixture({failPoolRelease:true,failDestroy});const result=await f.repository.create(order,{rating:5,comment:'QA'});assert.equal(result.moderationState,'PENDING');assert.equal(f.state.reviews.length,1);assert.equal(f.state.moderation.length,1);assert.equal(f.stats.destroy,1);assert.equal(f.events.filter(q=>q==='COMMIT').length,1);assert.ok(!f.events.includes('ROLLBACK'));}
+ const f=fixture({failPoolRelease:true,failInsert:true});await assert.rejects(f.repository.create(order,{rating:5,comment:'QA'}),e=>e.message==='INJECTED_MODERATION_INSERT');assert.equal(f.state.reviews.length,0);assert.equal(f.stats.destroy,1);
+});

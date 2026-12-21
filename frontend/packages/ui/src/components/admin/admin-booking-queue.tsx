@@ -41,14 +41,14 @@ export function AdminBookingQueue() {
   const [reload, setReload] = useState(0)
   const rangeError = Boolean(from && to && from > to)
 
+  const requestScope = JSON.stringify([status, decisionState, branchId, from, to, reason, reload])
+  const [previousScope, setPreviousScope] = useState(requestScope)
+  if (previousScope !== requestScope) { setPreviousScope(requestScope); setLoading(!rangeError); setError(""); setOrders([]) }
   useEffect(() => {
     if (rangeError) {
-      setLoading(false)
       return
     }
     const controller = new AbortController()
-    setLoading(true)
-    setError("")
     void listAdminServiceOrders({
       status, decisionState, branchId, from, to, reason, signal: controller.signal,
     }).then((result) => {

@@ -98,12 +98,14 @@ function StaffNotificationsContent({ accountId, initialUnreadOnly }: { accountId
   const operation = useRef<AbortController | null>(null)
   useEffect(() => { mounted.current = true; return () => { mounted.current = false; operation.current?.abort() } }, [])
 
+  const requestScope = accountId + ":" + JSON.stringify(query) + ":" + retry
+  const [previousScope, setPreviousScope] = useState(requestScope)
+  if (previousScope !== requestScope) { setPreviousScope(requestScope); setLoading(true); setReport(null); setError(""); setNotice("") }
   useEffect(() => {
     const controller = new AbortController()
     let active = true
     const timer = window.setTimeout(() => controller.abort(), 15000)
     operation.current = controller
-    setLoading(true); setReport(null); setError(""); setNotice("")
     void request(query, accountId, controller.signal)
       .then(value => { if (!controller.signal.aborted) setReport(value) })
       .catch(reason => { if (active) setError(requestMessage(reason)) })

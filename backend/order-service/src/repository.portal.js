@@ -892,13 +892,13 @@ export function createRepository(pool, options = {}) {
             throw new HttpError(422, 'ASSIGNMENT_DATA_REQUIRED', 'Cần chọn chi nhánh, nhân viên và lịch có thời lượng hợp lệ.');
           }
           const [branches] = await connection.execute(
-            'SELECT id, status FROM branches WHERE id = ? FOR UPDATE', [targetBranchId],
+            'SELECT id, status FROM branches WHERE id = ? FOR SHARE', [targetBranchId],
           );
           if (!branches[0] || branches[0].status !== 'ACTIVE') {
             throw new HttpError(422, 'BRANCH_UNAVAILABLE', 'Chi nhánh không hoạt động.');
           }
           const [serviceRows] = await connection.execute(
-            'SELECT is_active FROM branch_services WHERE branch_id = ? AND service_id = ? FOR UPDATE',
+            'SELECT is_active FROM branch_services WHERE branch_id = ? AND service_id = ? FOR SHARE',
             [targetBranchId, service],
           );
           if (!(serviceRows[0]?.is_active === 1 || serviceRows[0]?.is_active === true)) {
@@ -911,7 +911,7 @@ export function createRepository(pool, options = {}) {
           );
           if (!employeeRows[0]) throw new HttpError(422, 'EMPLOYEE_UNAVAILABLE', 'Nhân viên không active, chưa xác minh hoặc không thuộc chi nhánh.');
           const [configRows] = await connection.execute(
-            'SELECT skills_verified FROM service_auto_assignment_config WHERE service_id = ? FOR UPDATE', [service],
+            'SELECT skills_verified FROM service_auto_assignment_config WHERE service_id = ? FOR SHARE', [service],
           );
           if (!(configRows[0]?.skills_verified === 1 || configRows[0]?.skills_verified === true)) {
             throw new HttpError(422, 'SKILLS_UNVERIFIED', 'Chưa xác minh kỹ năng bắt buộc cho dịch vụ.');
@@ -964,7 +964,7 @@ export function createRepository(pool, options = {}) {
           if (input.action === 'needs-dispatch') {
             const [dispatchBranches] = await connection.execute(
               `SELECT b.id FROM branches b INNER JOIN branch_services bs ON bs.branch_id = b.id
-               WHERE b.id = ? AND b.status = 'ACTIVE' AND bs.service_id = ? AND bs.is_active = TRUE FOR UPDATE`,
+               WHERE b.id = ? AND b.status = 'ACTIVE' AND bs.service_id = ? AND bs.is_active = TRUE FOR SHARE`,
               [branchId, service],
             );
             if (!dispatchBranches[0]) throw new HttpError(422, 'SERVICE_NOT_ENABLED', 'Chi nhánh chưa hoạt động hoặc chưa được xác nhận nhận dịch vụ.');
@@ -985,7 +985,7 @@ export function createRepository(pool, options = {}) {
           if (!targetBranchId) throw new HttpError(422, 'BRANCH_REQUIRED', 'Cần chọn chi nhánh.');
           const [branches] = await connection.execute(
             `SELECT b.id FROM branches b INNER JOIN branch_services bs ON bs.branch_id = b.id
-             WHERE b.id = ? AND b.status = 'ACTIVE' AND bs.service_id = ? AND bs.is_active = TRUE FOR UPDATE`,
+             WHERE b.id = ? AND b.status = 'ACTIVE' AND bs.service_id = ? AND bs.is_active = TRUE FOR SHARE`,
             [targetBranchId, service],
           );
           if (!branches[0]) throw new HttpError(422, 'SERVICE_NOT_ENABLED', 'Chi nhánh chưa hoạt động hoặc chưa được xác nhận nhận dịch vụ.');

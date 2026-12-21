@@ -5,7 +5,7 @@ import {isProductFulfillment} from './product-fulfillment'
 import {initiatePayment,type CheckoutMethod,type PaymentFlow} from './payment-ledger'
 import { ApiError, apiRequest } from "./api-client"
 import { allCustomerPages, captureCustomerSession, isCustomerSessionCurrent, customerRequestError } from "./customer-api-store"
-import type { Product, ProductCartItem, ProductOrder, PaymentMethod } from "./types"
+import type { Product, ProductCartItem, ProductOrder } from "./types"
 
 export type ProductCheckoutResult=ProductOrder & {paymentCheckoutUrl?:string|null}
 export type ProductContact = ProductOrder["contact"]

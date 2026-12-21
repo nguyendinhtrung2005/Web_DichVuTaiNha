@@ -32,15 +32,16 @@ export function AdminCalendarRemote() {
   const range = validCalendarDay(anchor) ? calendarWindow(anchor, view) : null
   const scope = JSON.stringify([user?.id || "", range?.from, range?.to, status, reload])
   const current = result?.scope === scope ? result : null
+  const fromDay = range?.from, toDay = range?.to
   useEffect(() => {
-    if (!authorized || !range) return
+    if (!authorized || !fromDay || !toDay) return
     const controller = new AbortController()
-    void loadAdminCalendar(range.from, range.to, status, controller.signal).then(orders => {
+    void loadAdminCalendar(fromDay, toDay, status, controller.signal).then(orders => {
       calendarEmployees(orders)
       if (!controller.signal.aborted) setResult({ scope, orders, error: "" })
     }).catch(error => { if (!controller.signal.aborted) setResult({ scope, orders: null, error: error instanceof Error ? error.message : "Chưa thể tải lịch. Vui lòng thử lại." }) })
     return () => controller.abort()
-  }, [authorized, scope, range?.from, range?.to, status])
+  }, [authorized, scope, fromDay, toDay, status])
   if (!authorized) return <><AdminPageHeader title="Lịch làm việc" /><AdminEmpty title="Vui lòng đăng nhập tài khoản quản trị viên" /></>
   const orders = current?.orders || [], employees = calendarEmployees(orders), filtered = orders.filter(order => !employeeId || currentCalendarAssignments(order).some(member => member.employeeId === employeeId)), conflicts = calendarConflicts(orders)
   const loading = Boolean(range && !current), from = range?.from, to = range?.to

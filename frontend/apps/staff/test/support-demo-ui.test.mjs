@@ -13,6 +13,7 @@ function render(environment, demoEnabled, auth) {
     const module = { exports: {} }, filename = new URL(name, root)
     const code = ts.transpileModule(readFileSync(filename, 'utf8'), { compilerOptions: { target: ts.ScriptTarget.ES2020, module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX } }).outputText
     vm.runInNewContext(code, { module, exports: module.exports, AbortController, DOMException, process: { env: { NODE_ENV: environment } }, fetch() { throw Error('Support UI must not call an unapproved API') }, require(id) {
+      if (id === '../../../../core/src/text-controls.mjs') return require('../../../packages/core/src/text-controls.mjs')
       if (id === './staff-auth-session') return { useStaffAuth: () => auth }
       if (id === './staff-support-demo-adapter') return source('staff-support-demo-adapter.ts')
       if (id === './staff-support-demo-model') return source('staff-support-demo-model.ts')
@@ -85,6 +86,7 @@ function assistantHarness({ readinessStatus = 200, freeText = false, maxTurns = 
     useState(initial) { const index = cursor++; if (!(index in slots)) slots[index] = typeof initial === 'function' ? initial() : initial; return [slots[index], next => { slots[index] = typeof next === 'function' ? next(slots[index]) : next }] },
     useRef(initial) { const index = cursor++; if (!(index in slots)) slots[index] = { current: initial }; return slots[index] },
     useId() { return 'unit-support-' + cursor++ },
+    useCallback(callback, dependencies) { const index = cursor++, prior = slots[index]; if (!prior || dependencies.some((value, i) => value !== prior.dependencies[i])) slots[index] = { callback, dependencies }; return slots[index].callback },
     useEffect(operation, dependencies) { const index = cursor++, prior = slots[index]; if (!prior || dependencies.some((value, i) => value !== prior[i])) { slots[index] = dependencies; effects.push(operation) } },
   }
   const props = { accountScope: '101', checkSession: async () => { checks++ } }
@@ -101,6 +103,7 @@ function assistantHarness({ readinessStatus = 200, freeText = false, maxTurns = 
           ? freeText ? {mode:'free-text',answer:'UNIT_PRIOR_ASSISTANT_REPLY',conversationId:'12345678-1234-4123-8123-123456789abc',turnCount:++turns,maxTurns,policyVersion:'general-conversation-v1'} : { answer: 'UNIT_PRIOR_ASSISTANT_REPLY', questionId: 'jobs', policyVersion: 'general-guidance-v2' }
           : { available: true, mode: 'fixed-questions', policyVersion: 'general-guidance-v2',freeText:{available:freeText,maxTurns,policyVersion:'general-conversation-v1'} }) : new Response('Unauthorized response does not need JSON', { status })
       }, require(id) {
+      if (id === '../../../../core/src/text-controls.mjs') return require('../../../packages/core/src/text-controls.mjs')
         if (id === 'react') return fakeReact
         if (id === './staff-support-questions.mjs') return source('staff-support-questions.mjs')
         if (id === './staff-support-search') return source('staff-support-search.ts')

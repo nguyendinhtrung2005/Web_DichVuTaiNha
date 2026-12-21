@@ -135,6 +135,11 @@ $ast=[System.Management.Automation.Language.Parser]::ParseFile('${file}',[ref]$t
 if($errors.Count){throw 'QA_SCRIPT_PARSE_FAILED'}
 $blocks=@();foreach($condition in @($ast.FindAll({param($node) $node -is [System.Management.Automation.Language.IfStatementAst]},$true))){foreach($clause in $condition.Clauses){if($clause.Item1.Extent.Text -eq "$"+"Action -eq 'start-mysql'"){$blocks+=,$clause.Item2}}}
 if($blocks.Count -ne 1){throw 'QA_MYSQL_START_BLOCK_MISSING'}
+$node='Invoke-MockMysqlReadiness';$readinessChecks=0
+function Invoke-MockMysqlReadiness {param($ScriptPath)
+ if($ScriptPath.Replace([char]92,[char]47) -ne 'D:/MOCK_ONLY/mysql-readiness.mjs'){throw 'UNEXPECTED_READINESS_SCRIPT'}
+ $script:readinessChecks++;$global:LASTEXITCODE=0
+}
 $qaRoot='E:\\CleanHome_Unified_QA';$mysqld='C:/Program Files/MySQL/MySQL Server 9.6/bin/mysqld.exe';$qaCaptured=$null;$guardCalls=0;$ownershipChecks=0
 function Get-NetTCPConnection {param($LocalPort,$State,$ErrorAction) return $null}
 function Get-CimInstance {param($ClassName,$Filter) if($Filter -like 'Name=*'){return @()};return [pscustomobject]@{CreationDate=[DateTime]::UtcNow}}
@@ -155,8 +160,10 @@ function Start-Process {param($FilePath,[object[]]$ArgumentList,$WorkingDirector
 function Start-Sleep {param($Milliseconds)}
 function Set-Content {param($LiteralPath,$Encoding,[Parameter(ValueFromPipeline=$true)]$Value) process {}}
 function Assert-OurMysql {$script:ownershipChecks++}
-. ([scriptblock]::Create($blocks[0].Statements.Extent.Text -join [Environment]::NewLine))
+$startBlock=($blocks[0].Statements.Extent.Text -join [Environment]::NewLine).Replace('$PSScriptRoot',"'D:/MOCK_ONLY'")
+. ([scriptblock]::Create($startBlock))
 if($ownershipChecks -ne 1){throw 'MYSQL_OWNERSHIP_NOT_CHECKED'}
+if($readinessChecks -ne 1 -or $guardCalls -ne 2){throw 'MYSQL_READINESS_OR_RESOURCES_NOT_CHECKED'}
 $qaCaptured|ConvertTo-Json -Depth 4 -Compress
 `;
  const child=spawnSync('powershell.exe',['-NoLogo','-NoProfile','-NonInteractive','-EncodedCommand',Buffer.from(script,'utf16le').toString('base64')],{windowsHide:true,encoding:'utf8',timeout:15000});assert.equal(child.status,0,child.stderr);
