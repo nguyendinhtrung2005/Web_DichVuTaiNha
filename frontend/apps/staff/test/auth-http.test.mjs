@@ -36,7 +36,7 @@ function fixture({ renewable = false } = {}) {
     const method = action === 'session' ? 'GET' : 'POST'
     const headers = { Origin: origin, ...(method === 'POST' ? { 'Content-Type': 'application/json' } : {}), ...overrides.headers }
     for (const [key, value] of Object.entries(headers)) if (value === undefined) delete headers[key]
-    const init = { method, headers, ...(method === 'POST' ? { body: JSON.stringify(action === 'login' ? { phone: 'TEST-EMPLOYEE-UC9', password: ' untouched ' } : {}) } : {}), ...overrides, headers }
+    const init = { method, ...(method === 'POST' ? { body: JSON.stringify(action === 'login' ? { phone: 'TEST-EMPLOYEE-UC9', password: ' untouched ' } : {}) } : {}), ...overrides, headers }
     return handle(new Request(origin + '/api/auth/' + action + (overrides.query || ''), init), action)
   }
   return { config, calls, controls, request, handle }

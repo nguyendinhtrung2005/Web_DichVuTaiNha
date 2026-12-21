@@ -29,14 +29,17 @@ export function StaffPerformanceSection({ range, checkSession, headingId = "staf
   const [state, setState] = useState<State>(null)
   const [retry, setRetry] = useState(0)
   const generation = useRef(0)
+  const { from, to } = range
+  const requestScope = from + ":" + to + ":" + retry
+  const [previousScope, setPreviousScope] = useState(requestScope)
+  if (previousScope !== requestScope) { setPreviousScope(requestScope); setState(null) }
   useEffect(() => {
     const version = ++generation.current
     const controller = new AbortController()
     const timer = window.setTimeout(() => { if (version === generation.current && !controller.signal.aborted) { setState({ error: "Hết thời gian đọc số liệu. Vui lòng thử lại." }); controller.abort() } }, 20_000)
-    setState(null)
     void (async () => {
       try {
-        const summary = await readStaffPerformance(range, controller.signal)
+        const summary = await readStaffPerformance({ from, to }, controller.signal)
         if (controller.signal.aborted || version !== generation.current) return
         setState({ summary })
       } catch (error) {
@@ -46,7 +49,7 @@ export function StaffPerformanceSection({ range, checkSession, headingId = "staf
       } finally { window.clearTimeout(timer) }
     })()
     return () => { controller.abort(); window.clearTimeout(timer) }
-  }, [range.from, range.to, retry, checkSession])
+  }, [from, to, retry, checkSession])
 
   const summary = state && "summary" in state ? state.summary : null
   return <section className="staff-achievements-real" data-staff-real-statistics data-staff-performance="real" aria-labelledby={headingId}>

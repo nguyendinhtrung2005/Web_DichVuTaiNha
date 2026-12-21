@@ -1,8 +1,7 @@
-import { AchievementsDemoError, defaultReviewFilter, demoAchievements, demoReviews, filterReviews, summarizeReviews, validateFilter, validateReview, type AchievementsDemoAdapter, type AchievementsSnapshot, type DemoReview, type ReviewFilter } from "./staff-achievements-demo-model"
+import { defaultReviewFilter, demoAchievements, demoReviews, filterReviews, summarizeReviews, validateFilter, validateReview, type AchievementsDemoAdapter, type AchievementsSnapshot, type ReviewFilter } from "./staff-achievements-demo-model"
 export { AchievementsDemoError } from "./staff-achievements-demo-model"
 function abort(signal?: AbortSignal) { if (signal?.aborted) throw new DOMException("Demo operation aborted", "AbortError") }
 function unavailable(): AchievementsDemoAdapter {
-  const reject = () => { throw new AchievementsDemoError("Đánh giá và thành tích minh họa chưa được bật.") }
   return {
     kind: "unavailable",
     async read(_filter, signal) { abort(signal); return null },

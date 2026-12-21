@@ -13,15 +13,15 @@ import { AdminDashboardAttention, AdminDashboardChart, AdminDashboardSkeleton, A
 
 /** API-only booking counts. No local demo identities, receipts or invented revenue. */
 export function AdminApiOverview({ title }: { title: string }) {
-  const { user, role } = useData(), [from, setFrom] = useState(""), [to, setTo] = useState(""), [reload, setReload] = useState(0), [exportError, setExportError] = useState("")
+  const { user, role } = useData(), [from, setFrom] = useState(""), [to, setTo] = useState(""), [reload, setReload] = useState(0), [exportFailure, setExportFailure] = useState<{ scope: string; message: string } | null>(null)
   const [result, setResult] = useState<{ scope: string; report: AdminServiceOrderReport | null; error: string } | null>(null)
   const authorized = role === "admin" && user?.role === "admin" && user.status === "active"
   const scope = [user?.id || "", from, to, reload].join("|"), invalidRange = Boolean(from && to && from > to)
   const current = result?.scope === scope ? result : null
+  const exportError = exportFailure?.scope === scope ? exportFailure.message : ""
   useEffect(() => {
     if (!authorized || invalidRange) return
     const controller = new AbortController()
-    setExportError("")
     void loadAdminServiceOrderReport(from, to, controller.signal).then(report => {
       if (!controller.signal.aborted) setResult({ scope, report, error: "" })
     }).catch(error => {
@@ -35,7 +35,7 @@ export function AdminApiOverview({ title }: { title: string }) {
   function download() {
     if (!report) return
     try { csv("cleanhome-don-dich-vu.csv", ["Chỉ tiêu", "Giá trị"], adminServiceOrderReportCsvRows(report)) }
-    catch { setExportError("Chưa thể xuất báo cáo. Vui lòng thử lại.") }
+    catch { setExportFailure({ scope, message: "Chưa thể xuất báo cáo. Vui lòng thử lại." }) }
   }
   // The report page reuses this data loader; only the Dashboard gets this presentation.
   if (title === "Tổng quan quản trị") return (

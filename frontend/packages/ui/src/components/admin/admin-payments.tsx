@@ -63,7 +63,7 @@ function LegacyAdminPayments() {
   const [busy, setBusy] = useState(false)
   const [feedback, setFeedback] = useState<Feedback | null>(null)
   const latest = useRef(context)
-  latest.current = context
+  useLayoutEffect(() => { latest.current = context }, [context])
   const submitting = useRef(false)
   const mounted = useRef(true)
   const dialogTrigger = useRef<HTMLElement | null>(null)

@@ -81,15 +81,14 @@ export function StaffJobDetail({ id }: { id: string }) {
   const [error, setError] = useState("")
   const [reload, setReload] = useState(0)
 
+  const readDetailKey = [id, reload, role, user?.role, user?.id].join(":")
+  const [previousDetail, setPreviousDetail] = useState({ owner: null, key: readDetailKey })
+  if (previousDetail.owner !== null || previousDetail.key !== readDetailKey) { setPreviousDetail({ owner: null, key: readDetailKey }); setLoading(true); setJob(null); setError("") }
   useEffect(() => {
     if (!user || role !== "staff" || user.role !== "staff") {
-      setLoading(false)
-      setJob(null)
       return
     }
     const controller = new AbortController()
-    setLoading(true)
-    setError("")
     void loadStaffJob(id, controller.signal).then(setJob).catch((reason: unknown) => {
       if (controller.signal.aborted) return
       if (reason instanceof ApiError && reason.status === 404) setJob(null)

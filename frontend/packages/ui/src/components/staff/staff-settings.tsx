@@ -1,32 +1,17 @@
 "use client"
 
 import { useEffect, useMemo, useRef, useState } from "react"
-import { BellIcon, BellRingIcon, CheckIcon, EyeIcon, InfoIcon, KeyRoundIcon, LogOutIcon, MonitorIcon, RotateCcwIcon, ShieldCheckIcon, SmartphoneIcon, UserRoundIcon } from "lucide-react"
-import { AreaLink as Link } from "@/components/shared/area-routes"
+import { BellIcon, BellRingIcon, CheckIcon, EyeIcon, InfoIcon, RotateCcwIcon, ShieldCheckIcon, UserRoundIcon } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent } from "@/components/ui/card"
 import { Skeleton } from "@/components/ui/skeleton"
 import { useStaffAuth } from "./staff-auth-session"
-import { StaffEmpty, StaffPageHeader } from "./staff-shared"
+import { StaffEmpty } from "./staff-shared"
 import { useStaffDisplayPreferences } from "./staff-display-preferences"
 import { createSettingsDemoAdapter } from "./staff-settings-demo-adapter"
 import { SETTINGS_DISCLAIMER, SettingsDemoError, demoSettingsPreview, type DemoSettings, type SettingsDemoAdapter } from "./staff-settings-demo-model"
 import { StaffAccountSettings } from "./staff-account-settings"
 
-type DisplayPreferences = NonNullable<ReturnType<typeof useStaffDisplayPreferences>>
-
-function LocalDisplayCard({ display }: { display: DisplayPreferences }) {
-  const { preferences, persistence, ready, update, reset } = display
-  return <Card data-staff-settings-local><CardContent>
-    <header className="staff-settings-heading"><span><EyeIcon aria-hidden="true" /></span><div><h2>Giao diện và trợ năng</h2><p>Áp dụng ngay cho nội dung Staff trong trình duyệt này.</p></div><span className="staff-settings-local-tag">Lưu trên trình duyệt</span></header>
-    <div className="staff-settings-browser-note"><MonitorIcon aria-hidden="true" /><p>Các tùy chọn được lưu trên trình duyệt này và dùng chung khi đổi tài khoản tại đây. Không đồng bộ với tài khoản hoặc thiết bị khác.</p></div>
-    <div className="staff-settings-fields">
-      <div className="ch-field"><label htmlFor="staff-display-motion">Chuyển động</label><select id="staff-display-motion" value={preferences.motion} disabled={!ready} aria-describedby="staff-display-motion-help" onChange={event => { if (event.target.value === "system" || event.target.value === "reduce") update({ ...preferences, motion: event.target.value }) }}><option value="system">Theo thiết bị</option><option value="reduce">Giảm chuyển động</option></select><p id="staff-display-motion-help">Giảm hiệu ứng chuyển cảnh và hoạt ảnh. Chế độ Theo thiết bị tôn trọng lựa chọn giảm chuyển động của hệ thống.</p></div>
-      <div className="ch-field"><label htmlFor="staff-display-focus">Viền chọn bằng bàn phím</label><select id="staff-display-focus" value={preferences.focus} disabled={!ready} aria-describedby="staff-display-focus-help" onChange={event => { if (event.target.value === "standard" || event.target.value === "strong") update({ ...preferences, focus: event.target.value }) }}><option value="standard">Tiêu chuẩn</option><option value="strong">Rõ hơn</option></select><p id="staff-display-focus-help">Làm nổi bật liên kết, nút và ô nhập đang được chọn khi dùng bàn phím.</p></div>
-    </div>
-    <div className="staff-settings-save-row"><p data-display-persistence={ready ? persistence : "loading"} role={persistence === "temporary" && ready ? "alert" : "status"} aria-live="polite">{!ready ? "Đang đọc tùy chọn giao diện..." : persistence === "saved" ? "Đã lưu trên trình duyệt này." : persistence === "temporary" ? "Trình duyệt chưa cho phép lưu. Tùy chọn chỉ áp dụng cho lần mở hiện tại." : "Đang dùng tùy chọn mặc định."}</p><div>{ready && persistence === "temporary" && <Button variant="outline" onClick={() => update(preferences)}>Thử lưu lại</Button>}<Button variant="outline" disabled={!ready} onClick={reset}><RotateCcwIcon aria-hidden="true" />Khôi phục mặc định</Button></div></div>
-  </CardContent></Card>
-}
 
 function SettingsDemoNotice() {
   return <div role="note" className="staff-settings-demo-notice"><InfoIcon aria-hidden="true" /><div><strong>DỮ LIỆU MINH HỌA</strong><p>Tùy chọn thông báo, hiển thị mở rộng và quyền riêng tư bên dưới chỉ có hiệu lực trong bản DEMO của phiên đang mở. Không đồng bộ tài khoản, không đổi quyền, mật khẩu, thiết bị hay bảo mật Backend. F5, rời trang hoặc đăng xuất sẽ đặt lại; mỗi tài khoản A/B có trạng thái riêng.</p></div></div>
@@ -49,8 +34,10 @@ function SettingsDemoPanel({ adapter }: { adapter: SettingsDemoAdapter }) {
   const [settings, setSettings] = useState<DemoSettings | null>(null), [loading, setLoading] = useState(true), [busy, setBusy] = useState(false)
   const [error, setError] = useState(""), [notice, setNotice] = useState(""), [retry, setRetry] = useState(0)
   const operation = useRef<AbortController | null>(null)
+  const [previousRead, setPreviousRead] = useState({ adapter, retry })
+  if (previousRead.adapter !== adapter || previousRead.retry !== retry) { setPreviousRead({ adapter, retry }); setLoading(true); setSettings(null); setError("") }
   useEffect(() => {
-    const controller = new AbortController(); operation.current = controller; setLoading(true); setSettings(null); setError("")
+    const controller = new AbortController(); operation.current = controller
     void adapter.read(controller.signal).then(value => { if (!controller.signal.aborted) setSettings(value) }).catch(reason => { if (!controller.signal.aborted) setError(reason instanceof SettingsDemoError ? reason.message : "Chưa thể tải tùy chọn minh họa. Vui lòng thử lại.") }).finally(() => { if (!controller.signal.aborted) setLoading(false) })
     return () => { controller.abort(); operation.current?.abort() }
   }, [adapter, retry])
@@ -107,19 +94,6 @@ function SettingsUnavailable() {
     <header className="staff-settings-heading"><span><BellIcon aria-hidden="true" /></span><div><h2>Tùy chọn thông báo, hiển thị mở rộng và quyền riêng tư</h2><p>Các tùy chọn cấp tài khoản cần API được duyệt.</p></div></header>
     <StaffEmpty title="Tùy chọn tài khoản chưa khả dụng" description="Thông báo, mật độ hiển thị mở rộng và quyền riêng tư cấp tài khoản chưa được cung cấp. Trang này không hiển thị tùy chọn minh họa khi DEMO đang tắt hoặc ngoài môi trường development." />
     <p className="staff-settings-demo-footnote" role="note">Thông báo, hiển thị và quyền riêng tư cấp tài khoản sẽ đồng bộ khi API tài khoản được cung cấp.</p>
-  </CardContent></Card>
-}
-
-function AccountSecurityCard() {
-  return <Card className="staff-settings-account" data-staff-settings-account><CardContent>
-    <header className="staff-settings-heading"><span><ShieldCheckIcon aria-hidden="true" /></span><div><h2>Tài khoản và bảo mật</h2><p>Đăng xuất bằng menu tài khoản ở đầu trang. Không có thao tác bảo mật giả lập.</p></div></header>
-    <ul className="staff-settings-unsupported">
-      <li><KeyRoundIcon aria-hidden="true" /><div><strong>Đổi mật khẩu</strong><span>Chưa hỗ trợ. Không giả lập thay đổi mật khẩu hoặc ghi mật khẩu vào storage.</span></div></li>
-      <li><SmartphoneIcon aria-hidden="true" /><div><strong>Thiết bị đăng nhập</strong><span>Chưa hỗ trợ. Không giả lập đăng xuất thiết bị khác hoặc thu hồi phiên.</span></div></li>
-      <li><UserRoundIcon aria-hidden="true" /><div><strong>Quyền tài khoản</strong><span>Do người quản lý cấp. Không có API đổi quyền và không giả lập thay đổi quyền.</span></div></li>
-      <li><LogOutIcon aria-hidden="true" /><div><strong>Đăng xuất</strong><span>Dùng menu tài khoản hiện có ở đầu trang; không triển khai lại Auth/Refresh.</span></div></li>
-    </ul>
-    <div className="staff-settings-account-actions"><Button variant="outline" render={<Link href="/ho-tro" />} nativeButton={false}>Mở Hỗ trợ</Button></div>
   </CardContent></Card>
 }
 

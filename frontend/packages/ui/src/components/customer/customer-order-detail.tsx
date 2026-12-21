@@ -2,7 +2,7 @@
 import {PaymentLedgerPanel} from './payment-ledger-panel'
 import {getPaymentCapabilities} from '@/lib/payment-ledger'
 
-import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react"
+import { useLayoutEffect, useEffect, useRef, useState, type FormEvent, type ReactNode } from "react"
 import { CustomerImage as Image } from "./customer-image"
 import Link from "next/link"
 import {
@@ -55,7 +55,7 @@ function customerHistoryLabel(label: string) {
 export function CustomerOrderDetail({ id }: { id: string }) {
   const { s, user, role } = useData()
   const [ledgerEnabled,setLedgerEnabled]=useState<boolean|null>(null)
-  useEffect(()=>{const c=new AbortController();setLedgerEnabled(null);getPaymentCapabilities(false,c.signal).then(v=>{if(!c.signal.aborted)setLedgerEnabled(v.enabled||v.schemaReady)}).catch(()=>{});return()=>c.abort()},[id,user?.id])
+  useEffect(()=>{const c=new AbortController();getPaymentCapabilities(false,c.signal).then(v=>{if(!c.signal.aborted)setLedgerEnabled(v.enabled||v.schemaReady)}).catch(()=>{});return()=>c.abort()},[id,user?.id])
   const [dialog, setDialog] = useState<DialogKind | null>(null)
   const [cancellationAvailable, setCancellationAvailable] = useState<boolean | null>(null)
   const [reason, setReason] = useState("")
@@ -71,16 +71,13 @@ export function CustomerOrderDetail({ id }: { id: string }) {
   const dialogTrigger = useRef<HTMLElement | null>(null)
   const feedbackElement = useRef<HTMLDivElement | null>(null)
   const focusFrame = useRef<number | null>(null)
-  currentOrderId.current = id
+  useLayoutEffect(() => { currentOrderId.current = id }, [id])
   useEffect(() => { void refreshCustomerOrder(id) }, [id])
 
+  const requestScope = id + ":" + user?.id
+  const [previousScope, setPreviousScope] = useState(requestScope)
+  if (previousScope !== requestScope) { setPreviousScope(requestScope); setDialog(null); setReason(""); setReasonError(""); setSubmitError(""); setFeedback(null); setBusy(false); setLedgerEnabled(null); setCancellationAvailable(null) }
   useEffect(() => {
-    setDialog(null)
-    setReason("")
-    setReasonError("")
-    setSubmitError("")
-    setFeedback(null)
-    setBusy(false)
     openedOrderId.current = null
     submitting.current = false
     dialogTrigger.current = null

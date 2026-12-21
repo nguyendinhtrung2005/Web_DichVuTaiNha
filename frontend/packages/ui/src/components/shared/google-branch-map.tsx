@@ -20,7 +20,7 @@ export function GoogleBranchMap({ config, point, boundary, name, address }: { co
       destroy = createGoogleBranchMap(sdk, target, point, JSON.parse(geometry), config.maxZoom, () => { if (!disposed && !failed) { window.clearTimeout(timer); setState("ready") } })
     }).catch(fail)
     return () => { disposed = true; window.clearTimeout(timer); unsubscribe(); destroy?.() }
-  }, [open, config.browserKey, config.maxZoom, point?.lat, point?.lng, geometry, retry])
+  }, [open, config, point, boundary, geometry, retry])
   return <Card className="staff-branch-map" data-staff-map={state} data-map-provider="google"><CardContent>
     <h2>Bản đồ khu vực phục vụ</h2>
     <p className="break-words">{name}{address ? ` · ${address}` : ""}</p>

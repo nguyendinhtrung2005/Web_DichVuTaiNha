@@ -2,7 +2,7 @@
 
 import { actions, executeStoreCommand, getStoreSnapshot, storedStateRaw, storedStateData } from "@/lib/store"
 import { IS_UNIFIED_APP } from "@/lib/env"
-import type { AppState, User } from "@/lib/types"
+import type { User } from "@/lib/types"
 
 export type StaffProfilePatch = Pick<User, "name" | "email" | "phone" | "address"> & Pick<Partial<User>, "avatar">
 export type StaffProfileResult = { ok: true; persistence: "local" | "session" } | { ok: false; error: string }

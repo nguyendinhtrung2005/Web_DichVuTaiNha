@@ -9,13 +9,14 @@ const root = new URL('../../../packages/ui/src/components/staff/', import.meta.u
 const query = { from: '2026-11-01', to: '2026-11-30', rating: null, page: 1, pageSize: 10 }
 function render(state) {
   const states = [query, { ...query, rating: '' }, '', state, 0]
-  const fakeReact = { ...React, useState: () => [states.shift(), () => {}], useEffect: () => {} }
+  const fakeReact = { ...React, useState: initial => [states.length ? states.shift() : typeof initial === 'function' ? initial() : initial, () => {}], useEffect: () => {} }
   const cache = new Map()
   function source(name) {
     if (cache.has(name)) return cache.get(name)
     const module = { exports: {} }
     const code = ts.transpileModule(readFileSync(new URL(name, root), 'utf8'), { compilerOptions: { target: ts.ScriptTarget.ES2020, module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX } }).outputText
     vm.runInNewContext(code, { module, exports: module.exports, URLSearchParams, TextDecoder, Uint8Array, AbortController, fetch() { throw Error('No API access during static rendering') }, require(id) {
+      if (id === '../../../../core/src/text-controls.mjs') return require('../../../packages/core/src/text-controls.mjs')
       if (id === 'react') return fakeReact
       if (id === './staff-work-statistics-model') return { defaultStaffStatisticsRange: () => query }
       if (id.startsWith('./staff-')) return source(id.slice(2) + (id.endsWith('.mjs') ? '' : '.ts'))

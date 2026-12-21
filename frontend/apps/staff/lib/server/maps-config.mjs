@@ -1,3 +1,4 @@
+import { hasAsciiControl } from '../../../../packages/core/src/text-controls.mjs'
 import { googleMapsBrowserConfig } from '../../../../packages/core/src/google-maps-config.mjs'
 
 const osmTiles = 'https://tile.openstreetmap.org/{z}/{x}/{y}.png'
@@ -30,7 +31,7 @@ export function staffMapsConfig(env = process.env) {
   const maxZoom = zoom === undefined || zoom === '' ? 19 : /^\d{1,2}$/.test(zoom) ? Number(zoom) : NaN
   if (!Number.isInteger(maxZoom) || maxZoom < 1 || maxZoom > (isOsm ? 19 : 22)) return null
   const providerName = typeof env.STAFF_MAP_TILE_PROVIDER_NAME === 'string' ? env.STAFF_MAP_TILE_PROVIDER_NAME.trim() : ''
-  if (providerName.length > 120 || /[<>\x00-\x1f\x7f]/.test(providerName)) return null
+  if (providerName.length > 120 || (/[<>]/.test(providerName) || hasAsciiControl(providerName))) return null
   const providerValue = typeof env.STAFF_MAP_TILE_PROVIDER_URL === 'string' ? env.STAFF_MAP_TILE_PROVIDER_URL.trim() : ''
   if (providerValue && (!providerName || !publicUrl(providerValue))) return null
   return { tileUrl, maxZoom, providerName: providerName || null, providerUrl: providerValue || null }

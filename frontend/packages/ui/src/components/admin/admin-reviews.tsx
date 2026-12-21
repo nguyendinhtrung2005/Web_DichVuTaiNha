@@ -73,7 +73,7 @@ function AdminReviewsLocal() {
   const [busy, setBusy] = useState(false)
   const [feedback, setFeedback] = useState<Feedback | null>(null)
   const latest = useRef(context)
-  latest.current = context
+  useLayoutEffect(() => { latest.current = context }, [context])
   const openedState = useRef<AppState | null>(null)
   const submitting = useRef(false)
   const mounted = useRef(true)

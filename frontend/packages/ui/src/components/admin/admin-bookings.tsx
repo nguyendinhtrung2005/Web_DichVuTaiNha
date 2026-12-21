@@ -66,11 +66,11 @@ export function AdminBookings() {
   const [feedback, setFeedback] = useState("")
   const [draft, setDraft] = useState({ scheduledAt: "", branchId: "", employeeId: "", durationMinutes: "", name: "", phone: "", address: "", region: "", reason: "" })
 
-  const load = useCallback(async () => {
-    setLoading(true)
-    setError(null)
-    try {
-      const result = await listAdminBookings({
+  const requestScope = JSON.stringify([page, status, decisionState, branchFilter, from, to, reasonFilter])
+  const [previousScope, setPreviousScope] = useState(requestScope)
+  if (previousScope !== requestScope) { setPreviousScope(requestScope); setLoading(true); setError(null) }
+
+  const load = useCallback(() => {return listAdminBookings({
         page,
         pageSize: PAGE_SIZE,
         status,
@@ -79,7 +79,8 @@ export function AdminBookings() {
         from,
         to,
         reason: reasonFilter.trim(),
-      })
+      }).then((result) => {
+      setError(null)
       setBookings(result.items)
       setTotal(result.total)
       setOptions((current) => ({
@@ -90,11 +91,11 @@ export function AdminBookings() {
             .map((booking) => [booking.branchId!, { id: booking.branchId!, name: booking.branchName || `Chi nhánh #${booking.branchId}` }] as const),
         ]).values()),
       }))
-    } catch (reason) {
+    }).catch((reason) => {
       setError(reason instanceof BookingApiError ? reason : new BookingApiError("Không thể tải đơn dịch vụ.", 500, "REQUEST_FAILED"))
-    } finally {
+    }).finally(() => {
       setLoading(false)
-    }
+    })
   }, [page, status, decisionState, branchFilter, from, to, reasonFilter])
 
   useEffect(() => { void load() }, [load])
@@ -248,7 +249,7 @@ export function AdminBookings() {
       </div>
     </section>
 
-    {error ? <section role="alert" className="rounded-2xl border border-red-200 bg-white p-5"><h2 className="m-0 text-base font-semibold">{authError ? "Chưa xác thực được quyền quản trị API" : "Chưa thể tải đơn dịch vụ"}</h2><p className="my-3 text-sm leading-6 text-muted-foreground">{authError ? `${error.message} Đăng nhập demo trên giao diện chưa tạo JWT backend.` : error.message}</p><Button variant="outline" onClick={() => void load()}>Thử lại</Button></section> : loading ? <AdminLoading /> : bookings.length === 0 ? <AdminEmpty title="Không có đơn dịch vụ phù hợp" description="Đơn ngoại lệ sẽ hiển thị tại đây khi hệ thống cần điều phối hoặc admin xác minh." /> : <>
+    {error ? <section role="alert" className="rounded-2xl border border-red-200 bg-white p-5"><h2 className="m-0 text-base font-semibold">{authError ? "Chưa xác thực được quyền quản trị API" : "Chưa thể tải đơn dịch vụ"}</h2><p className="my-3 text-sm leading-6 text-muted-foreground">{authError ? `${error.message} Đăng nhập demo trên giao diện chưa tạo JWT backend.` : error.message}</p><Button variant="outline" onClick={() => { setLoading(true); setError(null); void load() }}>Thử lại</Button></section> : loading ? <AdminLoading /> : bookings.length === 0 ? <AdminEmpty title="Không có đơn dịch vụ phù hợp" description="Đơn ngoại lệ sẽ hiển thị tại đây khi hệ thống cần điều phối hoặc admin xác minh." /> : <>
       <div className="grid min-w-0 gap-4 lg:hidden">{bookings.map((booking) => <BookingSummary key={booking.id} booking={booking} onOpen={() => void openBooking(booking.id)} />)}</div>
       <div className="hidden overflow-hidden rounded-2xl border border-border bg-white lg:block"><div className="overflow-x-auto"><table className="w-full min-w-[980px] border-collapse text-left text-sm">
         <thead className="bg-slate-50 text-xs text-muted-foreground"><tr>{["Mã đơn", "Khách hàng / dịch vụ", "Lịch", "Chi nhánh / nhân viên", "Trạng thái", "Lý do", ""].map((label) => <th key={label} scope="col" className="px-4 py-4 font-medium">{label}</th>)}</tr></thead>

@@ -83,10 +83,6 @@ function ProfileContent({ user }: { user: User }) {
     }
   }, [])
 
-  useEffect(() => {
-    if (!editing) setValues(valuesOf(user))
-  }, [user, editing])
-
   useLayoutEffect(() => {
     const target = focusIntent.current
     if (!target) return

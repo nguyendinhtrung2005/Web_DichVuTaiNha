@@ -7,7 +7,7 @@ import { createStaffAuthHttp } from '../lib/server/auth-http.mjs'
 import { createStaffSupportChatHttp, createSupportChatLimiter } from '../lib/server/support-chat-http.mjs'
 import { loadStaffSupportChatConfig } from '../lib/server/support-chat-config.mjs'
 import { createSupportConversationStore, staffSupportConversations } from '../lib/server/support-chat-context.mjs'
-import { supportProviderPayload, SUPPORT_CHAT_ENDPOINTS } from '../lib/server/support-chat-provider.mjs'
+import { SUPPORT_CHAT_ENDPOINTS } from '../lib/server/support-chat-provider.mjs'
 import { STAFF_CONVERSATION_POLICY as policy, STAFF_CONVERSATION_LIMITS as limits, validateSupportText } from '../../../packages/ui/src/components/staff/staff-support-conversation.mjs'
 
 const origin='http://localhost:3102'

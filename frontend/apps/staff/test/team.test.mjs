@@ -14,6 +14,7 @@ function source(name) {
   if (cache.has(name)) return cache.get(name)
   const module = { exports: {} }, code = ts.transpileModule(readFileSync(new URL(name, root), 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020, jsx: ts.JsxEmit.ReactJSX } }).outputText
   vm.runInNewContext(code, { module, exports: module.exports, URL, URLSearchParams, require(id) {
+      if (id === '../../../../core/src/text-controls.mjs') return require('../../../packages/core/src/text-controls.mjs')
     if (id === './staff-team-model') return source('staff-team-model.ts')
     if (id === './staff-team-contract.mjs') return source('staff-team-contract.mjs')
     if (id === './staff-jobs-remote-model') return source('staff-jobs-remote-model.ts')
@@ -103,7 +104,7 @@ test('snapshot regression: retry and a fresh page read recover the real roster w
   assert.equal((await f.read()).browser.teamError, 'TEAM_READ_UNAVAILABLE')
   // Simulate the next SELECT observing the already committed assignment; the service performs no write.
   f.state.detailStatus = 'IN_PROGRESS'
-  for (const _ of ['retry', 'fresh-page-read']) {
+  for (let attempt = 0; attempt < 2; attempt++) {
     const result = await f.read()
     assert.equal(result.browser.databaseStatus, 'IN_PROGRESS')
     assert.equal(result.browser.team.members[0].status, 'IN_PROGRESS')

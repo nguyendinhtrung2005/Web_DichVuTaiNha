@@ -1,6 +1,6 @@
 "use client"
 
-import { useEffect, useId, useRef, useState } from "react"
+import { useEffect, useMemo, useId, useRef, useState } from "react"
 import "leaflet/dist/leaflet.css"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent } from "@/components/ui/card"
@@ -13,7 +13,7 @@ export function StaffBranchMap({ config = null, latitude, longitude, serviceArea
   config?: StaffTileMapsConfig | null; latitude: string | null; longitude: string | null
   serviceArea: unknown; branchName: string | null; branchAddress?: string | null
 }) {
-  const point = branchPoint(latitude, longitude), polygon = servicePolygon(serviceArea)
+  const point = useMemo(() => branchPoint(latitude, longitude), [latitude, longitude]), polygon = servicePolygon(serviceArea)
   const [open, setOpen] = useState(false)
   const [state, setState] = useState<"idle" | "loading" | "ready" | "error">("idle")
   const [retry, setRetry] = useState(0)
@@ -101,7 +101,7 @@ export function StaffBranchMap({ config = null, latitude, longitude, serviceArea
     return () => {
       disposed = true; window.clearTimeout(timer); target.removeEventListener("keydown", escapePopup, true); observer?.disconnect(); map?.remove()
     }
-  }, [open, config?.tileUrl, config?.maxZoom, config?.providerName, config?.providerUrl, point?.lat, point?.lng, geometry, name, branchAddress, retry])
+  }, [open, config, point, geometry, name, branchAddress, retry])
 
   return <Card className="staff-branch-map" data-staff-map={state}><CardContent>
     <h2>Bản đồ khu vực phục vụ</h2>

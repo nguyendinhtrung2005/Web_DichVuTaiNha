@@ -1,3 +1,4 @@
+import { hasAsciiControl } from '../../../../packages/core/src/text-controls.mjs'
 import { constants } from 'node:fs';
 import { lstat, mkdir, open, opendir, rename, unlink } from 'node:fs/promises';
 import { createCipheriv, createDecipheriv, createHash, randomBytes, randomUUID } from 'node:crypto';
@@ -98,7 +99,7 @@ function tokenMetadata(token, user, time) {
 function credentials(input) {
   if (!recordObject(input) || Object.keys(input).some(key => !['phone', 'password'].includes(key))
     || typeof input.phone !== 'string' || !input.phone.trim() || input.phone.trim().length > 20
-    || /[\u0000-\u001f\u007f]/.test(input.phone) || typeof input.password !== 'string'
+    || hasAsciiControl(input.phone) || typeof input.password !== 'string'
     || Array.from(input.password).length < 1 || Array.from(input.password).length > 128
     || Buffer.byteLength(input.password, 'utf8') > 512) {
     throw new AuthBffError(400, 'INVALID_INPUT', 'Vui lòng nhập số điện thoại và mật khẩu hợp lệ.');

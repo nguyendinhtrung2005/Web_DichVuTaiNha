@@ -1,3 +1,4 @@
+import { hasAsciiControl } from '../../../../core/src/text-controls.mjs'
 /** Public limits/validation only; no configuration, identity or provider credentials. */
 export const STAFF_CONVERSATION_POLICY = 'general-conversation-v1'
 export const STAFF_CONVERSATION_LIMITS = Object.freeze({ inputLength: 1000, inputBytes: 3000, turns: 10, contextPairs: 4, contextBytes: 6000, promptBytes: 12000, ttlMs: 15 * 60 * 1000 })
@@ -19,7 +20,7 @@ export function supportPromptOverride(value) {
 export function validateSupportText(value) {
   if (typeof value !== 'string' || !value.trim()) return { ok: false, code: 'SUPPORT_MESSAGE_REQUIRED' }
   if (value.length > STAFF_CONVERSATION_LIMITS.inputLength || new TextEncoder().encode(value).length > STAFF_CONVERSATION_LIMITS.inputBytes) return { ok: false, code: 'SUPPORT_MESSAGE_TOO_LONG' }
-  if (/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f\p{Cf}]/u.test(value)) return { ok: false, code: 'SUPPORT_MESSAGE_INVALID' }
+  if ((hasAsciiControl(value, { allowWhitespace: true }) || /\p{Cf}/u.test(value))) return { ok: false, code: 'SUPPORT_MESSAGE_INVALID' }
   if (supportSensitiveContent(value)) return { ok: false, code: 'SUPPORT_SENSITIVE_CONTENT' }
   if (supportPromptOverride(value)) return { ok: false, code: 'SUPPORT_UNSAFE_INSTRUCTIONS' }
   return { ok: true, value: value.normalize('NFC').replace(/\r\n?/g, '\n').trim() }

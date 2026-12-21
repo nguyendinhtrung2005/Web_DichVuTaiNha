@@ -27,7 +27,7 @@ async function jsonRequest(url, init = {}) {
     return { status: response.status, headers: response.headers, body };
   } catch (error) {
     if (error?.code === 'ERR_ASSERTION' || error?.message === 'INTEGRATION_RESPONSE_NOT_JSON') throw error;
-    throw new Error('INTEGRATION_HTTP_REQUEST_FAILED');
+    throw new Error('INTEGRATION_HTTP_REQUEST_FAILED', { cause: error });
   }
 }
 

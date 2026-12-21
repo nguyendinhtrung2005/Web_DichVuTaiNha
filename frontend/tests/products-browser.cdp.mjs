@@ -313,7 +313,7 @@ export async function runProductsBrowserFlow({ appURL, gatewayURL, fixture, arti
     assert.equal(await page.evaluate('document.documentElement.scrollWidth <= window.innerWidth + 1'), true, 'Product orders must fit a phone viewport.');
     await clickHref('/don-cua-toi');
     await page.text('Lịch dịch vụ');
-    assert.equal(await page.evaluate('document.querySelector("main nav[aria-label=\"Loại đơn hàng\"]") === null'), true);
+    assert.equal(await page.evaluate(`document.querySelector('main nav[aria-label="Loại đơn hàng"]') === null`), true);
     assert.equal((await api('/orders/' + bookingId)).body.data.contact.houseType, 'phong-tro');
     assert.equal((await api('/product-orders')).body.data.total, 2, 'Booking a related service cannot silently create a product purchase.');
     const storage = await page.evaluate('({local:Object.fromEntries(Object.entries(localStorage)),session:Object.fromEntries(Object.entries(sessionStorage))})');

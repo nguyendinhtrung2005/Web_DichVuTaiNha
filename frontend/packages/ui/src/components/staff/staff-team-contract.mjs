@@ -1,6 +1,7 @@
+import { hasAsciiControl } from '../../../../core/src/text-controls.mjs'
 const object = value => value !== null && typeof value === 'object' && !Array.isArray(value)
 const id = value => typeof value === 'string' && /^[1-9]\d{0,18}$/.test(value) && BigInt(value) <= 9223372036854775807n
-const text = value => typeof value === 'string' && value.trim().length > 0 && value.length <= 120 && !/[\u0000-\u001f\u007f]/.test(value)
+const text = value => typeof value === 'string' && value.trim().length > 0 && value.length <= 120 && !hasAsciiControl(value)
 const reasons = ['TEAM_POLICY_UNCONFIRMED', 'INSUFFICIENT_STAFF', 'WAITING_ACCEPTANCE', 'REPLACEMENT_REQUIRED', 'DUPLICATE_ASSIGNMENTS', 'TEAM_NOT_READY', 'TEAM_REPLACEMENT_REQUIRED', 'CANCELLATION_PENDING']
 
 /** Shared, bounded DTO allowlist. Readiness is accepted only from an explicit Order policy, never inferred from counts. */

@@ -133,40 +133,44 @@ function StaffJobsList({ identity, auth }: { identity: string; auth: StaffAuth }
   const queryString = staffJobsQueryString(query)
   const requestKey = `${identity}:${queryString}:${retry}`
   const { checkSession } = auth
+  const accountId = auth.session!.user.id
 
-  useEffect(() => { setDates({ from: query.from || "", to: query.to || "" }); setDateError("") }, [query.from, query.to])
+  const dateScope = (query.from || "") + ":" + (query.to || "")
+  const [previousDateScope, setPreviousDateScope] = useState(dateScope)
+  if (previousDateScope !== dateScope) { setPreviousDateScope(dateScope); setDates({ from: query.from || "", to: query.to || "" }); setDateError("") }
+  const [previousFiltersRetry, setPreviousFiltersRetry] = useState(filtersRetry)
+  if (previousFiltersRetry !== filtersRetry) { setPreviousFiltersRetry(filtersRetry); setFiltersLoading(true); setFiltersError(""); setServices([]) }
   useEffect(() => {
     const controller = new AbortController(); let active = true
     const timer = window.setTimeout(() => controller.abort(), 15000)
-    setFiltersLoading(true); setFiltersError(""); setServices([])
-    void readJobsBody("/api/staff/jobs/filters", controller.signal, auth.session!.user.id).then(body => {
+    void readJobsBody("/api/staff/jobs/filters", controller.signal, accountId).then(body => {
       const values = parseStaffJobServiceOptions(body)
       if (!values) throw new JobsRequestError(502, "STAFF_INVALID_RESPONSE")
       if (active) setServices(values)
     }).catch(reason => { if (active) setFiltersError(requestMessage(reason)) }).finally(() => { window.clearTimeout(timer); if (active) setFiltersLoading(false) })
     return () => { active = false; controller.abort(); window.clearTimeout(timer) }
-  }, [identity, filtersRetry, auth.session!.user.id])
+  }, [identity, filtersRetry, accountId])
 
   useEffect(() => {
+    let active = true
     const version = ++generation.current
     readBusy.current = true
     const controller = new AbortController()
     const timer = window.setTimeout(() => controller.abort(), 15_000)
-    setResult({ key: requestKey, data: null, error: "", loading: true })
     void (async () => {
       try {
-        const data = await readJobs(queryString, controller.signal, auth.session!.user.id)
+        const data = await readJobs(queryString, controller.signal, accountId)
         if (controller.signal.aborted || version !== generation.current) return
         setResult({ key: requestKey, data, error: "", loading: false })
       } catch (reason) {
-        if (version !== generation.current) return
+        if (!active || version !== generation.current) return
         // Remove the old assignment payload before checking the session again.
         setResult({ key: requestKey, data: null, error: requestMessage(reason), loading: false })
         if (reason instanceof JobsRequestError && (reason.status === 401 || reason.status === 403 || reason.code === "STAFF_SESSION_CHANGED")) await checkSession()
       } finally { window.clearTimeout(timer); if (version === generation.current) readBusy.current = false }
     })()
-    return () => { ++generation.current; controller.abort(); window.clearTimeout(timer) }
-  }, [checkSession, queryString, requestKey])
+    return () => { active = false; controller.abort(); window.clearTimeout(timer) }
+  }, [checkSession, queryString, requestKey, accountId])
 
   useEffect(() => subscribeStaffJobsRevalidation(() => setRetry((value) => value + 1), () => readBusy.current), [requestKey])
   const reload = () => {

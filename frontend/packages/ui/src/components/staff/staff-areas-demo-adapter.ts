@@ -1,4 +1,4 @@
-﻿import { AreasDemoError, addDays, defaultAreaPreferences, demoAreas, demoShifts, shiftsOverlap, validatePreferences, validateShift, type AreaPreferences, type AreasDemoAdapter, type AreasSnapshot, type DemoShift } from "./staff-areas-demo-model"
+﻿import { AreasDemoError, addDays, defaultAreaPreferences, demoAreas, demoShifts, shiftsOverlap, validatePreferences, validateShift, type AreasDemoAdapter, type AreasSnapshot, type DemoShift } from "./staff-areas-demo-model"
 export { AreasDemoError } from "./staff-areas-demo-model"
 function abort(signal?: AbortSignal) { if (signal?.aborted) throw new DOMException("Demo operation aborted", "AbortError") }
 function unavailable(): AreasDemoAdapter {

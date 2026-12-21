@@ -94,7 +94,8 @@ class Element {
 }
 
 function componentFixture(overrides = {}) {
-  const effects = [], calls = [], timers = new Map(), tiles = [], markerNodes = []
+  const effects = [], calls = [], timers = new Map(), tiles = [], markerNodes = [], memos = []
+  let memoIndex = 0
   const target = new Element('div')
   let timerId = 0, stateIndex = 0, resolveSdk, rejectSdk
   const sdkPromise = new Promise((resolve, reject) => { resolveSdk = resolve; rejectSdk = reject })
@@ -141,6 +142,7 @@ function componentFixture(overrides = {}) {
     ResizeObserver: class { observe() { calls.push(['observe']) } disconnect() { calls.push(['disconnect']) } },
     require(id) {
       if (id === 'react') return {
+        useMemo(compute, dependencies) { const index = memoIndex++, prior = memos[index]; if (!prior || dependencies.some((value, i) => !Object.is(value, prior.dependencies[i]))) memos[index] = { value: compute(), dependencies }; return memos[index].value },
         useEffect(callback) { effects.push(callback) }, useRef() { return { current: target } }, useId() { return 'map-instructions' },
         useState(initial) { const index = stateIndex++; return [index < states.length ? states[index] : initial, value => { states[index] = typeof value === 'function' ? value(states[index]) : value; calls.push(['state', states[index]]) }] },
       }
@@ -154,7 +156,7 @@ function componentFixture(overrides = {}) {
   }).StaffBranchMap
   const props = { config, latitude: '10.75', longitude: '106.5', branchName: 'Assigned branch', branchAddress: 'Branch address', serviceArea: { type: 'Feature', geometry: triangle, properties: { bookingSecret: 'DO_NOT_FORWARD' } }, ...overrides }
   let cleanup
-  function render() { stateIndex = 0; const tree = component(props); cleanup = effects.at(-1)(); return tree }
+  function render() { stateIndex = 0; memoIndex = 0; const tree = component(props); cleanup = effects.at(-1)(); return tree }
   render()
   return { calls, tiles, timers, markerNodes, states, target,
     cleanup() { cleanup?.() },

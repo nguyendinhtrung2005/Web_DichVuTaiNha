@@ -43,23 +43,27 @@ function StatisticsPeriod({ initial, onApply }: { initial: StaffStatisticsRange;
 function StatisticCard({ metric, range, onAccessDenied }: { metric: Metric; range: StaffStatisticsRange; onAccessDenied: () => void }) {
   const [result, setResult] = useState<CountResult | null>(null), [retry, setRetry] = useState(0)
   const generation = useRef(0), status = metric.status
+  const { from, to } = range
+  const requestScope = from + ":" + to + ":" + status + ":" + retry
+  const [previousScope, setPreviousScope] = useState(requestScope)
+  if (previousScope !== requestScope) { setPreviousScope(requestScope); setResult(null) }
   useEffect(() => {
+    let active = true
     const version = ++generation.current, controller = new AbortController()
     const timer = window.setTimeout(() => controller.abort(), 15_000)
-    setResult(null)
     void (async () => {
       try {
-        const total = await readStaffStatistic(range, status, controller.signal)
+        const total = await readStaffStatistic({ from, to }, status, controller.signal)
         if (controller.signal.aborted || version !== generation.current) return
         setResult({ total, readAt: new Date().toISOString() })
       } catch (error) {
-        if (version !== generation.current) return
+        if (!active || version !== generation.current) return
         if (error instanceof StaffStatisticRequestError && [401, 403].includes(error.status)) onAccessDenied()
         else setResult({ error: staffStatisticMessage(error) })
       } finally { window.clearTimeout(timer) }
     })()
-    return () => { ++generation.current; controller.abort(); window.clearTimeout(timer) }
-  }, [range.from, range.to, status, retry, onAccessDenied])
+    return () => { active = false; controller.abort(); window.clearTimeout(timer) }
+  }, [from, to, status, retry, onAccessDenied])
   return <Card className="staff-statistics-card" data-statistic={metric.key} role="article" aria-labelledby={"staff-statistic-" + metric.key}>
     <CardContent><header><span><ChartNoAxesColumnIcon aria-hidden="true" /></span><h3 id={"staff-statistic-" + metric.key}>{metric.label}</h3></header>
       {!result ? <div role="status" aria-busy="true" aria-label={"Đang tải " + metric.label}><Skeleton className="my-4 h-10 w-20" /><p>Đang đọc số liệu...</p></div> : "error" in result ? <div role="alert"><p>{result.error}</p><Button variant="outline" onClick={() => setRetry(value => value + 1)} aria-label={"Thử lại " + metric.label}>Thử lại</Button></div> : <div aria-live="polite"><p className="staff-statistics-count" data-statistic-total={result.total}>{number.format(result.total)}<span>phân công</span></p><p>{result.total === 0 ? "Chưa có phân công khớp bộ lọc này." : "Theo lịch hẹn giao với kỳ đã chọn."}</p><p className="staff-statistics-read-time">Đọc lúc <time dateTime={result.readAt}>{formatStaffScheduleTime(result.readAt)}</time></p></div>}

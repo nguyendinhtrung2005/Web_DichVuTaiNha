@@ -1,3 +1,4 @@
+import { resolveQaExecutable } from '../../../../scripts/qa-executable.mjs'
 import { spawn } from 'node:child_process'
 import { readFile, writeFile, mkdir, mkdtemp, rm, access } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
@@ -23,7 +24,7 @@ function expectedIds(name) {
 const expectedA = scenario === 'regular' ? expectedIds('STAFF_UC9_EXPECTED_ASSIGNMENT_IDS_A') : []
 const expectedB = scenario === 'regular' ? expectedIds('STAFF_UC9_EXPECTED_ASSIGNMENT_IDS_B') : []
 if (expectedA.some(value => expectedB.includes(value))) throw new Error('Assignment ownership metadata overlaps unexpectedly')
-const chromePath = process.env.STAFF_BFF_CHROME_PATH || 'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe'
+const chromePath = resolveQaExecutable('chrome')
 const artifactDir = resolve('.auth-data/qa/uc9/' + (scenario === 'outage' ? 'browser-outage' : 'browser'))
 const report = { browser: 'Chrome headless with isolated QA profile', scenario, origin, checks: [], screenshots: [], exceptions: 0, credentialLeakDetected: false }
 let chrome, profile, cdp, failedAt = 'initialization', jobsResponseCount = 0
@@ -129,7 +130,7 @@ async function screen(width) {
 }
 const overallTimeout = setTimeout(() => {
   report.timedOut = true
-  try { cdp?.socket.close() } catch {}
+  try { cdp?.socket.close() } catch { /* Best-effort cleanup of task-owned browser resources; process shutdown follows. */ }
   if (chrome && chrome.exitCode === null) chrome.kill()
 }, 240000)
 overallTimeout.unref()
@@ -140,7 +141,7 @@ try {
   const deadline = Date.now() + 20000
   let port
   while (Date.now() < deadline) {
-    try { port = Number((await readFile(join(profile, 'DevToolsActivePort'), 'utf8')).split('\n')[0]); if (port) break } catch {}
+    try { port = Number((await readFile(join(profile, 'DevToolsActivePort'), 'utf8')).split('\n')[0]); if (port) break } catch { /* Bounded readiness probe; the caller still fails on startup timeout. */ }
     if (chrome.exitCode !== null) throw new Error('Owned headless Chrome did not start')
     await delay(100)
   }
@@ -300,7 +301,7 @@ try {
   report.failedAt = failedAt; report.error = scrub(error.message); process.exitCode = 1
 } finally {
   clearTimeout(overallTimeout)
-  try { if (cdp) await cdp.send('Browser.close') } catch {}
+  try { if (cdp) await cdp.send('Browser.close') } catch { /* Best-effort cleanup of task-owned browser resources; process shutdown follows. */ }
   if (chrome && chrome.exitCode === null) chrome.kill()
   if (profile) {
     const target = resolve(profile), base = resolve(tmpdir())

@@ -182,6 +182,8 @@ function BookingForm({
   user: User
 }) {
   const router = useRouter()
+  const [now, setNow] = useState(() => Date.now())
+  useEffect(() => { const timer = window.setInterval(() => setNow(Date.now()), 30_000); return () => window.clearInterval(timer) }, [])
   const [draftScope] = useState(() => openBookingDraft(user.id, draftRoute))
   const [restored] = useState(() => draftScope.read())
   const generatedId = useId()
@@ -798,7 +800,7 @@ function BookingForm({
                         {TIME_SLOTS.map((time) => {
                           const date = bookingDateTime(values.date, time)
                           return (
-                            <option key={time} value={time} disabled={Boolean(date && date.getTime() <= Date.now())}>
+                            <option key={time} value={time} disabled={Boolean(date && date.getTime() <= now)}>
                               {time}
                             </option>
                           )

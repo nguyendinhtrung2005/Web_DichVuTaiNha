@@ -1,6 +1,7 @@
 "use client"
 import {useEffect,useRef,useState,useSyncExternalStore,type FormEvent} from 'react'
 import {toast} from 'sonner'
+import Image from "next/image"
 import Link from 'next/link'
 import {useRouter,useSearchParams} from 'next/navigation'
 import {Sparkles} from 'lucide-react'
@@ -16,7 +17,7 @@ import {AREA_HOME,safeReturnTo,validAreaPath} from '@/components/shared/route-po
 import {DataSetupGate} from '@/components/shared/data-setup'
 import {HOME_PATH} from '@/lib/auth'
 import type {Role} from '@/lib/types'
-import {Context,Heading,Panel,Field,Btn,Go,Empty,act} from './common'
+import { Context, Heading, Panel, Field, Btn, Go, Empty } from './common'
 import {Home,Services,Booking} from './customer'
 import {PaymentReturnPage,PaymentHistoryPage} from '@/components/customer/payment-ledger-panel'
 import {CustomerOrders} from '@/components/customer/customer-orders'
@@ -158,5 +159,5 @@ function InternalAuth({role,register}:{role:Role;register:boolean}){
       setError(reason instanceof Error?reason.message:"Chưa thể đăng nhập. Vui lòng thử lại.")
     } finally {submitting.current=false;setBusy(false)}
   }
-  return <div className="ch-auth"><div className="ch-auth-art"><Sparkles size={40}/><h1>Nhà sạch hơn.<br/>Cuộc sống nhẹ nhàng hơn.</h1><p>{titles[role]} · CleanHome</p><img src="/images/hero.png" alt="Dịch vụ vệ sinh CleanHome"/></div><Panel title={`Đăng nhập ${titles[role].toLowerCase()}`}><p>Dùng tài khoản đã được cấp để tiếp tục.</p><form className="ch-form" onSubmit={submit}><Field label="Email hoặc số điện thoại"><input type="text" autoComplete="username" required maxLength={254} value={identifier} onChange={event=>setIdentifier(event.target.value)}/></Field><Field label="Mật khẩu"><input type="password" required autoComplete="current-password" value={password} onChange={event=>setPassword(event.target.value)}/></Field>{error&&<p role="alert" className="ch-error">{error}</p>}<Btn type="submit" disabled={busy}>{busy?"Đang đăng nhập...":"Đăng nhập →"}</Btn></form><small>Đăng nhập được xác thực qua backend; không sử dụng tài khoản demo trên trình duyệt.</small></Panel></div>
+  return <div className="ch-auth"><div className="ch-auth-art"><Sparkles size={40}/><h1>Nhà sạch hơn.<br/>Cuộc sống nhẹ nhàng hơn.</h1><p>{titles[role]} · CleanHome</p><Image width={640} height={420} src="/images/hero.png" alt="Dịch vụ vệ sinh CleanHome"/></div><Panel title={`Đăng nhập ${titles[role].toLowerCase()}`}><p>Dùng tài khoản đã được cấp để tiếp tục.</p><form className="ch-form" onSubmit={submit}><Field label="Email hoặc số điện thoại"><input type="text" autoComplete="username" required maxLength={254} value={identifier} onChange={event=>setIdentifier(event.target.value)}/></Field><Field label="Mật khẩu"><input type="password" required autoComplete="current-password" value={password} onChange={event=>setPassword(event.target.value)}/></Field>{error&&<p role="alert" className="ch-error">{error}</p>}<Btn type="submit" disabled={busy}>{busy?"Đang đăng nhập...":"Đăng nhập →"}</Btn></form><small>Đăng nhập được xác thực qua backend; không sử dụng tài khoản demo trên trình duyệt.</small></Panel></div>
 }

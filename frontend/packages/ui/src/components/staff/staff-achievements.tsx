@@ -15,7 +15,6 @@ import { defaultStaffStatisticsRange, parseStaffStatisticsLocation, staffStatist
 import { StaffPerformanceSection } from "./staff-performance-remote"
 import { StaffReviewsSection } from "./staff-reviews-remote"
 
-const number = new Intl.NumberFormat("vi-VN")
 const starOptions = [5, 4, 3, 2, 1] as const
 
 function formatAverage(value: number | null) {
@@ -60,9 +59,12 @@ function AchievementCard({ item }: { item: DemoAchievement }) {
 
 function ReviewDetail({ adapter, id, version, onClose }: { adapter: AchievementsDemoAdapter; id: string | null; version: number; onClose: () => void }) {
   const [item, setItem] = useState<DemoReview | null>(null), [loading, setLoading] = useState(true), [error, setError] = useState(""), [retry, setRetry] = useState(0)
+  const readDetailKey = id + ":" + version + ":" + retry
+  const [previousDetail, setPreviousDetail] = useState({ owner: adapter, key: readDetailKey })
+  if (previousDetail.owner !== adapter || previousDetail.key !== readDetailKey) { setPreviousDetail({ owner: adapter, key: readDetailKey }); setLoading(true); setItem(null); setError("") }
   useEffect(() => {
     if (!id) return
-    const controller = new AbortController(); setLoading(true); setItem(null); setError("")
+    const controller = new AbortController()
     void adapter.detail(id, controller.signal).then(value => { if (!controller.signal.aborted) setItem(value) }).catch(reason => { if (!controller.signal.aborted) setError(reason instanceof AchievementsDemoError ? reason.message : "Chưa thể mở đánh giá minh họa.") }).finally(() => { if (!controller.signal.aborted) setLoading(false) })
     return () => controller.abort()
   }, [adapter, id, version, retry])
@@ -84,8 +86,11 @@ function DemoPanel({ adapter }: { adapter: AchievementsDemoAdapter }) {
   const [loading, setLoading] = useState(true), [busy, setBusy] = useState(false), [error, setError] = useState(""), [notice, setNotice] = useState("")
   const [selected, setSelected] = useState<string | null>(null), [retry, setRetry] = useState(0), [version, setVersion] = useState(0)
   const operation = useRef<AbortController | null>(null), trigger = useRef<HTMLButtonElement | null>(null), heading = useRef<HTMLHeadingElement>(null), alertRef = useRef<HTMLDivElement>(null)
+  const readListKey = String(retry)
+  const [previousList, setPreviousList] = useState({ owner: adapter, key: readListKey })
+  if (previousList.owner !== adapter || previousList.key !== readListKey) { setPreviousList({ owner: adapter, key: readListKey }); setLoading(true); setSnapshot(null); setError("") }
   useEffect(() => {
-    const controller = new AbortController(); operation.current = controller; setLoading(true); setSnapshot(null); setError("")
+    const controller = new AbortController(); operation.current = controller
     void adapter.read(defaultReviewFilter(), controller.signal).then(value => { if (!controller.signal.aborted) { setSnapshot(value); if (value) setDraft({ ...value.filter }) } }).catch(reason => { if (!controller.signal.aborted) setError(reason instanceof AchievementsDemoError ? reason.message : "Chưa thể tải đánh giá minh họa. Vui lòng thử lại.") }).finally(() => { if (!controller.signal.aborted) setLoading(false) })
     return () => { controller.abort(); operation.current?.abort() }
   }, [adapter, retry])

@@ -20,7 +20,7 @@ export function AdminAssignment() {
   const context = useData()
   const { s, user, role } = context
   const latest = useRef(context)
-  latest.current = context
+  useLayoutEffect(() => { latest.current = context }, [context])
   const [query, setQuery] = useState("")
   const [status, setStatus] = useState("confirmed")
   const [assignment, setAssignment] = useState("unassigned")

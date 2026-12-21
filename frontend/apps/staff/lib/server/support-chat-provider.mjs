@@ -1,3 +1,4 @@
+import { hasAsciiControl } from '../../../../packages/core/src/text-controls.mjs'
 import { STAFF_SUPPORT_POLICY, STAFF_USAGE_HELP } from '../../../../packages/ui/src/components/staff/staff-support-questions.mjs'
 import { STAFF_CONVERSATION_LIMITS as limits, supportSensitiveContent, supportPromptOverride, validateSupportText } from '../../../../packages/ui/src/components/staff/staff-support-conversation.mjs'
 
@@ -48,6 +49,6 @@ export function supportProviderAnswer(chat, payload) {
     answer = message.content
   } else if (!chat.provider || chat.provider === 'gateway') answer = payload?.answer
   else throw Error('SUPPORT_PROVIDER_UNSUPPORTED')
-  if (typeof answer !== 'string' || !answer.trim() || answer.length > 4000 || /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/.test(answer)) throw Error('SUPPORT_PROVIDER_INVALID')
+  if (typeof answer !== 'string' || !answer.trim() || answer.length > 4000 || hasAsciiControl(answer, { allowWhitespace: true })) throw Error('SUPPORT_PROVIDER_INVALID')
   return answer.trim()
 }

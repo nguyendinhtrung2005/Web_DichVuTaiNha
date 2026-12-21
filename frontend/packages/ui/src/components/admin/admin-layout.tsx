@@ -84,7 +84,8 @@ export function AdminLayout({ route, user, onLogout, children }: { route: string
   const userEmail = typeof user?.email === "string" ? user.email : ""
   const userAvatar = typeof user?.avatar === "string" ? user.avatar : undefined
   const pageLabel = navigation.find((item) => item.href === (route ? `/${route}` : "/"))?.label || (route === "don" ? "Chi tiết đơn" : "Quản trị")
-  useEffect(() => { setMobileOpen(false) }, [pathname])
+  const [previousPath, setPreviousPath] = useState(pathname)
+  if (previousPath !== pathname) { setPreviousPath(pathname); setMobileOpen(false) }
   useEffect(() => {
     const desktop = window.matchMedia("(min-width: 1024px)")
     const closeOnDesktop = () => { if (desktop.matches) setMobileOpen(false) }

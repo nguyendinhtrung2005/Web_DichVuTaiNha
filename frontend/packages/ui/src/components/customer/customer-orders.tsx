@@ -48,7 +48,7 @@ export function CustomerOrders({ history = false }: { history?: boolean } = {}) 
   const rangeError = Boolean(from && to && from > to)
   const requestKey = JSON.stringify([user?.id, history, query, status, serviceId, from, to, sort, page])
   useEffect(() => {
-    if (!user || role !== "customer" || rangeError) return
+    if (!user?.id || role !== "customer" || rangeError) return
     const controller = new AbortController()
     let cancelled = false
     const timer = setTimeout(() => {

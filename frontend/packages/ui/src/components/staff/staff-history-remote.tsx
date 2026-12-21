@@ -1,6 +1,6 @@
 "use client"
 
-import { useEffect, useRef, useState } from "react"
+import { useEffect, useMemo, useRef, useState } from "react"
 import { useSearchParams } from "next/navigation"
 import { ArrowRightIcon, HistoryIcon, InfoIcon } from "lucide-react"
 import { AreaLink as Link } from "@/components/shared/area-routes"
@@ -31,7 +31,8 @@ export function StaffHistoryRemote() {
 }
 function StaffHistoryContent({ identity, auth }: { identity: string; auth: StaffAuth }) {
   const params = useSearchParams()
-  const query = parseStaffHistoryQuery(params.toString()) || { ...DEFAULT_STAFF_HISTORY_QUERY }
+  const search = params.toString()
+  const query = useMemo(() => parseStaffHistoryQuery(search) || { ...DEFAULT_STAFF_HISTORY_QUERY }, [search])
   const setQuery = (next: StaffJobsQuery) => window.history.replaceState(null, "", staffHistoryHref(next))
   const [retry, setRetry] = useState(0)
   const [result, setResult] = useState<HistoryResult>({ key: "", data: null, error: "", loading: true })
@@ -39,22 +40,22 @@ function StaffHistoryContent({ identity, auth }: { identity: string; auth: Staff
   const serialized = staffJobsQueryString(query), key = identity + ":" + serialized + ":" + retry
   const { checkSession } = auth
   useEffect(() => {
+    let active = true
     const version = ++generation.current, controller = new AbortController()
     const timer = window.setTimeout(() => controller.abort(), 15_000)
-    setResult({ key, data: null, error: "", loading: true })
     void (async () => {
       try {
         const data = await readStaffHistory(query, controller.signal)
         if (controller.signal.aborted || version !== generation.current) return
         setResult({ key, data, error: "", loading: false })
       } catch (error) {
-        if (version !== generation.current) return
+        if (!active || version !== generation.current) return
         setResult({ key, data: null, error: staffHistoryMessage(error), loading: false })
         if (error instanceof StaffHistoryRequestError && [401, 403].includes(error.status)) await checkSession()
       } finally { window.clearTimeout(timer) }
     })()
-    return () => { ++generation.current; controller.abort(); window.clearTimeout(timer) }
-  }, [checkSession, serialized, key])
+    return () => { active = false; controller.abort(); window.clearTimeout(timer) }
+  }, [checkSession, query, key])
   const current = result.key === key ? result : null, loading = !current || current.loading, payload = current?.data || null
   useEffect(() => { if (current?.error) alert.current?.focus() }, [current?.error])
 

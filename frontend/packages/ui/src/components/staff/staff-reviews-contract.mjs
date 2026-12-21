@@ -1,3 +1,4 @@
+import { hasAsciiControl } from '../../../../core/src/text-controls.mjs'
 /** Proposed read contract. Enable only after the Staff Review API accepts this schema. */
 const object = value => value !== null && typeof value === 'object' && !Array.isArray(value)
 const count = value => Number.isSafeInteger(value) && value >= 0
@@ -5,7 +6,7 @@ const day = value => typeof value === 'string' && /^(?:19[7-9]\d|20\d\d)-\d{2}-\
   && Number.isFinite(Date.parse(value + 'T00:00:00Z')) && new Date(value + 'T00:00:00Z').toISOString().slice(0, 10) === value
 const timestamp = value => typeof value === 'string' && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/.test(value)
   && Number.isFinite(Date.parse(value)) && new Date(value).toISOString() === value
-const text = (value, max) => value === null || typeof value === 'string' && value.length <= max && !/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/.test(value)
+const text = (value, max) => value === null || typeof value === 'string' && value.length <= max && !hasAsciiControl(value, { allowWhitespace: true, includeDelete: false })
 
 export function parseReviewsQuery(params) {
   const values = {}

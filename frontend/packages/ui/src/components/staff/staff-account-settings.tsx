@@ -33,10 +33,12 @@ async function readBranch(accountId: string, signal: AbortSignal): Promise<Staff
 function ProfileCard({ accountId, onSessionCheck }: { accountId: string; onSessionCheck: () => Promise<void> }) {
   const [branch, setBranch] = useState<StaffBranch | null>(null), [loading, setLoading] = useState(true), [error, setError] = useState(""), [retry, setRetry] = useState(0), [edit, setEdit] = useState(false)
   const trigger = useRef<HTMLButtonElement>(null)
+  const requestScope = accountId + ":" + retry
+  const [previousScope, setPreviousScope] = useState(requestScope)
+  if (previousScope !== requestScope) { setPreviousScope(requestScope); setLoading(true); setError(""); setBranch(null) }
   useEffect(() => {
     const controller = new AbortController(); let timedOut = false
     const timer = window.setTimeout(() => { timedOut = true; controller.abort() }, 15000)
-    setLoading(true); setError("")
     void readBranch(accountId, controller.signal).then(value => { if (!controller.signal.aborted) setBranch(value) }).catch(reason => {
       if (controller.signal.aborted && !timedOut) return
       const status = reason && typeof reason === "object" ? reason.status : null

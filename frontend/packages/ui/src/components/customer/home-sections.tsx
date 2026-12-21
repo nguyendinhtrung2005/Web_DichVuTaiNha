@@ -59,7 +59,7 @@ export function Hero() {
   const dataStatus = useDataStatus()
   const activeServices = useMemo(
     () => Array.isArray(state?.services) ? state.services.filter((service) => service.status === "active") : [],
-    [state?.services]
+    [state]
   )
   const [selectedServiceId, setSelectedServiceId] = useState("")
   const effectiveServiceId = activeServices.find((item) => item.id === selectedServiceId)?.id || activeServices[0]?.id || ""
@@ -186,7 +186,7 @@ export function FeaturedServices() {
   const servicesInvalid = dataStatus.status === "unavailable" || Boolean(state && !Array.isArray(state.services))
   const activeServices = useMemo(
     () => (Array.isArray(state?.services) ? state.services.filter((service) => service.status === "active") : []),
-    [state?.services]
+    [state]
   )
 
   const filteredServices = useMemo(() => {

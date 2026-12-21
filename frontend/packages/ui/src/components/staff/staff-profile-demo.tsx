@@ -1,7 +1,7 @@
 "use client"
 
 import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react"
-import { AwardIcon, BriefcaseBusinessIcon, CheckIcon, HouseIcon, InfoIcon, LeafIcon, MapPinIcon, PencilIcon, PlusIcon, RotateCcwIcon, SaveIcon, SparklesIcon, SunIcon, Trash2Icon, UserRoundIcon, XIcon } from "lucide-react"
+import { AwardIcon, BriefcaseBusinessIcon, CheckIcon, HouseIcon, InfoIcon, LeafIcon, PencilIcon, PlusIcon, RotateCcwIcon, SaveIcon, SparklesIcon, SunIcon, Trash2Icon, UserRoundIcon, XIcon } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent } from "@/components/ui/card"
 import { useStaffAuth } from "./staff-auth-session"
@@ -49,9 +49,10 @@ function ProfileDemoPanel({ adapter }: { adapter: ProfileDemoAdapter }) {
   const [errors, setErrors] = useState<ProfileErrors>({}), [notice, setNotice] = useState(""), [error, setError] = useState(""), [busy, setBusy] = useState<PanelBusy>("read"), [reload, setReload] = useState(0)
   const form = useRef<HTMLFormElement>(null), editButton = useRef<HTMLButtonElement>(null), operation = useRef<AbortController | null>(null), mutation = useRef(false), nextCertificate = useRef(0)
   const isDemo = adapter.kind === "demo"
+  const [previousRead, setPreviousRead] = useState({ adapter, reload })
+  if (previousRead.adapter !== adapter || previousRead.reload !== reload) { setPreviousRead({ adapter, reload }); setBusy("read"); setError(""); setProfile(null); setDraft(null) }
   useEffect(() => {
     const controller = new AbortController(); operation.current = controller
-    setBusy("read"); setError(""); setProfile(null); setDraft(null)
     void adapter.read(controller.signal).then(value => { if (!controller.signal.aborted) setProfile(value) }).catch(() => { if (!controller.signal.aborted) setError("Chưa thể mở hồ sơ minh họa. Vui lòng thử lại.") }).finally(() => { if (!controller.signal.aborted) setBusy(null) })
     return () => { controller.abort(); operation.current?.abort(); mutation.current = false }
   }, [adapter, reload])

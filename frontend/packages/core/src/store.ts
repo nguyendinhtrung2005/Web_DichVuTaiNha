@@ -4,13 +4,13 @@ import { useSyncExternalStore } from "react"
 import { createSeedState, estimateDuration, estimatePrice, orderCode, SEED_VERSION } from "./mock-data"
 import { canRequestCancel, findConflicts, paymentOf } from "./logic"
 import { formatDateTime } from "./format"
-import { APP_ROLE, CUSTOMER_API_ENABLED, IS_UNIFIED_APP, SITE_HOST_LABEL, SITE_URLS } from "./env"
+import { APP_ROLE, CUSTOMER_API_ENABLED, IS_UNIFIED_APP } from "./env"
 import { customerSnapshot, customerStatus, subscribeCustomerData } from "./customer-api-store"
 import { notifyUnifiedData, readUnifiedEnvelope, subscribeUnifiedData, UNIFIED_SESSION_KEY, UNIFIED_STORAGE_KEY, withUnifiedWriteLock } from "./unified-storage"
 import type { UnifiedEnvelope } from "./unified-storage"
 import { validateMigrationState } from "./data-migration"
 import { hashPassword, ROLE_LABEL, verifyPassword } from "./auth"
-import type { AppState, HistoryEntry, JobStatus, Order, OrderContact, PaymentMethod, Role, Service, User } from "./types"
+import type { AppState, HistoryEntry, JobStatus, Order, OrderContact, PaymentMethod, Service, User } from "./types"
 
 const STORAGE_KEY = `cleanhome-demo-state-${APP_ROLE}`
 

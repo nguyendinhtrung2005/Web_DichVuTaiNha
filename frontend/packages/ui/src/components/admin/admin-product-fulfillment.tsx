@@ -1,4 +1,5 @@
 'use client';
+import { useBrowserSnapshot } from '../shared/use-browser-snapshot';
 import { useEffect, useRef, useState } from 'react';
 import { productDeliveryLabels, type ProductFulfillmentResult } from '@cleanhome/core';
 import { useData } from '../../common';
@@ -14,14 +15,14 @@ export function AdminProductFulfillment({ order, onUpdated }: {
 }) {
     const { user, role } = useData(), actor = user?.id ?? '', scope = actor + '|' + order.id, latest = useRef(scope), lock = useRef(false);
     const [pending, setPending] = useState<PendingProductCommand | null>(null), [target, setTarget] = useState<'COMPLETED' | 'CANCELLED' | null>(null), [reason, setReason] = useState(''), [busy, setBusy] = useState(false), [error, setError] = useState(''), [feedback, setFeedback] = useState(''), [blocked, setBlocked] = useState(false), [resendAllowed, setResendAllowed] = useState(false);
-    useEffect(() => { latest.current = scope; setPending(null); setTarget(null); setReason(''); setError(''); setFeedback(''); setBlocked(false); setResendAllowed(false); try {
-        if (actor)
-            setPending(readProductCommand(window.sessionStorage, actor, order.id));
-    }
-    catch (e) {
+    const snapshot = useBrowserSnapshot(() => actor ? readProductCommand(window.sessionStorage, actor, order.id) : null);
+    const [previousScope, setPreviousScope] = useState(scope), [restoredScope, setRestoredScope] = useState<string | null>(null);
+    if (previousScope !== scope) { setPreviousScope(scope); setPending(null); setTarget(null); setReason(''); setError(''); setFeedback(''); setBlocked(false); setResendAllowed(false); }
+    if (snapshot.ready && restoredScope !== scope) { setRestoredScope(scope); setPending(snapshot.value); if (snapshot.error) {
         setBlocked(true);
-        setError(e instanceof Error ? e.message : 'Chưa đọc được mã thao tác.');
-    } return () => { latest.current = ''; }; }, [scope, actor, order.id]);
+        setError(snapshot.error);
+    } }
+    useEffect(() => { latest.current = scope; return () => { latest.current = ''; }; }, [scope]);
     const f = order.fulfillment, activeOp = pending?.operationId ?? f?.operationId;
     async function applyResult(r: ProductFulfillmentResult, current: string) { if (latest.current !== current)
         return; if (r.state === 'COMMITTED') {

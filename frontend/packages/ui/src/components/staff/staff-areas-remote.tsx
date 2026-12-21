@@ -79,10 +79,14 @@ export function StaffAreasRemote({ accountId, mapsConfig = null }: { accountId: 
   const [retry, setRetry] = useState(0)
   const [availabilityRetry, setAvailabilityRetry] = useState(0)
 
+  const branchScope = accountId + ":" + retry, availabilityScope = branchScope + ":" + week.from + ":" + week.to + ":" + availabilityRetry
+  const [previousBranchScope, setPreviousBranchScope] = useState(branchScope), [previousAvailabilityScope, setPreviousAvailabilityScope] = useState(availabilityScope)
+  if (previousBranchScope !== branchScope) { setPreviousBranchScope(branchScope); setBranchLoading(true); setBranchError(""); setBranch(null) }
+  if (previousAvailabilityScope !== availabilityScope) { setPreviousAvailabilityScope(availabilityScope); setAvailabilityLoading(true); setAvailabilityError(""); setAvailability(null) }
+
   useEffect(() => {
     const controller = new AbortController()
     const timer = window.setTimeout(() => controller.abort(new DOMException("Request timed out", "TimeoutError")), 15000)
-    setBranchLoading(true); setBranchError(""); setBranch(null)
     void get("/api/staff/branch", accountId, controller.signal).then(value => {
         const parsed = parseStaffBranch(value)
         if (!parsed) throw new AreasRequestError(502, "STAFF_INVALID_RESPONSE")
@@ -96,7 +100,6 @@ export function StaffAreasRemote({ accountId, mapsConfig = null }: { accountId: 
   useEffect(() => {
     const controller = new AbortController()
     const timer = window.setTimeout(() => controller.abort(new DOMException("Request timed out", "TimeoutError")), 15000)
-    setAvailabilityLoading(true); setAvailabilityError(""); setAvailability(null)
     void get(`/api/staff/availability?from=${week.from}&to=${week.to}`, accountId, controller.signal).then(value => {
         const parsed = parseStaffAvailability(value, week)
         if (!parsed) throw new AreasRequestError(502, "STAFF_INVALID_RESPONSE")

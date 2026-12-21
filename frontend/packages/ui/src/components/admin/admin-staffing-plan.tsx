@@ -29,9 +29,11 @@ export function AdminStaffingPlanCard({ order, onSaved, onLocked }: { order: Adm
   const pendingInput = useRef<AdminStaffingInput | null>(null)
   const hasLegacyAssignments = Boolean(order.assignment || order.assignments?.length)
 
+  const requestScope = order.id + ":" + reload
+  const [previousScope, setPreviousScope] = useState(requestScope)
+  if (previousScope !== requestScope) { setPreviousScope(requestScope); setLoading(true); setError(""); setPlan(null) }
   useEffect(() => {
     const controller = new AbortController()
-    setLoading(true); setError("")
     void Promise.all([getAdminStaffingPlan(order.id, controller.signal), getAdminServiceOrderOptions(order.id, controller.signal)])
       .then(([nextPlan, nextOptions]) => {
         if (controller.signal.aborted) return

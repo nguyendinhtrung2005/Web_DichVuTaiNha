@@ -44,15 +44,20 @@ function failure(error: unknown): string { return error instanceof AreasDemoErro
 function ShiftDetail({ adapter, id, weekFrom, snapshot, version, busy, dirty, actionError, actionNotice, onClose, onChange }: { adapter: AreasDemoAdapter; id: string | null; weekFrom: string; snapshot: AreasSnapshot | null; version: number; busy: boolean; dirty: boolean; actionError: string; actionNotice: string; onClose: () => void; onChange: (action: "register" | "cancel", id: string) => void }) {
   const [item, setItem] = useState<DemoShift | null>(null), [loading, setLoading] = useState(true), [error, setError] = useState(""), [retry, setRetry] = useState(0)
   const display = useStaffDisplayPreferences()
+  const readKey = id + ":" + weekFrom + ":" + version + ":" + retry
+  const [previousRead, setPreviousRead] = useState({ adapter, key: readKey })
+  if (previousRead.adapter !== adapter || previousRead.key !== readKey) { setPreviousRead({ adapter, key: readKey }); setLoading(true); setItem(null); setError("") }
+  const [now, setNow] = useState(() => Date.now())
+  useEffect(() => { const timer = window.setInterval(() => setNow(Date.now()), 30_000); return () => window.clearInterval(timer) }, [])
   useEffect(() => {
     if (!id) return
-    const controller = new AbortController(); setLoading(true); setItem(null); setError("")
+    const controller = new AbortController()
     void adapter.detail(id, weekFrom, controller.signal).then(value => { if (!controller.signal.aborted) setItem(value) }).catch(error => { if (!controller.signal.aborted) setError(failure(error)) }).finally(() => { if (!controller.signal.aborted) setLoading(false) })
     return () => controller.abort()
   }, [adapter, id, weekFrom, version, retry])
   const registered = !!id && !!snapshot?.registeredShiftIds.includes(id)
   const selected = !!item && !!snapshot?.preferences.selectedAreaIds.includes(item.areaId)
-  const future = !!item && Date.parse(item.startAt) > Date.now()
+  const future = !!item && Date.parse(item.startAt) > now
   return <Dialog open={!!id} onOpenChange={open => { if (!open) onClose() }}><DialogContent showCloseButton={false} className="staff-preference-surface staff-areas-dialog" data-staff-motion={display?.preferences.motion || "system"} data-staff-focus={display?.preferences.focus || "standard"} data-area-shift-detail data-area-shift-detail-id={id || undefined}><DialogHeader><DialogTitle>Chi tiết ca minh họa</DialogTitle><DialogDescription>Thông tin ca và đăng ký chỉ có hiệu lực trong bản DEMO đang mở.</DialogDescription></DialogHeader><DemoNotice compact />{actionError && <p role="alert" className="staff-areas-error">{actionError}</p>}{actionNotice && <p role="status" className="staff-areas-feedback">{actionNotice}</p>}
     {loading ? <p role="status" aria-busy="true">Đang mở ca minh họa...</p> : error ? <div role="alert"><p>{error}</p><Button variant="outline" onClick={() => setRetry(value => value + 1)}>Thử lại</Button></div> : !item ? <p role="status">Không tìm thấy ca minh họa này.</p> : <><h3>{item.label} · {formatDay(item.date)}</h3><dl className="staff-areas-detail-fields"><div><dt>Khu vực minh họa</dt><dd>{snapshot?.areas.find(area => area.id === item.areaId)?.name || "Chưa có thông tin"}</dd></div><div><dt>Khung giờ Việt Nam</dt><dd><time dateTime={item.startAt}>{formatShiftTime(item.startAt)}</time>–<time dateTime={item.endAt}>{formatShiftTime(item.endAt)}</time> (UTC+7)</dd></div><div><dt>Trạng thái ca</dt><dd>{statusLabels[item.status]}</dd></div><div><dt>Đăng ký của bạn</dt><dd>{registered ? "Đã đăng ký minh họa" : "Chưa đăng ký"}</dd></div></dl><p className="staff-areas-muted">Giả định DEMO: chỉ đăng ký ca mở chưa bắt đầu trong khu vực đã lưu; không trùng giờ giữa các khu vực. Trạng thái sẵn sàng không phải điều kiện nhận việc thật.</p><Button disabled={busy || dirty || !future || !registered && (!selected || item.status !== "OPEN")} aria-label={(registered ? "Hủy đăng ký ca " : "Đăng ký ca ") + item.id} onClick={() => onChange(registered ? "cancel" : "register", item.id)}>{registered ? "Hủy đăng ký minh họa" : "Đăng ký minh họa"}</Button></>}
     <DialogClose render={<Button variant="outline" aria-label="Đóng chi tiết ca" />} onClick={onClose}>Đóng chi tiết</DialogClose>
@@ -65,12 +70,15 @@ function AreasPanel({ adapter }: { adapter: AreasDemoAdapter }) {
   const operation = useRef<AbortController | null>(null), mutation = useRef(false), alert = useRef<HTMLDivElement>(null), trigger = useRef<HTMLButtonElement | null>(null), heading = useRef<HTMLHeadingElement>(null)
   const weekFrom = weekStart(date), isDemo = adapter.kind === "demo"
   const dirty = !!draft && !!snapshot && (draft.available !== snapshot.preferences.available || draft.selectedAreaIds.length !== snapshot.preferences.selectedAreaIds.length || draft.selectedAreaIds.some(id => !snapshot.preferences.selectedAreaIds.includes(id)))
+  const readKey = weekFrom + ":" + retry
+  const [previousRead, setPreviousRead] = useState({ adapter, key: readKey })
+  if (previousRead.adapter !== adapter || previousRead.key !== readKey) { setPreviousRead({ adapter, key: readKey }); setLoading(true); setSnapshot(null); setDraft(null); setError("") }
   useEffect(() => {
-    const controller = new AbortController(); operation.current = controller; setLoading(true); setSnapshot(null); setDraft(null); setError("")
+    const controller = new AbortController(); operation.current = controller
     void adapter.read(weekFrom, controller.signal).then(value => { if (!controller.signal.aborted) { setSnapshot(value); setDraft(value ? clonePreferences(value.preferences) : null) } }).catch(error => { if (!controller.signal.aborted) setError(failure(error)) }).finally(() => { if (!controller.signal.aborted) setLoading(false) })
     return () => { controller.abort(); operation.current?.abort(); mutation.current = false }
   }, [adapter, weekFrom, retry])
-  useEffect(() => { if (error && !selected) alert.current?.focus() }, [error])
+  useEffect(() => { if (error && !selected) alert.current?.focus() }, [error, selected])
   async function change(action: "save" | "register" | "cancel" | "reset", id?: string) {
     if (mutation.current || loading) return
     mutation.current = true; const controller = new AbortController(); operation.current = controller; setBusy(true); setError(""); setNotice("")

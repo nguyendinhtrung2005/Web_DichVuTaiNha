@@ -35,8 +35,8 @@ function DetailItem({ label, children, wide = false }: { label: string; children
   return <div className={`min-w-0 ${wide ? "sm:col-span-2" : ""}`}><dt className="mb-2 text-xs text-muted-foreground">{label}</dt><dd className="m-0 break-words text-sm leading-7">{children}</dd></div>
 }
 
-function OrderDialog({ title, busy, error, isBusy, close, submit, children, submitLabel }: {
-  title: string; busy: boolean; error: string; isBusy: () => boolean; close: () => void; submit: (event: FormEvent<HTMLFormElement>) => void; children: ReactNode; submitLabel: string
+function OrderDialog({ title, busy, error, isBusy, close, onSubmit, children, submitLabel }: {
+  title: string; busy: boolean; error: string; isBusy: () => boolean; close: () => void; onSubmit: (event: FormEvent<HTMLFormElement>, submittedAt: number) => void; children: ReactNode; submitLabel: string
 }) {
   const element = useRef<HTMLDialogElement>(null)
   const cancelButton = useRef<HTMLButtonElement>(null)
@@ -54,7 +54,7 @@ function OrderDialog({ title, busy, error, isBusy, close, submit, children, subm
     onCancel={(event) => { event.preventDefault(); if (!isBusy()) close() }}
     onClick={(event) => { if (event.target === event.currentTarget && !isBusy()) close() }}>
     <div className="mb-5 flex min-w-0 items-start justify-between gap-3"><h2 id={titleId} className="m-0 pt-2 text-xl leading-7 font-semibold">{title}</h2><Button type="button" variant="ghost" className="size-11 shrink-0" aria-label="Đóng hộp thoại" disabled={busy} onClick={close}><XIcon aria-hidden="true" /></Button></div>
-    <form noValidate onSubmit={submit} aria-busy={busy} className="flex min-w-0 flex-col gap-5">
+    <form noValidate onSubmit={event => onSubmit(event, Date.now())} aria-busy={busy} className="flex min-w-0 flex-col gap-5">
       <fieldset disabled={busy} className="m-0 flex min-w-0 flex-col gap-5 border-0 p-0">{children}</fieldset>
       {error && <p ref={errorElement} role="alert" tabIndex={-1} className="m-0 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm leading-7 text-red-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">{error}</p>}
       <div className="flex flex-col-reverse gap-3 sm:flex-row sm:flex-wrap sm:justify-end"><Button ref={cancelButton} type="button" variant="outline" className="h-11" disabled={busy} onClick={close}>Quay lại</Button><Button type="submit" className="h-11 whitespace-normal" disabled={busy}>{busy ? <><LoaderCircleIcon aria-hidden="true" className="animate-spin motion-reduce:animate-none" />Đang lưu...</> : submitLabel}</Button></div>
@@ -135,7 +135,7 @@ function OrderDetailContent({ state, order, service, employee, payment, review }
     setSubmitError("")
   }
 
-  const submit = async (event: FormEvent<HTMLFormElement>) => {
+  const handleSubmit = async (event: FormEvent<HTMLFormElement>, submittedAt: number) => {
     event.preventDefault()
     if (submitting.current || !dialog) return
     const validation: Errors = {}
@@ -145,7 +145,7 @@ function OrderDetailContent({ state, order, service, employee, payment, review }
       if (!canEdit) stateError = "Không thể sửa đơn đã bắt đầu, hoàn thành hoặc đã hủy."
       if (order.durationMinutes === null) stateError = "Chưa xác định thời lượng; không thể xác minh lịch mới. Hãy xử lý qua queue quản trị."
       const scheduled = new Date(draft.schedule)
-      if (!draft.schedule || !Number.isFinite(scheduled.getTime()) || scheduled.getTime() < Date.now()) validation.schedule = "Vui lòng chọn lịch thực hiện ở tương lai."
+      if (!draft.schedule || !Number.isFinite(scheduled.getTime()) || scheduled.getTime() < submittedAt) validation.schedule = "Vui lòng chọn lịch thực hiện ở tương lai."
       else if (order.staffId) {
         const conflicts = findConflicts(state, order.staffId, scheduled, order.durationMinutes, order.id)
         if (conflicts.length) validation.schedule = `Trùng lịch đã lưu với đơn ${conflicts.map((item) => item.code).join(", ")}.`
@@ -161,7 +161,7 @@ function OrderDetailContent({ state, order, service, employee, payment, review }
       const selected = staffCandidates.find((item) => item.id === draft.staff)
       if (!selected) validation.staff = "Vui lòng chọn nhân viên đang hoạt động."
       else if (findConflicts(state, selected.id, new Date(order.scheduledAt), order.durationMinutes, order.id).length) validation.staff = "Nhân viên có công việc trùng lịch đã lưu. Vui lòng chọn người khác."
-      if (new Date(order.scheduledAt).getTime() < Date.now()) stateError = "Thời gian phân công phải ở tương lai. Vui lòng cập nhật lịch đơn trước."
+      if (new Date(order.scheduledAt).getTime() < submittedAt) stateError = "Thời gian phân công phải ở tương lai. Vui lòng cập nhật lịch đơn trước."
     }
     if (dialog === "approve" || dialog === "reject") {
       if (!hasPendingCancel) stateError = "Không có yêu cầu hủy đang chờ xét duyệt."
@@ -229,7 +229,7 @@ function OrderDetailContent({ state, order, service, employee, payment, review }
     </div>
     <p className="m-0 mt-6 text-xs leading-6 text-muted-foreground">Các cập nhật được lưu bằng cơ chế dữ liệu của trình duyệt hiện tại.</p>
 
-    {dialog && <OrderDialog title={DIALOG_TITLE[dialog]} busy={busy} error={submitError} isBusy={() => submitting.current} close={closeDialog} submit={submit} submitLabel={SUBMIT_LABEL[dialog]}>
+    {dialog && <OrderDialog title={DIALOG_TITLE[dialog]} busy={busy} error={submitError} isBusy={() => submitting.current} close={closeDialog} onSubmit={handleSubmit} submitLabel={SUBMIT_LABEL[dialog]}>
       <div ref={formElement} className="flex min-w-0 flex-col gap-5">
         {dialog === "confirm" && <p className="m-0 text-sm leading-7 text-muted-foreground">Xác nhận tiếp nhận yêu cầu của khách hàng cho đơn {order.code}? Đơn sẽ chuyển sang “Đã xác nhận”.</p>}
         {dialog === "edit" && <><Field label="Lịch thực hiện mới" error={errors.schedule}><Input type="datetime-local" className="min-w-0" value={draft.schedule} onChange={(event) => change("schedule", event.target.value)} /></Field><Field label="Địa chỉ thực hiện" error={errors.address}><Textarea rows={3} value={draft.address} onChange={(event) => change("address", event.target.value)} /></Field><Field label="Số điện thoại liên hệ" error={errors.phone}><Input type="tel" autoComplete="tel" value={draft.phone} onChange={(event) => change("phone", event.target.value)} /></Field><Field label="Yêu cầu của khách hàng" error={errors.request}><Textarea rows={3} value={draft.request} onChange={(event) => change("request", event.target.value)} /></Field><p className="m-0 text-xs leading-6 text-muted-foreground">Giá trị đơn đã lưu được giữ nguyên khi cập nhật lịch và thông tin liên hệ.</p></>}
@@ -267,10 +267,11 @@ function AdminApiOrderDetail({ id }: { id: string }) {
   const [staffingFrozen, setStaffingFrozen] = useState(false)
   const [cancellationAvailable, setCancellationAvailable] = useState<boolean | null>(null)
 
+  const requestScope = id + ":" + refresh
+  const [previousScope, setPreviousScope] = useState(requestScope)
+  if (previousScope !== requestScope) { setPreviousScope(requestScope); setLoading(true); setError(""); setOrder(null) }
   useEffect(() => {
     const controller = new AbortController()
-    setLoading(true)
-    setError("")
     void getAdminServiceOrder(id, controller.signal).then((nextOrder) => {
       if (controller.signal.aborted) return
       setOrder(nextOrder)
@@ -296,10 +297,12 @@ function AdminApiOrderDetail({ id }: { id: string }) {
     && Number.isInteger(requestedDuration) && requestedDuration > 0 && requestedDuration <= 2147483647
   const requestedStartIso = canCheckRequestedSchedule ? new Date(requestedStartTime).toISOString() : ""
   const optionsKey = canCheckRequestedSchedule ? `${requestedStartIso}:${requestedDuration}` : ""
+  const optionsScope = JSON.stringify([id, optionsKey, refresh])
+  const [previousOptionsScope, setPreviousOptionsScope] = useState(optionsScope)
+  if (previousOptionsScope !== optionsScope) { setPreviousOptionsScope(optionsScope); setOptionsFor("") }
 
   useEffect(() => {
     const controller = new AbortController()
-    setOptionsFor("")
     const schedule = canCheckRequestedSchedule
       ? { scheduledAt: requestedStartIso, durationMinutes: requestedDuration }
       : undefined

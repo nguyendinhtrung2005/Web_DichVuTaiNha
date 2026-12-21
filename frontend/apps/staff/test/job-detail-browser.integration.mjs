@@ -1,3 +1,4 @@
+import { resolveQaExecutable } from '../../../../scripts/qa-executable.mjs'
 import { spawn } from 'node:child_process'
 import { readFile, writeFile, mkdir, mkdtemp, rm, access } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
@@ -23,7 +24,7 @@ function expectedIds(name) {
 const expectedA = expectedIds('STAFF_UC10_TEST_ASSIGNMENT_IDS_A')
 const expectedB = scenario === 'regular' ? expectedIds('STAFF_UC10_TEST_ASSIGNMENT_IDS_B') : []
 if (expectedA.some(value => expectedB.includes(value))) throw new Error('Assignment ownership metadata overlaps unexpectedly')
-const chromePath = process.env.STAFF_BFF_CHROME_PATH || 'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe'
+const chromePath = resolveQaExecutable('chrome')
 const artifactDir = resolve('.auth-data/qa/uc10/' + (scenario === 'outage' ? 'browser-outage' : 'browser'))
 const report = { browser: 'Chrome headless with isolated QA profile', scenario, origin, checks: [], screenshots: [], exceptions: 0, credentialLeakDetected: false }
 let chrome, profile, cdp, failedAt = 'initialization', jobsResponseCount = 0
@@ -77,7 +78,6 @@ class CDP {
 async function step(name, action) {
   failedAt = name; await action(); report.checks.push({ name, status: 'PASS' })
 }
-async function skip(name, reason) { report.checks.push({ name, status: 'SKIP', reason }) }
 const ownA = expectedA[0], ownB = expectedB[0]
 const missingId = process.env.STAFF_UC10_TEST_MISSING_ASSIGNMENT_ID || '9223372036854775807'
 if (!/^[1-9]\d{0,18}$/.test(missingId) || expectedA.includes(missingId) || expectedB.includes(missingId)) throw new Error('Missing assignment ID metadata is invalid')
@@ -144,7 +144,7 @@ async function logout() {
 }
 const overallTimeout = setTimeout(() => {
   report.timedOut = true
-  try { cdp?.socket.close() } catch {}
+  try { cdp?.socket.close() } catch { /* Best-effort cleanup of task-owned browser resources; process shutdown follows. */ }
   if (chrome && chrome.exitCode === null) chrome.kill()
 }, 240000)
 overallTimeout.unref()
@@ -155,7 +155,7 @@ try {
   const deadline = Date.now() + 20000
   let port
   while (Date.now() < deadline) {
-    try { port = Number((await readFile(join(profile, 'DevToolsActivePort'), 'utf8')).split('\n')[0]); if (port) break } catch {}
+    try { port = Number((await readFile(join(profile, 'DevToolsActivePort'), 'utf8')).split('\n')[0]); if (port) break } catch { /* Bounded readiness probe; the caller still fails on startup timeout. */ }
     if (chrome.exitCode !== null) throw new Error('Owned headless Chrome did not start')
     await delay(100)
   }
@@ -312,7 +312,7 @@ try {
   report.failedAt = failedAt; report.error = scrub(error.message); process.exitCode = 1
 } finally {
   clearTimeout(overallTimeout)
-  try { if (cdp) await cdp.send('Browser.close') } catch {}
+  try { if (cdp) await cdp.send('Browser.close') } catch { /* Best-effort cleanup of task-owned browser resources; process shutdown follows. */ }
   if (chrome && chrome.exitCode === null) chrome.kill()
   if (profile) {
     const target = resolve(profile), base = resolve(tmpdir())

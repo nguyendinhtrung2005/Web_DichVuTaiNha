@@ -51,7 +51,7 @@ async function jsonRequest(url, init = {}) {
   } catch (error) {
     // Do not include request bodies, cookies, tokens or upstream raw responses.
     if (error?.code === 'ERR_ASSERTION' || error?.message === 'INTEGRATION_RESPONSE_NOT_JSON') throw error
-    throw new Error('INTEGRATION_HTTP_REQUEST_FAILED')
+    throw new Error('INTEGRATION_HTTP_REQUEST_FAILED', { cause: error })
   } finally { clearTimeout(timer); controller.abort() }
 }
 

@@ -3,6 +3,7 @@ import { readFile, writeFile, mkdir, mkdtemp, rm, access } from 'node:fs/promise
 import { randomUUID } from 'node:crypto'
 import { tmpdir } from 'node:os'
 import { resolve, join, dirname, basename } from 'node:path'
+import { resolveQaExecutable } from '../../../../../scripts/qa-executable.mjs'
 
 // Explicitly approved QA only. This helper uses the real UI/BFF, never fulfills
 // requests with synthetic success and never contacts a Backend API from JS.
@@ -81,7 +82,7 @@ class Cdp {
 }
 
 export function createQaBrowser({ origin, accounts, artifactDir, manifest, allowedAssignmentIds = manifest?.allowlist?.assignmentIds,
-  chromePath = 'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe' }) {
+  chromePath }) {
   const url = new URL(origin)
   assert(['http:', 'https:'].includes(url.protocol) && ['localhost', '127.0.0.1'].includes(url.hostname)
     && url.origin === origin && !url.username && !url.password, 'UC12 QA requires an exact loopback Frontend origin')
@@ -103,6 +104,7 @@ export function createQaBrowser({ origin, accounts, artifactDir, manifest, allow
     if (sessions.has(label)) return sessions.get(label).api
     const account = people[label]
     if (label !== 'ANONYMOUS') assert(account && typeof account.phone === 'string' && account.phone && typeof account.password === 'string' && account.password, 'Real QA credentials are unavailable; values withheld')
+    chromePath=resolveQaExecutable('chrome',{configured:chromePath})
     await access(chromePath)
     await mkdir(folder, { recursive: true })
     const profile = await mkdtemp(join(tmpdir(), 'cleanhome-uc12-approved-' + label.toLowerCase() + '-'))
@@ -121,7 +123,7 @@ export function createQaBrowser({ origin, accounts, artifactDir, manifest, allow
       const statusMatch = /^\/api\/staff\/jobs\/([1-9]\d*)\/status$/.exec(target.pathname)
       if (!isResponse && request.method === 'PATCH') {
         let body
-        try { body = JSON.parse(request.postData || '') } catch {}
+        try { body = JSON.parse(request.postData || '') } catch { /* Malformed evidence is left absent; never log raw request or response content. */ }
         const suppliedKey = Object.entries(request.headers || {}).find(([name]) => name.toLowerCase() === 'idempotency-key')?.[1]
         if (!statusMatch || !allowlist.has(statusMatch[1]) || target.search || !body || Object.keys(body).length !== 1 || !targets.includes(body.status) || !key(suppliedKey)) {
           report.securityViolations.push({ kind: 'MUTATION_OUTSIDE_MANIFEST_OR_CONTRACT', path: target.pathname })
@@ -142,7 +144,7 @@ export function createQaBrowser({ origin, accounts, artifactDir, manifest, allow
     async function close() {
       if (closed) return
       closed = true
-      try { if (cdp) await cdp.send('Browser.close') } catch {}
+      try { if (cdp) await cdp.send('Browser.close') } catch { /* Best-effort cleanup of task-owned browser resources; process shutdown follows. */ }
       if (chrome && chrome.exitCode === null) chrome.kill()
       await sleep(150)
       const absolute = resolve(profile)
@@ -154,7 +156,7 @@ export function createQaBrowser({ origin, accounts, artifactDir, manifest, allow
       chrome = spawn(chromePath, ['--headless=new', '--no-first-run', '--no-default-browser-check', '--disable-extensions', '--disable-background-networking', '--disable-sync', '--remote-debugging-address=127.0.0.1', '--remote-debugging-port=0', '--user-data-dir=' + profile, '--window-size=1440,1000', 'about:blank'], { windowsHide: true, stdio: 'ignore' })
       let port
       for (let attempt = 0; attempt < 180; attempt++) {
-        try { port = Number((await readFile(join(profile, 'DevToolsActivePort'), 'utf8')).split('\n')[0]); if (port) break } catch {}
+        try { port = Number((await readFile(join(profile, 'DevToolsActivePort'), 'utf8')).split('\n')[0]); if (port) break } catch { /* Bounded readiness probe; the caller still fails on startup timeout. */ }
         if (chrome.exitCode !== null) break
         await sleep(100)
       }
@@ -170,7 +172,7 @@ export function createQaBrowser({ origin, accounts, artifactDir, manifest, allow
         if (method === 'Fetch.requestPaused') void intercept(params).catch(async error => {
           if (params.request.method === 'GET' && error.message === 'QA CDP command rejected') state.interceptedReadCancellations++
           else report.securityViolations.push({ kind: 'INTERCEPTION_FAILURE', method: params.request.method })
-          try { await cdp.send('Fetch.failRequest', { requestId: params.requestId, errorReason: 'BlockedByClient' }) } catch {}
+          try { await cdp.send('Fetch.failRequest', { requestId: params.requestId, errorReason: 'BlockedByClient' }) } catch { /* The interception failure is already recorded; the request may have closed. */ }
         })
         if (method === 'Network.requestWillBeSent') {
           const target = new URL(params.request.url)
@@ -179,7 +181,7 @@ export function createQaBrowser({ origin, accounts, artifactDir, manifest, allow
           const match = /^\/api\/staff\/jobs\/([1-9]\d*)\/status$/.exec(target.pathname)
           if (match && params.request.method === 'PATCH') {
             let value
-            try { value = JSON.parse(params.request.postData || '') } catch {}
+            try { value = JSON.parse(params.request.postData || '') } catch { /* Malformed evidence is left absent; never log raw request or response content. */ }
             item.assignmentId = match[1]; item.target = value?.status
             item.key = Object.entries(params.request.headers || {}).find(([name]) => name.toLowerCase() === 'idempotency-key')?.[1]
             requests.push(item); state.writes++
@@ -202,7 +204,7 @@ export function createQaBrowser({ origin, accounts, artifactDir, manifest, allow
           const task = cdp.send('Network.getResponseBody', { requestId: params.requestId }).then(value => {
             const text = value.base64Encoded ? Buffer.from(value.body, 'base64').toString('utf8') : value.body
             assert(text.length <= 2097152, 'QA response body exceeded the evidence bound'); noSecrets(text)
-            if (item.method === 'PATCH') { try { item.body = safeReply(JSON.parse(text)) } catch {} }
+            if (item.method === 'PATCH') { try { item.body = safeReply(JSON.parse(text)) } catch { /* Malformed evidence is left absent; never log raw request or response content. */ } }
           }).catch(error => { if (error.message !== 'QA CDP command rejected') report.securityViolations.push({ kind: 'RESPONSE_BOUNDARY_FAILURE' }) })
             .finally(() => { item.finished = true; responseTasks.delete(task) })
           responseTasks.add(task)
