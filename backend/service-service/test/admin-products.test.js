@@ -249,7 +249,7 @@ test("admin APIs reject missing and non-admin sessions", async () => {
 })
 
 test("admin can create, list, update, and delete product categories and products", async () => {
-  await withApi(async ({ base, pool, tokenFor }) => {
+  await withApi(async ({ base, tokenFor }) => {
     const headers = { authorization: `Bearer ${tokenFor()}`, "content-type": "application/json" }
     const categoryResponse = await fetch(`${base}/product-categories`, {
       method: "POST",

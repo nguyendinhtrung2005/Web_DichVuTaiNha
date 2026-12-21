@@ -36,7 +36,7 @@ async function start(env, base) {
   child.on('error', () => { failed = true })
   for (let i = 0; i < 30; i++) {
     if (failed || child.exitCode !== null) break
-    try { const result = await fetch(base + '/health/ready', { signal: AbortSignal.timeout(400) }); if (result.status === 200) return child } catch {}
+    try { const result = await fetch(base + '/health/ready', { signal: AbortSignal.timeout(400) }); if (result.status === 200) return child } catch { /* A failed readiness probe is expected until the bounded startup deadline. */ }
     await delay(100)
   }
   await stop(child)

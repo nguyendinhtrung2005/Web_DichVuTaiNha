@@ -10,7 +10,7 @@ function fixture(options = {}) {
     options.change?.(state);
     const log = [];
     let tail = Promise.resolve(), lostCommit = options.lostCommit;
-    const pool = { async getConnection() { let tx, unlock; return { async query(sql) { log.push({ sql }); return [[]]; }, async beginTransaction() { log.push({ sql: 'BEGIN' }); const wait = tail; tail = new Promise(r => { unlock = r; }); await wait; tx = structuredClone(state); }, async execute(sql, args = []) { if(sql.includes("information_schema.tables")&&sql.includes("\'payment_intents\'"))return [[]]; log.push({ sql, args }); if (sql.includes('information_schema.columns'))
+    const pool = { async getConnection() { let tx, unlock; return { async query(sql) { log.push({ sql }); return [[]]; }, async beginTransaction() { log.push({ sql: 'BEGIN' }); const wait = tail; tail = new Promise(r => { unlock = r; }); await wait; tx = structuredClone(state); }, async execute(sql, args = []) { if(sql.includes("information_schema.tables")&&sql.includes("'payment_intents'"))return [[]]; log.push({ sql, args }); if (sql.includes('information_schema.columns'))
                 return [Array.from({ length: options.missingSchema ? 0 : 6 }, () => ({}))]; if (sql.includes('information_schema.tables'))
                 return [Array.from({ length: options.nonTransactionalAudit ? 8 : 9 }, () => ({}))]; if (sql.startsWith('SELECT id,employee_id,status'))
                 return [tx.assignments]; if (sql.startsWith('SELECT * FROM bookings'))

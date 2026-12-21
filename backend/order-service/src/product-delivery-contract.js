@@ -2,6 +2,7 @@
 // Call only with authenticated, transaction-locked server context after schema review.
 import{createHash}from'node:crypto';
 import{HttpError}from'../../shared/http.js';
+import{hasAsciiControl}from'../../shared/validation.js';
 import{exactBody,operationId}from'../../payment-service/src/payment-v2-domain.js';
 import{planProductFulfillment,requireProductDeliveryReceipt}from'./product-fulfillment-policy.js';
 const fail=(status,code)=>{throw new HttpError(status,code,code)};
@@ -27,7 +28,7 @@ function verified(e){
  if(!record(e)||!positive(e.id)||!positive(e.userId)||e.status!=='ACTIVE'||e.userStatus!=='ACTIVE'||!staffRoles.includes(e.userRole)||e.verificationStatus!=='VERIFIED')fail(403,'STAFF_VERIFICATION_REQUIRED');
  return e;
 }
-function reason(value){if(typeof value!=='string'||value.trim().length<3||value.length>500||/[\u0000-\u001f\u007f]/.test(value))fail(400,'INVALID_PRODUCT_DELIVERY_REASON');return value.trim()}
+function reason(value){if(typeof value!=='string'||value.trim().length<3||value.length>500||hasAsciiControl(value))fail(400,'INVALID_PRODUCT_DELIVERY_REASON');return value.trim()}
 function decision(c,a,input,action,status,expectedRevision,paymentReceiptId=null){return Object.freeze({operationId:operationId(input.operationId),productOrderId:c.order.id,assignmentId:c.assignment?.id??null,employeeId:c.assignment?.employee_id??c.employee?.id??null,actorUserId:a.id,actorRole:a.role,action,status,expectedRevision,resultRevision:expectedRevision+1,paymentReceiptId})}
 export function planProductDeliveryAssignment(c,input){
  const a=actor(c,['ADMIN']);exactBody(input,['operationId','employeeId','expectedFulfillmentRevision','reason']);orderReady(c);

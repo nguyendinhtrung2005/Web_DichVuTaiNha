@@ -24,7 +24,7 @@ export async function loadAdminWriteSettings(env=process.env){
  try{const s=await fs.lstat(file);if(!s.isFile()||s.isSymbolicLink()||s.size!==32)throw Error();const key=await fs.readFile(file);return{enabled:true,key,...modes};}catch{return{enabled:false,reason:'ADMIN_CRUD_KEY_NOT_CONFIGURED',...modes}}
 }
 export function createAdminWriteEngine(pool,{settings=()=>loadAdminWriteSettings(),schemaReady=adminSchemaReady}={}){
- async function ready(reviews=false){const s=await settings();if(!s.enabled||!Buffer.isBuffer(s.key)||s.key.length!==32)fail(503,s.reason||'ADMIN_CRUD_KEY_NOT_CONFIGURED');if(!await schemaReady(pool,{reviews:true}))fail(503,'ADMIN_CRUD_SCHEMA_NOT_READY','Cấu trúc audit/moderation chưa được duyệt và áp dụng.');return s}
+ async function ready(_reviews=false){const s=await settings();if(!s.enabled||!Buffer.isBuffer(s.key)||s.key.length!==32)fail(503,s.reason||'ADMIN_CRUD_KEY_NOT_CONFIGURED');if(!await schemaReady(pool,{reviews:true}))fail(503,'ADMIN_CRUD_SCHEMA_NOT_READY','Cấu trúc audit/moderation chưa được duyệt và áp dụng.');return s}
  return{
   async capabilities({reviews=false}={}){try{const s=await ready(reviews);return{enabled:true,reason:null,create:true,update:true,disable:true,staffCreate:s.staffMode==='pending',moderation:reviews&&s.reviewMode==='preapproval',reviewMode:s.reviewMode}}catch(e){if(e instanceof HttpError&&e.status===503)return{enabled:false,reason:e.code,create:false,update:false,disable:false,staffCreate:false,moderation:false};throw e}},
   settings:ready,
@@ -33,7 +33,7 @@ export function createAdminWriteEngine(pool,{settings=()=>loadAdminWriteSettings
    const s=await ready(kind==='review'),actorId=id(actor,'actor');
    const digest=createHmac('sha256',s.key).update(JSON.stringify(canonical({actorId,kind,action,target,input}))).digest();
    let c,began=false,beginSent=false,uncertain=false,destroyed=false;
-   const discard=()=>{if(destroyed)return;destroyed=true;try{c.destroy()}catch{}};
+   const discard=()=>{if(destroyed)return;destroyed=true;try{c.destroy()}catch{ /* The session was marked destroyed; do not return it to the pool or retry. */ }};
    try{
     c=await pool.getConnection();await c.query('SET SESSION innodb_lock_wait_timeout=3');beginSent=true;await c.beginTransaction();began=true;
     const[actors]=await c.execute('SELECT id,role,status FROM users WHERE id=? FOR UPDATE',[actorId]);if(actors[0]?.role!=='ADMIN'||actors[0]?.status!=='ACTIVE')fail(403,'ADMIN_ACTOR_FORBIDDEN');
@@ -47,7 +47,7 @@ export function createAdminWriteEngine(pool,{settings=()=>loadAdminWriteSettings
     if(stored.affectedRows!==1)fail(503,'ADMIN_AUDIT_NOT_STORED');
     uncertain=true;await c.commit();uncertain=false;began=false;return{...receipt,replayed:false};
    }catch(e){if(c){if(beginSent&&!began){discard();fail(503,'ADMIN_BEGIN_OUTCOME_UNKNOWN','Chưa xác nhận được transaction. Đối chiếu mã thao tác trước khi gửi lại.')}if(uncertain){discard();fail(503,'ADMIN_COMMIT_OUTCOME_UNKNOWN','Chưa xác nhận được kết quả. Thử lại đúng mã thao tác cũ.')}if(began){try{await c.rollback()}catch{discard();fail(503,'ADMIN_ROLLBACK_UNCONFIRMED')}}}if(c&&!destroyed&&(e.fatal||['PROTOCOL_CONNECTION_LOST','ECONNRESET','ETIMEDOUT'].includes(e.code))){discard();}if(e.code==='ER_DUP_ENTRY')fail(409,'ADMIN_DUPLICATE_OR_OPERATION_CONFLICT','Thông tin hoặc mã thao tác đã được sử dụng.');if(['ER_LOCK_DEADLOCK','ER_LOCK_WAIT_TIMEOUT'].includes(e.code))fail(409,'ADMIN_RETRY_SAME_OPERATION','Dữ liệu đang được cập nhật. Thử lại cùng mã thao tác.');throw e;
-   }finally{if(c&&!destroyed)c.release();digest.fill(0)}
+   }finally{if(c&&!destroyed){try{c.release()}catch{discard()}}digest.fill(0)}
   },
  };
 }

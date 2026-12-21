@@ -1,6 +1,13 @@
 import { HttpError } from './http.js';
 
 export const invalid = (name, message) => new HttpError(400, 'INVALID_INPUT', message, { [name]: message });
+export function hasAsciiControl(value, { allowWhitespace = false, includeDelete = true } = {}) {
+  for (const character of value) {
+    const code = character.charCodeAt(0);
+    if ((includeDelete && code === 127) || (code < 32 && (!allowWhitespace || ![9, 10, 13].includes(code)))) return true;
+  }
+  return false;
+}
 export function object(value, required = [], optional = []) {
   if (!value || typeof value !== 'object' || Array.isArray(value)) throw invalid('body', 'Nội dung phải là đối tượng JSON.');
   const allowed = new Set([...required, ...optional]);
@@ -9,7 +16,7 @@ export function object(value, required = [], optional = []) {
   return value;
 }
 export function text(value, name, min = 1, max = 255) {
-  if (typeof value !== 'string' || value.trim().length < min || value.trim().length > max || /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/u.test(value)) {
+  if (typeof value !== 'string' || value.trim().length < min || value.trim().length > max || hasAsciiControl(value, { allowWhitespace: true })) {
     throw invalid(name, name + ' phải có từ ' + min + ' đến ' + max + ' ký tự hợp lệ.');
   }
   return value.trim();

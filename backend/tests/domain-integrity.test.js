@@ -42,7 +42,7 @@ test('Order repository rolls back the entire booking on an item insert failure (
     async commit() { actions.commit += 1; },
     async rollback() { actions.rollback += 1; },
     release() { actions.release += 1; },
-    async execute(sql, parameters) { if(sql.includes("information_schema.tables")&&sql.includes("\'payment_intents\'"))return [[]];
+    async execute(sql, parameters) { if(sql.includes("information_schema.tables")&&sql.includes("'payment_intents'"))return [[]];
       calls.push({ sql, parameters });
       if (sql.includes('INSERT INTO bookings')) return [{ insertId: '101' }];
       if (sql.includes('INSERT INTO booking_items')) throw failure;
@@ -73,7 +73,7 @@ test('Order amount and TIMESTAMP overflow are rejected before acquiring a write 
 test('Customer booking retries fail closed until the request-key migration is complete', async () => {
   let connectionRequested = false;
   const repository = createOrderRepository({
-    async execute(sql) { if(sql.includes("information_schema.tables")&&sql.includes("\'payment_intents\'"))return [[]];
+    async execute(sql) { if(sql.includes("information_schema.tables")&&sql.includes("'payment_intents'"))return [[]];
       if (sql.includes('information_schema.columns')) return [[{ present: 2 }]];
       if (sql.includes('information_schema.statistics')) return [[{ present: 0 }]];
       if (sql.includes('information_schema.check_constraints')) return [[{ checkClause: '((customer_request_key IS NULL AND customer_request_hash IS NULL) OR (customer_request_key IS NOT NULL AND customer_request_hash IS NOT NULL))' }]];
@@ -90,7 +90,7 @@ test('Customer booking retries fail closed until the request-key migration is co
 
 test('Customer database readiness requires request columns, the exact unique index and matching check constraint', async () => {
   const valid = await checkCustomerBookingIdempotencySchema({
-    async execute(sql) { if(sql.includes("information_schema.tables")&&sql.includes("\'payment_intents\'"))return [[]];
+    async execute(sql) { if(sql.includes("information_schema.tables")&&sql.includes("'payment_intents'"))return [[]];
       if (sql.includes('information_schema.columns')) return [[{ present: '2' }]];
       if (sql.includes('information_schema.statistics')) {
         assert.match(sql, /non_unique AS nonUnique/);
@@ -100,7 +100,7 @@ test('Customer database readiness requires request columns, the exact unique ind
     },
   });
   const invalid = await checkCustomerBookingIdempotencySchema({
-    async execute(sql) { if(sql.includes("information_schema.tables")&&sql.includes("\'payment_intents\'"))return [[]];
+    async execute(sql) { if(sql.includes("information_schema.tables")&&sql.includes("'payment_intents'"))return [[]];
       if (sql.includes('information_schema.columns')) return [[{ present: '2' }]];
       if (sql.includes('information_schema.statistics')) return [[{ indexName: 'uq_booking_customer_request', nonUnique: 0, columnsInOrder: 'customer_id,customer_request_key,created_at' }]];
       return [[{ checkClause: 'customer_request_key IS NULL OR customer_request_hash IS NULL' }]];
@@ -109,7 +109,7 @@ test('Customer database readiness requires request columns, the exact unique ind
   assert.equal(valid, true);
   assert.equal(invalid, false);
   const invalidConstraint = await checkCustomerBookingIdempotencySchema({
-    async execute(sql) { if(sql.includes("information_schema.tables")&&sql.includes("\'payment_intents\'"))return [[]];
+    async execute(sql) { if(sql.includes("information_schema.tables")&&sql.includes("'payment_intents'"))return [[]];
       if (sql.includes('information_schema.columns')) return [[{ present: '2' }]];
       if (sql.includes('information_schema.statistics')) return [[{ indexName: 'uq_booking_customer_request', nonUnique: 0, columnsInOrder: 'customer_id,customer_request_key' }]];
       return [[{ checkClause: 'customer_request_key IS NULL OR customer_request_hash IS NULL' }]];
@@ -134,7 +134,7 @@ test('Payment simulation never overwrites paid or independent provider payments 
         async commit() { committed += 1; },
         async rollback() { rolledBack += 1; },
         release() { released += 1; },
-        async execute(sql, values) { if(sql.includes("information_schema.tables")&&sql.includes("\'payment_intents\'"))return [[]];
+        async execute(sql, values) { if(sql.includes("information_schema.tables")&&sql.includes("'payment_intents'"))return [[]];
           calls.push({ sql, values });
           if (sql.includes('FROM bookings')) return [[{id:'4',customer_id:'2',status:'CONFIRMED',total_amount:'125000.00'}]];
           return sql.startsWith('SELECT') ? [existing] : [{ insertId: '2' }];
@@ -153,7 +153,7 @@ test('Payment simulation never overwrites paid or independent provider payments 
 test('Catalog search binds user text and escapes LIKE wildcards (mock pool)', async () => {
   const calls = [];
   const repository = createCatalogRepository({
-    async execute(sql, values) { if(sql.includes("information_schema.tables")&&sql.includes("\'payment_intents\'"))return [[]];
+    async execute(sql, values) { if(sql.includes("information_schema.tables")&&sql.includes("'payment_intents'"))return [[]];
       calls.push({ sql, values });
       return sql.includes('information_schema.columns') ? [[{ present: 0 }]] : [[{ total: 0 }]];
     },
@@ -170,7 +170,7 @@ test('Catalog search binds user text and escapes LIKE wildcards (mock pool)', as
 });
 
 test('Unsupported legacy booking statuses fail explicitly instead of being presented as pending', async () => {
-  const repository = createOrderRepository({ async execute(sql) { if(sql.includes("information_schema.tables")&&sql.includes("\'payment_intents\'"))return [[]];
+  const repository = createOrderRepository({ async execute(sql) { if(sql.includes("information_schema.tables")&&sql.includes("'payment_intents'"))return [[]];
     if (sql.includes('FROM bookings')) return [[{ id: '4', customer_id: '1', status: 'UNKNOWN_LEGACY' }]];
     return [[]];
   } });
@@ -181,7 +181,7 @@ test('Unsupported legacy booking statuses fail explicitly instead of being prese
 test('Review unique-key races become a conflict without exposing database details (mock pool)', async () => {
   let unlocked = 0, released = 0;
   const repository = moderatedReviewRepository({ async getConnection() { return {
-    async execute(sql) { if(sql.includes("information_schema.tables")&&sql.includes("\'payment_intents\'"))return [[]];
+    async execute(sql) { if(sql.includes("information_schema.tables")&&sql.includes("'payment_intents'"))return [[]];
       if (sql.includes('GET_LOCK')) return [[{ acquired: 1 }]];
       if (sql.includes('RELEASE_LOCK')) { unlocked += 1; return [[{ released: 1 }]]; }
       if (sql.startsWith('SELECT id')) return [[]];
@@ -210,7 +210,7 @@ test('Review lock enforces one booking review even when concurrent requests have
   };
   const repository = moderatedReviewRepository({ async getConnection() { return {
     release() { released += 1; },
-    async execute(sql, values) { if(sql.includes("information_schema.tables")&&sql.includes("\'payment_intents\'"))return [[]];
+    async execute(sql, values) { if(sql.includes("information_schema.tables")&&sql.includes("'payment_intents'"))return [[]];
       if (sql.includes('GET_LOCK')) { await acquire(); return [[{ acquired: 1 }]]; }
       if (sql.includes('RELEASE_LOCK')) { unlocked += 1; unlock(); return [[{ released: 1 }]]; }
       if (sql.startsWith('SELECT id FROM reviews')) return [rows.map((row) => ({ id: row.id }))];
@@ -243,7 +243,7 @@ test('A failed advisory unlock destroys the session instead of pooling a connect
   let destroyed = 0, pooled = 0;
   const repository = moderatedReviewRepository({ async getConnection() { return {
     release() { pooled += 1; }, destroy() { destroyed += 1; },
-    async execute(sql) { if(sql.includes("information_schema.tables")&&sql.includes("\'payment_intents\'"))return [[]];
+    async execute(sql) { if(sql.includes("information_schema.tables")&&sql.includes("'payment_intents'"))return [[]];
       if (sql.includes('GET_LOCK')) return [[{ acquired: '1' }]];
       if (sql.includes('RELEASE_LOCK')) throw new Error('synthetic connection loss during cleanup');
       if (sql.startsWith('SELECT id FROM')) return [[]];

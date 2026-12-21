@@ -19,7 +19,7 @@ try {
   await verifyWebData(pool);
   const registry = JSON.parse(await readFile(webAccessPath, 'utf8'));
   let occupied = false;
-  try { await fetch(appURL, { signal: AbortSignal.timeout(1000) }); occupied = true; } catch {}
+  try { await fetch(appURL, { signal: AbortSignal.timeout(1000) }); occupied = true; } catch { /* Connection failure is expected for a free port or a server still inside its startup deadline. */ }
   if (occupied) throw new Error('Test port 4301 occupied; existing process preserved.');
   baselineEnv = await readFile(nextEnvPath);
   await writeFile(tsconfigPath, JSON.stringify({ extends: './tsconfig.json', include: ['next-env.d.ts', 'app/**/*.ts', 'app/**/*.tsx', '.next/customer-browser-test/types/**/*.ts', '.next/customer-browser-test/dev/types/**/*.ts'] }, null, 2), { flag: 'wx' });
@@ -33,7 +33,7 @@ try {
   const deadline = Date.now() + 120000;
   while (Date.now() < deadline) {
     if (next.exitCode !== null) throw new Error('Customer dev server exited.');
-    try { if ((await fetch(appURL, { signal: AbortSignal.timeout(3000) })).ok) { ready = true; break; } } catch {}
+    try { if ((await fetch(appURL, { signal: AbortSignal.timeout(3000) })).ok) { ready = true; break; } } catch { /* Connection failure is expected for a free port or a server still inside its startup deadline. */ }
     await new Promise((resolve) => setTimeout(resolve, 300));
   }
   if (!ready) throw new Error('Customer startup timeout.');

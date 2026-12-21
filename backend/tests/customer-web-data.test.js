@@ -90,7 +90,7 @@ test('complete dataset commits once, journals exact rows and never sends plainte
   assert.ok(context.calls.filter((call) => call.sql.startsWith('UPDATE')).every((call) => call.sql.startsWith('UPDATE product_inventory')));
 });
 
-test('mid-seed item failure rolls back everything and a lost commit ACK remains uncertain (mock transaction)', async (t) => {
+test('mid-seed item failure rolls back everything and a lost commit ACK remains uncertain (mock transaction)', async () => {
   const failed = fixture({ failItem: true });
   await assert.rejects(applyWebData(failed.pool, approved, failed.options), /Synthetic item failure/);
   assert.equal(failed.actions.commit, 0); assert.equal(failed.actions.rollback, 1);

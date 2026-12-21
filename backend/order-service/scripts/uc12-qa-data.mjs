@@ -1,6 +1,6 @@
 import { createHash, randomUUID } from 'node:crypto'
 import { constants } from 'node:fs'
-import { link, lstat, mkdir, open, readFile, rename, unlink } from 'node:fs/promises'
+import { link, lstat, mkdir, open, rename, unlink } from 'node:fs/promises'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { decodeJournal } from '../src/domain.js'
@@ -77,11 +77,17 @@ export function createQaData({ pool, artifactDir, approvalRef, runId, now = Date
     catch (error) { if (error.code !== 'ENOENT') throw error }
     const temp = path.join(directory, '.' + path.basename(file) + '.' + randomUUID() + '.tmp')
     const handle = await open(temp, 'wx', 0o600)
+    let failure = null
     try {
       await handle.writeFile(JSON.stringify(value, null, 2) + '\n', 'utf8'); await handle.sync(); await handle.close()
       if (exclusive) await link(temp, file)
       else await rename(temp, file)
-    } finally { try { await handle.close() } catch {} try { await unlink(temp) } catch (error) { if (error.code !== 'ENOENT') throw error } }
+    } catch (error) { failure = error }
+    finally {
+      try { await handle.close() } catch { /* The handle may already be closed above. */ }
+      try { await unlink(temp) } catch (error) { if (error.code !== 'ENOENT' && !failure) failure = error }
+    }
+    if (failure) throw failure
   }
   async function readJson(file) {
     const stat = await lstat(file)
@@ -234,7 +240,7 @@ export function createQaData({ pool, artifactDir, approvalRef, runId, now = Date
         await writeJson(manifestPath, manifest, true)
         await load()
         return clone(manifest)
-      } catch (error) { try { await c.rollback() } catch {} throw error }
+      } catch (error) { try { await c.rollback() } catch { /* Preserve the primary fixture/preflight error for owner recovery; no retry is performed here. */ } throw error }
     },
     async createFixtures(options = {}) {
       if (options.writeApproved !== true) fail('Fixture writes require explicit writeApproved=true after preflight/backup')
@@ -282,7 +288,7 @@ export function createQaData({ pool, artifactDir, approvalRef, runId, now = Date
             fixture.initialRows = { booking: state.booking, items: state.items, assignments: state.assignments }
           }
           await c.commit()
-        } catch (error) { try { await c.rollback() } catch {} throw error }
+        } catch (error) { try { await c.rollback() } catch { /* Preserve the primary fixture/preflight error for owner recovery; no retry is performed here. */ } throw error }
       }
       manifest.allowlist = { bookingIds: manifest.fixtures.map(f => f.bookingId), assignmentIds: manifest.fixtures.flatMap(f => f.assignmentIds), itemIds: manifest.fixtures.map(f => f.itemId) }
       manifest.fixtureCreatedAt = new Date(now()).toISOString()

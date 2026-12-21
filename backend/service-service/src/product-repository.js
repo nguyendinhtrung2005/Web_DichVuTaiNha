@@ -36,7 +36,10 @@ export async function productCatalogTransaction(pool, work, existing) {
     }
     throw error
   } finally {
-    if (!discard) connection.release()
+    if (!discard) {
+      try { connection.release() }
+      catch { try { connection.destroy() } catch { /* Cleanup must preserve the known transaction outcome. */ } }
+    }
   }
 }
 
@@ -202,7 +205,7 @@ function createProductRepository(pool, {connection: existing} = {}) {
         }
 
         let productId = id
-        let reserved = 0
+        let reserved
         if (id) {
           const [current] = await connection.execute(
             "SELECT id FROM products WHERE id = ? FOR UPDATE",

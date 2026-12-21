@@ -1,11 +1,12 @@
 import {createHmac,createHash,timingSafeEqual,randomUUID} from 'node:crypto';
 import {isIP} from 'node:net';
+import {hasAsciiControl} from '../../shared/validation.js';
 import {amountVnd,fail} from './payment-v2-domain.js';
 import {vnpayPaymentUrl,vnpayTransactionUrl} from './payment-v2-config.js';
 const encode=value=>encodeURIComponent(String(value)).replace(/%20/g,'+');
 export function canonicalVnpay(parameters){
  return Object.keys(parameters).filter(k=>!['vnp_SecureHash','vnp_SecureHashType'].includes(k)).sort().map(k=>{
-  if(!/^vnp_[A-Za-z0-9_]{1,40}$/.test(k)||typeof parameters[k]!=='string'||parameters[k].length>1024||/[\x00-\x1f\x7f]/.test(parameters[k]))fail(400,'INVALID_VNPAY_PARAMETERS');
+  if(!/^vnp_[A-Za-z0-9_]{1,40}$/.test(k)||typeof parameters[k]!=='string'||parameters[k].length>1024||hasAsciiControl(parameters[k]))fail(400,'INVALID_VNPAY_PARAMETERS');
   return encode(k)+'='+encode(parameters[k]);
  }).join('&');
 }

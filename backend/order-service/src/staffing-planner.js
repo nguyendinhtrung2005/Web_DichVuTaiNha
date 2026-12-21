@@ -34,9 +34,10 @@ export function createStaffingPlanner(pool){
     const [items]=await connection.execute('SELECT DISTINCT service_id AS serviceId FROM booking_items WHERE booking_id=?',[bookingId]);
     if(items.length!==1)fail(409,'STAFFING_SERVICE_SCOPE_REQUIRED','Chỉ chốt đội khi phạm vi dịch vụ của đơn đã rõ.');
     const serviceId=String(items[0].serviceId),branchId=String(booking.branch_id);
-    const [branches]=await connection.execute("SELECT b.id FROM branches b JOIN branch_services bs ON bs.branch_id=b.id WHERE b.id=? AND b.status='ACTIVE' AND bs.service_id=? AND bs.is_active=TRUE FOR UPDATE",[branchId,serviceId]);
+    // These dependencies are read-only for Order; shared locks block their writers.
+    const [branches]=await connection.execute("SELECT b.id FROM branches b JOIN branch_services bs ON bs.branch_id=b.id WHERE b.id=? AND b.status='ACTIVE' AND bs.service_id=? AND bs.is_active=TRUE FOR SHARE",[branchId,serviceId]);
     if(!branches.length)fail(422,'SERVICE_NOT_ENABLED','Chi nhánh chưa được xác nhận cung cấp dịch vụ.');
-    const [config]=await connection.execute('SELECT skills_verified FROM service_auto_assignment_config WHERE service_id=? FOR UPDATE',[serviceId]);
+    const [config]=await connection.execute('SELECT skills_verified FROM service_auto_assignment_config WHERE service_id=? FOR SHARE',[serviceId]);
     if(Number(config[0]?.skills_verified)!==1)fail(422,'SKILLS_UNVERIFIED','Chưa xác minh yêu cầu kỹ năng của dịch vụ.');
     const ids=[];
     for(const employeeId of employeeIds){

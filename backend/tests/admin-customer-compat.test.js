@@ -47,7 +47,7 @@ test('legacy Customer create never probes 006 or auto-assigns and returns an exp
   const writes = [], state = { commit: 0, release: 0 };
   const connection = {
     async beginTransaction() {}, async commit() { state.commit++; }, async rollback() { assert.fail('Unexpected rollback'); }, release() { state.release++; },
-    async execute(sql, params) {
+    async execute(sql) {
       if (/^(INSERT|UPDATE|DELETE)/.test(sql.trim())) { writes.push(sql); return [{ insertId: '1' }]; }
       if (sql.includes('SELECT bookings.*')) return [[booking()]];
       if (sql.includes('FROM booking_items')) return [[item]];

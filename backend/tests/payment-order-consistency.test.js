@@ -6,7 +6,7 @@ const input = () => ({ id: '4', customerId: '2', price: 125000, status: 'confirm
 function fixture({ booking = { id: '4', customer_id: '2', status: 'CONFIRMED', total_amount: '125000.00' }, rollbackFails = false } = {}) {
     const calls = [];
     let rolledBack = 0, released = 0, destroyed = 0, committed = 0;
-    const pool = { async getConnection() { return { async beginTransaction() { calls.push({ sql: 'BEGIN' }); }, async execute(sql, values) { if(sql.includes("information_schema.tables")&&sql.includes("\'payment_intents\'"))return [[]]; calls.push({ sql, values }); if (sql.includes('FROM bookings'))
+    const pool = { async getConnection() { return { async beginTransaction() { calls.push({ sql: 'BEGIN' }); }, async execute(sql, values) { if(sql.includes("information_schema.tables")&&sql.includes("'payment_intents'"))return [[]]; calls.push({ sql, values }); if (sql.includes('FROM bookings'))
                 return [booking ? [booking] : []]; if (sql.startsWith('SELECT'))
                 return [[{ id: '9', booking_id: '4', method: 'CASH', amount: '125000.00', provider_ref: 'CUSTOMER_SIM_V1:4', status: 'PENDING', paid_at: null }]]; return [{ affectedRows: 1, insertId: '9' }]; }, async commit() { committed++; }, async rollback() { rolledBack++; if (rollbackFails)
                 throw Error('SYNTHETIC_ROLLBACK_FAILED'); }, release() { released++; }, destroy() { destroyed++; } }; } };

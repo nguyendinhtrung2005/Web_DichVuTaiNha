@@ -62,7 +62,7 @@ export function createProductDeliveryRepository(pool,{enabled=false,policyApprov
  }
  async function transaction(actorUserId,work){
   const c=await pool.getConnection();let discarded=false;
-  const discard=()=>{if(discarded)return;discarded=true;try{c.destroy()}catch{}};
+  const discard=()=>{if(discarded)return;discarded=true;try{c.destroy()}catch{ /* The session was marked discarded before cleanup; never release or retry it. */ }};
   try{
    try{await c.query("SET SESSION time_zone = '+00:00'")}catch{discard();fail(503,'PRODUCT_DELIVERY_SESSION_UNPROVEN')}
    return await workload.withLease(c,{actorUserId},lease=>productTransaction({getConnection:async()=>({query:c.query.bind(c),execute:c.execute.bind(c),beginTransaction:c.beginTransaction.bind(c),commit:c.commit.bind(c),rollback:c.rollback.bind(c),release(){},destroy:lease.discard})},work),{discard});

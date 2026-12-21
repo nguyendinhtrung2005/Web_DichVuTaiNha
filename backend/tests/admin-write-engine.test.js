@@ -2,7 +2,7 @@
 import test from 'node:test';import assert from 'node:assert/strict';import {randomUUID} from 'node:crypto';
 import {createAdminWriteEngine,command,version,expectVersion,loadAdminWriteSettings,adminSchemaReady} from '../shared/admin-write.js';
 const key=Buffer.alloc(32,7),input=()=>command({operationId:randomUUID(),reason:'Synthetic QA reason'},[],{create:true});
-function fixture({commitFail=false,rollbackFail=false,actor='ADMIN',prior=null}={}){const events=[];let released=0,destroyed=0;const c={async query(s){events.push(s);return[[]]},async beginTransaction(){events.push('BEGIN')},async execute(s,args){events.push(s);if(s.startsWith('SELECT id,role'))return[[{id:'3',role:actor,status:'ACTIVE'}]];if(s.startsWith('SELECT actor_user_id'))return[prior?[prior]:[]];return[{affectedRows:1}]},async commit(){events.push('COMMIT');if(commitFail)throw Error('INJECTED_COMMIT_FAILURE')},async rollback(){events.push('ROLLBACK');if(rollbackFail)throw Error('INJECTED_ROLLBACK_FAILURE')},release(){released++},destroy(){destroyed++}};const p={async getConnection(){events.push('CONNECT');return c}};return{events,c,p,get released(){return released},get destroyed(){return destroyed}}}
+function fixture({commitFail=false,rollbackFail=false,actor='ADMIN',prior=null}={}){const events=[];let released=0,destroyed=0;const c={async query(s){events.push(s);return[[]]},async beginTransaction(){events.push('BEGIN')},async execute(s){events.push(s);if(s.startsWith('SELECT id,role'))return[[{id:'3',role:actor,status:'ACTIVE'}]];if(s.startsWith('SELECT actor_user_id'))return[prior?[prior]:[]];return[{affectedRows:1}]},async commit(){events.push('COMMIT');if(commitFail)throw Error('INJECTED_COMMIT_FAILURE')},async rollback(){events.push('ROLLBACK');if(rollbackFail)throw Error('INJECTED_ROLLBACK_FAILURE')},release(){released++},destroy(){destroyed++}};const p={async getConnection(){events.push('CONNECT');return c}};return{events,c,p,get released(){return released},get destroyed(){return destroyed}}}
 const options={settings:async()=>({enabled:true,key,staffMode:'blocked',reviewMode:'off'}),schemaReady:async()=>true};
 test('disabled config is the default and never reads a key',async()=>{assert.equal((await loadAdminWriteSettings({})).enabled,false);assert.equal((await loadAdminWriteSettings({NODE_ENV:'production',ADMIN_CRUD_ENABLED:'true'})).enabled,false)});
 test('enabled without local key fails closed',async()=>assert.equal((await loadAdminWriteSettings({ADMIN_CRUD_ENABLED:'true'})).reason,'ADMIN_CRUD_KEY_NOT_CONFIGURED'));
@@ -24,3 +24,14 @@ test('reason minimum uses Unicode characters consistently with the proposed CHEC
 test('expectedVersion rejects coerced arrays or objects before a command can be submitted',()=>{for(const expectedVersion of[['a'.repeat(64)],{},null,64])assert.throws(()=>command({operationId:randomUUID(),reason:'QA verification',expectedVersion},[]),e=>e.code==='INVALID_INPUT')});
 
 test('all Admin writers stay closed when only the receipt half of proposal009 is present',async()=>{const f=fixture(),scopes=[],e=createAdminWriteEngine(f.p,{...options,schemaReady:async(_,scope)=>{scopes.push(scope);return scope.reviews===false}});await assert.rejects(e.run('3',{kind:'account',action:'account.create',input:input()},()=>{throw Error('MUST_NOT_RUN')}),x=>x.code==='ADMIN_CRUD_SCHEMA_NOT_READY');assert.equal(scopes[0].reviews,true);assert.equal(f.events.length,0)});
+
+test('pool release/destroy failure preserves committed Admin receipt result and the original rollback error',async()=>{
+ for(const businessFail of[false,true]){
+  const f=fixture(),engine=createAdminWriteEngine(f.p,options),destroy=f.c.destroy;
+  f.c.release=()=>{throw Error('INJECTED_POOL_RELEASE')};f.c.destroy=()=>{destroy();throw Error('INJECTED_DESTROY')};
+  const run=()=>engine.run('3',{kind:'service',action:'service.create',input:input()},async()=>{if(businessFail)throw Error('ORIGINAL_BUSINESS_ERROR');return{id:'9',version:version({id:9})}});
+  if(businessFail){await assert.rejects(run,{message:'ORIGINAL_BUSINESS_ERROR'});assert.ok(f.events.includes('ROLLBACK'));assert.ok(!f.events.includes('COMMIT'));}
+  else{assert.equal((await run()).id,'9');assert.equal(f.events.filter(e=>e==='COMMIT').length,1);assert.ok(!f.events.includes('ROLLBACK'));}
+  assert.equal(f.destroyed,1);
+ }
+});

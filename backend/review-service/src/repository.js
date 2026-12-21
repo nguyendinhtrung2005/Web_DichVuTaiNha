@@ -76,6 +76,11 @@ export function createRepository(pool,options={}) {
       let transaction=false,commitAttempted=false;
       let locked = false;
       let destroyed = false;
+      const discard = () => {
+        if (destroyed) return;
+        destroyed = true;
+        try { connection.destroy(); } catch { /* Never release or retry a discarded session, even if transport cleanup throws. */ }
+      };
       // The schema's unique key is per employee. This service-owned advisory lock also
       // serializes a review for the same booking if its representative employee changes.
       // SHA2 keeps the database-qualified lock name within MySQL's 64-character limit.
@@ -96,23 +101,22 @@ export function createRepository(pool,options={}) {
         if (!rows[0]) throw new HttpError(503, 'REVIEW_NOT_READABLE', 'Đánh giá đã ghi nhưng chưa thể đọc lại. Vui lòng tải lại danh sách.');
         const dto=reviewDto(rows[0],order);if(moderated){commitAttempted=true;await connection.commit();commitAttempted=false;transaction=false;dto.moderationState=initialState;}return dto;
       } catch (error) {
-        if(commitAttempted){connection.destroy();destroyed=true;throw new HttpError(503,'REVIEW_COMMIT_OUTCOME_UNKNOWN','Chưa xác nhận được đánh giá. Tải lại lịch sử trước khi gửi lại.');}
-        if(transaction){try{await connection.rollback()}catch{connection.destroy();destroyed=true;throw new HttpError(503,'REVIEW_ROLLBACK_UNCONFIRMED','Chưa thể xác nhận rollback.');}}
+        if(commitAttempted){discard();throw new HttpError(503,'REVIEW_COMMIT_OUTCOME_UNKNOWN','Chưa xác nhận được đánh giá. Tải lại lịch sử trước khi gửi lại.');}
+        if(transaction){try{await connection.rollback()}catch{discard();throw new HttpError(503,'REVIEW_ROLLBACK_UNCONFIRMED','Chưa thể xác nhận rollback.');}}
         if (error.code === 'ER_DUP_ENTRY') throw new HttpError(409, 'REVIEW_ALREADY_EXISTS', 'Đơn này đã được đánh giá.');
         throw error;
       } finally {
         if (locked&&!destroyed) {
           try {
             const [released] = await connection.execute(`SELECT RELEASE_LOCK(${lockName}) AS released`, [order.id]);
-            if (Number(released[0]?.released) !== 1) throw new Error('review lock not released');
+            if (Number(released[0]?.released) !== 1) discard();
           } catch {
             // Closing the session releases its advisory lock; never return a locked
             // connection to the pool, including when the database connection fails.
-            connection.destroy();
-            destroyed = true;
+            discard();
           }
         }
-        if (!destroyed) connection.release();
+        if (!destroyed) { try { connection.release(); } catch { discard(); } }
       }
     },
   };
