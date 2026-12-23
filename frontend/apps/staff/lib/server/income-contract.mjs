@@ -37,6 +37,30 @@ export function parseIncomeQuery(params) {
 }
 
 export function parseIncomeEstimate(payload, query) {
+  if (payload?.policy?.version === 'ORDER_SHARE_80_10_10') {
+    const bounds = monthBounds(query.month)
+    if (!object(payload) || !object(payload.period) || payload.period.month !== query.month
+      || payload.period.timezone !== 'Asia/Ho_Chi_Minh' || payload.policy.staffPercent !== 80
+      || payload.policy.systemPercent !== 10 || payload.policy.fundPercent !== 10 || payload.policy.currency !== 'VND'
+      || !object(payload.counts) || !object(payload.totals) || !Array.isArray(payload.items) || payload.items.length > 500
+      || payload.payout?.status !== 'NOT_INTEGRATED') invalid()
+    const seen = new Set(), totals = { grossVnd: 0, staffVnd: 0, systemVnd: 0, fundVnd: 0 }
+    const items = payload.items.map(item => {
+      if (!object(item) || !identifier(item.id) || !identifier(item.orderId) || !['SERVICE', 'PRODUCT'].includes(item.type)
+        || !timestamp(item.completedAt) || Date.parse(item.completedAt) < bounds.fromUtc || Date.parse(item.completedAt) >= bounds.toUtc
+        || !['grossVnd', 'staffPoolVnd', 'staffVnd', 'systemVnd', 'fundVnd', 'staffCount'].every(key => nonNegativeInt(item[key]))
+        || item.staffCount < 1 || item.staffPoolVnd + item.systemVnd + item.fundVnd !== item.grossVnd
+        || item.staffPoolVnd !== Math.round(item.grossVnd * 0.8) || item.systemVnd !== Math.round(item.grossVnd * 0.1)
+        || item.staffVnd * item.staffCount > item.staffPoolVnd || seen.has(item.type + ':' + item.id)) invalid()
+      seen.add(item.type + ':' + item.id)
+      for (const key of Object.keys(totals)) totals[key] += item[key]
+      return { ...item }
+    })
+    const counts = { completedOrders: items.length, services: items.filter(item => item.type === 'SERVICE').length, products: items.filter(item => item.type === 'PRODUCT').length }
+    if (!['completedOrders', 'services', 'products'].every(key => payload.counts[key] === counts[key])
+      || !Object.keys(totals).every(key => payload.totals[key] === totals[key])) invalid()
+    return { period: payload.period, policy: payload.policy, counts, totals, items, payout: { status: 'NOT_INTEGRATED' } }
+  }
   if (payload?.policy?.version === "DEMO_V2") { const value = parseIncomeV2(payload, query.month); if (!value) invalid(); return value }
   if (payload?.policy?.version !== undefined) invalid()
   if (!object(payload) || payload.timezone !== 'Asia/Ho_Chi_Minh'

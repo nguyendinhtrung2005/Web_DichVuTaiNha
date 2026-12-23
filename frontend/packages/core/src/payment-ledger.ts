@@ -25,7 +25,7 @@ export function parseLedgerResult(v:LedgerResult|null,kind?:string,id?:string):L
  if(v===null)return null;if(!v||typeof v!=='object')bad();parseLedgerPayment(v.payment)
  if((kind&&v.payment.orderType!==kind)||(id&&v.payment.orderId!==id))bad()
  if(v.checkoutUrl!==null){checkedCheckoutUrl(v.checkoutUrl);if(v.payment.method!=='VNPAY'||v.payment.status!=='PENDING'||!v.attempt||v.attempt.status!=='PENDING'||v.attempt.expired)bad()}
- if(v.attempt&&(!/^[A-Za-z0-9]{1,100}$/.test(v.attempt.txnRef)||!['PENDING','FAILED','SUCCEEDED','EXPIRED','REVIEW_REQUIRED'].includes(v.attempt.status)||!date(v.attempt.expiresAt)||typeof v.attempt.expired!=='boolean'))bad()
+ if(v.attempt&&(!/^[A-Za-z0-9_-]{1,100}$/.test(v.attempt.txnRef)||!['PENDING','FAILED','SUCCEEDED','EXPIRED','REVIEW_REQUIRED'].includes(v.attempt.status)||!date(v.attempt.expiresAt)||typeof v.attempt.expired!=='boolean'))bad()
  if(v.bankInstructionsStatus!==undefined&&!['READY','CONFIG_CHANGED','NOT_CONFIGURED'].includes(v.bankInstructionsStatus))bad()
  if(v.bankInstructionsStatus==='READY'&&!v.bankInstructions)bad()
  if(v.bankInstructions&&v.bankInstructionsStatus!==undefined&&v.bankInstructionsStatus!=='READY')bad()

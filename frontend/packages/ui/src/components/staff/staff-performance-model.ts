@@ -35,6 +35,7 @@ export type StaffPerformance = {
 }
 
 export type StaffPerformanceMetricKey = "completionRate" | "onTimeRate" | "averageServiceMinutes"
+export type StaffPerformanceInput = Pick<RemoteStaffJob, "status" | "scheduledAt" | "checkInAt" | "checkOutAt">
 
 /** Single documented definition per metric; the UI prints these verbatim. */
 export const STAFF_PERFORMANCE_DEFINITIONS: readonly {
@@ -58,7 +59,7 @@ function time(value: string | null): number | null {
   return Number.isFinite(parsed) ? parsed : null
 }
 
-export function summarizeStaffPerformance(jobs: readonly RemoteStaffJob[]): StaffPerformance {
+export function summarizeStaffPerformance(jobs: readonly StaffPerformanceInput[]): StaffPerformance {
   const counts = { WAITING: 0, ACCEPTED: 0, IN_PROGRESS: 0, DONE: 0, CANCELLED: 0 }
   let checkInSample = 0, onTimeCheckIn = 0
   let durationSample = 0, durationTotal = 0

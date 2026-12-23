@@ -85,6 +85,8 @@ test('booking contact validation matches Vietnamese phone and house area constra
   for (const phone of ['123456789', '0123456789', '+1 234 567 890']) assert.ok(validateBookingStep(1, { ...values, phone }, {}).phone);
   assert.ok(validateBookingStep(1, { ...values, area: '0.001' }, {}).area);
   assert.equal(validateBookingStep(1, { ...values, area: '0.01' }, {}).area, undefined);
+  assert.equal(validateBookingStep(1, { ...values, region: 'Cầu Giấy' }, {}).region, undefined);
+  assert.ok(validateBookingStep(1, { ...values, region: 'x'.repeat(181) }, {}).region);
 });
 
 test('booking dates and displayed calendar days use Vietnam time even outside the browser timezone', () => {

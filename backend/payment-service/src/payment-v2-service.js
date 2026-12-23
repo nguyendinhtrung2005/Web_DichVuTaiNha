@@ -32,6 +32,7 @@ export function createPaymentV2Service({repository,config,environment=process.en
   async read(actor,kind,id){if(!repository?.ledger)fail(503,'PAYMENT_SCHEMA_NOT_READY');return response(await repository.ledger.readOwned(orderKind(kind),orderId(id),actor));},
   async readAttempt(actor,txnRef){if(!/^[A-Za-z0-9]{1,100}$/.test(txnRef))fail(400,'INVALID_PAYMENT_REFERENCE');if(!repository?.ledger)fail(503,'PAYMENT_SCHEMA_NOT_READY');return response(await repository.ledger.readAttempt(txnRef,actor));},
   async confirm(actor,intentId,body){enabled();const input=confirmationInput(body);rate(actor,'confirm',30);const detail=await repository.ledger.adminDetail(paymentId(intentId),actor);methodReady(detail.payment.method);const namespace=detail.payment.method==='BANK_TRANSFER'?bankFingerprint():'QA_CASH';return repository.ledger.confirm(intentId,actor,input,namespace);},
+  async confirmStaffProduct(actor,orderId,body){enabled();const input=confirmationInput(body);rate(actor,'staff-confirm',30);const method=await repository.ledger.staffIntentMethod(orderId);methodReady(method);const namespace=method==='BANK_TRANSFER'?bankFingerprint():'QA_CASH';return repository.ledger.staffConfirmProduct(orderId,actor,input,namespace);},
   async ipn(search){
    if(!options.enabled||!options.vnpayConfigured||config.production||!repository?.ledger)return{RspCode:'99',Message:'Payment unavailable'};
    let parameters;try{parameters=parseVnpayQuery(search);}catch{return{RspCode:'97',Message:'Invalid signature'};}

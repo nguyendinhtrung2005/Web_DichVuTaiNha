@@ -2,7 +2,7 @@
 import {createProductCartRecovery} from './product-cart-recovery'
 import {isProductFulfillment} from './product-fulfillment'
 
-import {initiatePayment,type CheckoutMethod,type PaymentFlow} from './payment-ledger'
+import {type CheckoutMethod,type PaymentFlow} from './payment-ledger'
 import { ApiError, apiRequest } from "./api-client"
 import { allCustomerPages, captureCustomerSession, isCustomerSessionCurrent, customerRequestError } from "./customer-api-store"
 import type { Product, ProductCartItem, ProductOrder, PaymentMethod } from "./types"
@@ -150,6 +150,11 @@ export async function getProductOrder(id: string) {
   settleKnownPurchase(order)
   return order
 }
+export async function confirmProductReceipt(id: string) {
+  const order = await productSessionRequest(async () => validateOrder(await apiRequest<ProductOrder>("/product-orders/" + encodeURIComponent(id) + "/confirm-received", { method: "POST", body: "{}" })))
+  settleKnownPurchase(order)
+  return order
+}
 export async function retryProductOrder(id: string) {
   const order = await productSessionRequest(async () => validateOrder(await apiRequest<ProductOrder>("/product-orders/" + encodeURIComponent(id) + "/retry", { method: "POST", body: "{}" })))
   settleKnownPurchase(order)
@@ -177,7 +182,6 @@ function submitPurchase(request: PrivatePendingPurchase): Promise<ProductCheckou
   const task = (async () => {
     try {
       if(recoveryStore){recoveryStore.remember(request.customerId,request.requestKey,request.items.map(({productId,quantity})=>({productId,quantity})));recoveredKey=request.requestKey;emitPurchase()}
-      let paymentCheckoutUrl:string|null = null
       const order = validateOrder(await apiRequest<ProductOrder>("/product-orders", {
         method: "POST",
         body: JSON.stringify({ requestKey: request.requestKey, items: request.items, contact: request.contact, paymentMethod: request.paymentMethod, paymentFlow:request.paymentFlow }),
@@ -188,8 +192,8 @@ function submitPurchase(request: PrivatePendingPurchase): Promise<ProductCheckou
       // A later PRICE_CHANGED must not strand the shopper with an empty cart.
       if(request.paymentFlow==='ledger_v2'&&(order.paymentFlow!=='ledger_v2'||order.paymentChoice!==request.paymentMethod))throw new ApiError('Máy chủ chưa xác nhận đúng phương thức thanh toán.',502,'INVALID_RESPONSE')
       request.orderId = order.id
-      if(order.status==='pending'&&request.paymentFlow==='ledger_v2'){const payment=await initiatePayment('product',order.id,request.paymentMethod??'cash',request.requestKey);paymentCheckoutUrl=payment.checkoutUrl;if(generation!==request.generation||owner!==request.customerId||!isCustomerSessionCurrent(scope))throw new ApiError('Phiên đã thay đổi.',409,'SESSION_CHANGED');await acknowledgeStoredPurchase(request.customerId,order);pendingRequest=null;removeConfirmedItems(request)}else {await acknowledgeStoredPurchase(request.customerId,order);settleKnownPurchase(order)}
-      return {...order,...(request.paymentFlow==='ledger_v2'?{paymentCheckoutUrl}:{})}
+      await acknowledgeStoredPurchase(request.customerId,order);settleKnownPurchase(order)
+      return order
     } catch (error) {
       if (generation === request.generation && owner === request.customerId) {
         if (!request.orderId && error instanceof ApiError && ([400, 401, 403, 422].includes(error.status) || error.code === "PRICE_CHANGED") && pendingRequest === request) {pendingRequest = null;if(recoveryStore&&[400,401,403,422].includes(error.status))try{recoveryStore.rejectBeforeCreate(request.customerId,request.requestKey,error);recoveredKey=null}catch{persistenceError='Chưa gỡ được tham chiếu yêu cầu. Cần đối chiếu trước khi đặt lại.'}}

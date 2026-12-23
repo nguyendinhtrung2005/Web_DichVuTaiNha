@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { randomUUID, createHash } from 'node:crypto';
 import { validateCustomerStart } from '../order-service/src/app.js';
 import { createRepository as orderRepository } from '../order-service/src/repository.js';
+import { createRepository as portalOrderRepository, productOrderDto } from '../order-service/src/repository.portal.js';
 import { createRepository as catalogRepository } from '../service-service/src/repository.js';
 import { createProductFixtures } from '../scripts/product-fixtures.js';
 import { createMysqlPool } from '../shared/mysql-pool.js';
@@ -19,6 +20,83 @@ test('Customer booking slots use Vietnam time, exact half hours and preserve the
   for (const at of ['2030-01-02T09:00:01+07:00', '2030-01-02T09:00:00.001+07:00', '2000-01-02T09:00:00+07:00', 'invalid']) {
     assert.throws(() => validateCustomerStart(at), error => error.status === 400);
   }
+});
+
+test('Customer booking inserts the required service category snapshot', async () => {
+  let itemInsert;
+  const bookingRow = {
+    id: '9', customer_id: '2', branch_id: '1', status: 'PENDING',
+    address_snapshot: JSON.stringify({ version: 1, contact: { name: 'QA Customer', phone: '0912345601', address: 'QA address', houseType: 'can-ho', hasPets: false }, specialRequest: '' }),
+    scheduled_start: new Date('2026-12-24T02:00:00Z'), scheduled_end: new Date('2026-12-24T03:30:00Z'),
+    total_amount: '160000.00', duration_minutes: 90, decision_state: 'LEGACY',
+  };
+  const connection = {
+    async beginTransaction() {},
+    async commit() {},
+    async rollback() {},
+    release() {},
+    async execute(sql, values) {
+      if (sql.includes('SELECT id, customer_request_hash')) return [[]];
+      if (sql.startsWith('INSERT INTO bookings')) return [[{ insertId: '9' }]];
+      if (sql.startsWith('INSERT INTO booking_items')) {
+        itemInsert = { sql, values };
+        return [[{ affectedRows: 1 }]];
+      }
+      if (sql.startsWith('INSERT INTO booking_status_history')) return [[{ affectedRows: 1 }]];
+      if (sql.includes('SELECT bookings.*')) return [[bookingRow]];
+      if (sql.includes('FROM booking_items')) return [[{
+        id: '1', booking_id: '9', service_id: '11', service_name_snapshot: 'Dọn phòng trọ',
+        quantity: '2.00', unit_price: '160000.00', unit_snapshot: 'phòng',
+      }]];
+      if (sql.includes('FROM booking_status_history')) return [[{
+        booking_id: '9', changed_by: '2', status: 'PENDING',
+        note: JSON.stringify({ version: 1, type: 'CUSTOMER_ORDER_CREATED' }),
+        created_at: new Date('2026-12-24T01:00:00Z'),
+      }]];
+      throw new Error('Unexpected SQL: ' + sql);
+    },
+  };
+  const pool = {
+    async execute(sql) {
+      if (sql.includes('COUNT(DISTINCT table_name)')) return [[{ present: 0 }]];
+      if (sql.includes('COUNT(DISTINCT column_name)')) return [[{ present: 2 }]];
+      if (sql.includes('information_schema.statistics')) return [[{
+        indexName: 'uq_booking_customer_request', nonUnique: 0,
+        columnsInOrder: 'customer_id,customer_request_key',
+      }]];
+      if (sql.includes('information_schema.check_constraints')) return [[{
+        checkClause: 'customer_request_key is null and customer_request_hash is null or customer_request_key is not null and customer_request_hash is not null',
+      }]];
+      throw new Error('Unexpected pool SQL: ' + sql);
+    },
+    async getConnection() { return connection; },
+  };
+  const input = {
+    requestKey: '63bdbd78-babd-45ef-8b3d-d658b4424452', serviceId: '11', quantity: 2,
+    expectedUnitPrice: 160000,
+    contact: { name: 'QA Customer', phone: '0912345601', address: 'QA address', houseType: 'can-ho', hasPets: false },
+    scheduledAt: '2026-12-24T02:00:00.000Z', specialRequest: '',
+  };
+  const service = {
+    id: '11', name: 'Dọn phòng trọ', categoryName: 'Vệ sinh phòng trọ',
+    unit: 'phòng', price: 160000, minQuantity: 1, minutesPerUnit: 90, baseMinutes: 0,
+  };
+  await portalOrderRepository(pool).create('2', input, service, '1');
+  assert.match(itemInsert.sql, /service_category_snapshot/);
+  assert.equal(itemInsert.values[3], 'Vệ sinh phòng trọ');
+});
+
+test('Legacy product order seed fields are normalized for Customer display', () => {
+  const at = new Date('2026-12-23T13:28:54Z');
+  const order = productOrderDto({
+    id: '8', customer_id: '2', status: 'PROCESSING',
+    items_request: [{ product_id: 6, quantity: 3 }],
+    contact_snapshot: { recipient: 'Trịnh Văn Long', phone: '0912345608', address: 'Số 112 Đội Cấn' },
+    total_amount: null, payment_method: null, payment_choice: null,
+    created_at: at, updated_at: at,
+  });
+  assert.equal(order.contact.name, 'Trịnh Văn Long');
+  assert.deepEqual(order.items, [{ productId: '6', quantity: 3 }]);
 });
 
 test('Customer price confirmation and legacy recovery through Gateway and approved MySQL fixtures', { skip: process.env.ALLOW_CUSTOMER_DB_TEST !== '1', timeout: 90000 }, async t => {

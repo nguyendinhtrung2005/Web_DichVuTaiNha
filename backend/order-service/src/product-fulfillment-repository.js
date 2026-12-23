@@ -8,11 +8,12 @@ export function fulfillmentInput(body) { exactBody(body, ['operationId', 'expect
 const bodyHash = (orderId, actor, b) => productHash({ productOrderId: String(orderId), actorUserId: String(actor), ...b });
 async function admin(c, actor) { const [a] = await c.execute('SELECT id,role,status FROM users WHERE id=? FOR SHARE', [actor]); if (a.length !== 1 || a[0].role !== 'ADMIN' || a[0].status !== 'ACTIVE')
     fail(403, 'PRODUCT_FULFILLMENT_FORBIDDEN'); return { ...a[0], id: String(a[0].id) }; }
+async function fulfillmentActor(c, actor, order, status) { const [rows] = await c.execute('SELECT id,role,status FROM users WHERE id=? FOR SHARE', [actor]); const a=rows[0]; if(!a||a.status!=='ACTIVE'||!(a.role==='ADMIN'||(a.role==='CUSTOMER'&&status==='COMPLETED'&&String(a.id)===String(order.customer_id))))fail(403,'PRODUCT_FULFILLMENT_FORBIDDEN'); return {...a,id:String(a.id)}; }
 const uuid = x => typeof x === 'string' && /^[a-f0-9]{8}-[a-f0-9]{4}-[1-8][a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/.test(x);
 export function createProductFulfillmentRepository(pool, { enabled = false, productDelivery, deliveryPresence, assertSchema = executor => requireProductFulfillmentSchema(executor ?? pool) } = {}) {
     const ready = async () => { if (!enabled)
         fail(409, 'PRODUCT_FULFILLMENT_POLICY_REQUIRED'); await assertSchema(); };
-    const transaction = (id,actor,work) => productDelivery?.fulfillmentTransaction ? productDelivery.fulfillmentTransaction(String(id),String(actor),work) : productTransaction(pool,work);
+    const transaction = (id,actor,role,work) => productDelivery?.fulfillmentTransaction ? productDelivery.fulfillmentTransaction(String(id),String(actor),role,work) : productTransaction(pool,work);
     const deliveryFence = (c,o,f,p,a,cmd,options={}) => fenceDeliveryFulfillment(c,{order:o,fulfillment:f,payment:p,actor:a},{operationId:cmd.operation_id??cmd.operationId,status:cmd.action??cmd.status,reason:cmd.reason,paymentReceiptId:cmd.payment_confirmation_id??cmd.paymentReceiptId},{participant:productDelivery,presence:deliveryPresence,...options});
     async function order(c, id) { const [o] = await c.execute('SELECT id,customer_id,status,total_amount,payment_choice FROM product_orders WHERE id=? FOR UPDATE', [id]); if (o.length !== 1)
         fail(404, 'PRODUCT_ORDER_NOT_FOUND'); const [items] = await c.execute('SELECT product_id,quantity,unit_price FROM product_order_items WHERE product_order_id=? ORDER BY product_id', [id]); return { ...o[0], id: String(o[0].id), customer_id: String(o[0].customer_id), items, itemsHash: stockItemsHash(items.map(x => ({ productId: String(x.product_id), quantity: Number(x.quantity), unitPrice: x.unit_price }))) }; }
@@ -65,8 +66,8 @@ export function createProductFulfillmentRepository(pool, { enabled = false, prod
         async begin(id, actor, input) {
             await ready();
             const b = fulfillmentInput(input), hash = bodyHash(id, actor, b);
-            return transaction(id,actor,async (c,deliveryContext) => {
-                const o = await order(c, id), p = await evidence(c, id), a = await admin(c, actor), f = await projection(c, id), known = await command(c, b.operationId);
+            return transaction(id,actor,b.status,async (c,deliveryContext) => {
+                const o = await order(c, id), p = await evidence(c, id), a = await fulfillmentActor(c, actor, o, b.status), f = await projection(c, id), known = await command(c, b.operationId);
                 if (known) {
                     bound(known, id, actor, hash);
                     return { ...output(known, f, true), ...(known.state === 'PENDING' ? { context: context(o, f, known) } : {}) };
@@ -89,15 +90,15 @@ export function createProductFulfillmentRepository(pool, { enabled = false, prod
             });
         },
         async inspect(id, actor, op, expectedInput) { await ready(); if (!uuid(op))
-            fail(400, 'INVALID_OPERATION_ID'); return productTransaction(pool, async (c) => { const o = await order(c, id); await evidence(c, id); await admin(c, actor); const f = await projection(c, id), cmd = await command(c, op); if (!cmd || String(cmd.product_order_id) !== String(id))
+            fail(400, 'INVALID_OPERATION_ID'); return productTransaction(pool, async (c) => { const o = await order(c, id); await evidence(c, id); const f = await projection(c, id), cmd = await command(c, op); if (!cmd || String(cmd.product_order_id) !== String(id))
             fail(404, 'PRODUCT_OPERATION_NOT_FOUND'); if (String(cmd.actor_user_id) !== String(actor))
-            fail(403, 'PRODUCT_FULFILLMENT_FORBIDDEN'); if (expectedInput)
+            fail(403, 'PRODUCT_FULFILLMENT_FORBIDDEN'); await fulfillmentActor(c,actor,o,cmd.action); if (expectedInput)
             bound(cmd, id, actor, bodyHash(id, actor, fulfillmentInput(expectedInput))); return { ...output(cmd, f, true), ...(cmd.state === 'PENDING' ? { context: context(o, f, cmd) } : {}) }; }); },
         async trustedContext(id, op) { await ready(); if (!uuid(op))
             fail(400, 'INVALID_OPERATION_ID'); return productTransaction(pool, async (c) => { const o = await order(c, id), p = await evidence(c, id);
             const [peek] = await c.execute('SELECT actor_user_id,product_order_id FROM product_fulfillment_commands WHERE operation_id=?',[op]);
             if(peek.length!==1||String(peek[0].product_order_id)!==String(id))fail(404,'PRODUCT_OPERATION_NOT_FOUND');
-            const a = await admin(c,String(peek[0].actor_user_id)), f = await projection(c,id), cmd = await command(c,op);
+            const cmd = await command(c,op); const a = await fulfillmentActor(c,String(peek[0].actor_user_id),o,cmd?.action), f = await projection(c,id);
             if(!cmd||String(cmd.product_order_id)!==String(id)||String(cmd.actor_user_id)!==a.id)fail(409,'PRODUCT_OPERATION_CONFLICT'); if (cmd.state === 'COMMITTED') {
             output(cmd, f, true);
             return { version: 1, operationId: op, productOrderId: String(id), customerId: o.customer_id, reservationId: String(f.reservation_id), operationKey: 'purchase-' + id, actorUserId: String(cmd.actor_user_id), action: cmd.action, requestHash: sqlHash(cmd.request_hash), itemsHash: o.itemsHash, state: 'COMMITTED' };
@@ -105,10 +106,11 @@ export function createProductFulfillmentRepository(pool, { enabled = false, prod
         async finish(id, actor, op, receipt) {
             await ready();
             return productTransaction(pool, async (c) => {
-                const o = await order(c, id), p = await evidence(c, id), a = await admin(c, actor);
+                const o = await order(c, id), p = await evidence(c, id);
                 const f = await projection(c, id), cmd = await command(c, op);
                 if (!cmd || String(cmd.product_order_id) !== String(id) || String(cmd.actor_user_id) !== String(actor))
                     fail(403, 'PRODUCT_FULFILLMENT_FORBIDDEN');
+                const a = await fulfillmentActor(c,actor,o,cmd.action);
                 if (cmd.state === 'COMMITTED')
                     return output(cmd, f, true);
                 const expected = context(o, f, cmd);

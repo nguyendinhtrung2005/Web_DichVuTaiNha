@@ -3,7 +3,7 @@ import express from 'express'
 import { randomUUID } from 'node:crypto'
 import { OrderError } from './domain.js'
 import { operationInput, pendingLimit, staffContextInput } from './validation.js'
-export function createApp({ service, repository, authenticate, staffingEnabled = false, logger = () => {} }) {
+export function createApp({ service, repository, authenticate, staffingEnabled = false, staffIncome, logger = () => {} }) {
   const app = express()
   app.disable('x-powered-by'); app.set('query parser', 'simple')
   app.use((req, res, next) => {
@@ -16,6 +16,19 @@ export function createApp({ service, repository, authenticate, staffingEnabled =
   const router = express.Router()
   router.use(authenticate, express.json({ limit: '8kb', strict: true }))
   const contexts = new OrderContextService(repository, {staffingEnabled})
+  router.get('/staff/me/income', async (req, res) => {
+    if (!staffIncome) throw new OrderError(503, 'STAFF_INCOME_NOT_ENABLED', 'Báo cáo thu nhập chưa được bật.')
+    const month = req.query.month
+    if (typeof month !== 'string' || !/^\d{4}-(0[1-9]|1[0-2])$/.test(month)) throw new OrderError(400, 'INVALID_INCOME_PERIOD', 'Tháng phải có định dạng YYYY-MM.')
+    const year = Number(month.slice(0, 4)), monthNumber = Number(month.slice(5, 7))
+    if (year < 1971 || year > 2099 || Object.keys(req.query).length !== 1) throw new OrderError(400, 'INVALID_INCOME_PERIOD', 'Kỳ thu nhập chưa hợp lệ.')
+    const start = Date.UTC(year, monthNumber - 1, 1) - 7 * 3600000
+    const end = Date.UTC(year, monthNumber, 1) - 7 * 3600000
+    const fromUtc = new Date(start).toISOString().slice(0, 19).replace('T', ' ')
+    const toUtc = new Date(end).toISOString().slice(0, 19).replace('T', ' ')
+    const items = await staffIncome.monthly({ actorUserId: req.get('X-Actor-User-Id'), fromUtc, toUtc })
+    res.json({ period: { month, timezone: 'Asia/Ho_Chi_Minh' }, policy: { version: 'ORDER_SHARE_80_10_10', staffPercent: 80, systemPercent: 10, fundPercent: 10, currency: 'VND' }, items })
+  })
   router.get('/bookings/:bookingId/staff-context', async (req, res) => {
     const result = await contexts.get(staffContextInput(req.params, req.query, req.get('X-Actor-User-Id')))
     res.json(result.bookings[0])

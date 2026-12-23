@@ -10,6 +10,7 @@ export interface BookingValues {
   name: string
   phone: string
   address: string
+  region: string
   houseType: HouseType
   area: string
   rooms: string

@@ -38,7 +38,7 @@ const job = ({ status = 'DONE', scheduledAt = '2026-10-29T02:00:00.000Z', expect
     jobStatus: ({ WAITING: 'waiting', ACCEPTED: 'accepted', IN_PROGRESS: 'in_progress', DONE: 'done', CANCELLED: null })[status],
     orderStatus: 'in_progress', scheduledAt, expectedEndAt, durationMinutes: 120,
     contact: { name: null, address: null },
-    services: [{ serviceId: '3', name: 'Unit service', quantity: '1.50', unit: 'giờ', unitPrice }],
+    services: [{ serviceId: '3', name: 'Unit service', categoryName: 'Unit category', quantity: '1.50', unit: 'giờ', unitPrice }],
     checkInAt, checkOutAt, assignedAt: null,
   }
 }
@@ -152,10 +152,34 @@ test('the real reader aggregates every page of the existing schedule API', async
     assert.equal(selected.get('status'), null)
     return json(page(jobs))
   })
+
   assert.equal(urls.length, 1)
   assert.equal(summary.total, 3)
   assert.equal(summary.completionRate, 50)
   assert.equal(summary.averageServiceMinutes, 60)
+})
+
+test('the work report exports only scoped operational fields and escapes spreadsheet formulas', () => {
+  const csv = remote.staffWorkReportCsv([{
+    assignmentId: '=HYPERLINK("https://example.test")', status: 'DONE',
+    scheduledAt: '2026-10-24T01:00:00.000Z', expectedEndAt: '2026-10-24T02:00:00.000Z',
+    durationMinutes: 60, checkInAt: null, checkOutAt: '2026-10-24T02:05:00.000Z',
+  }])
+  assert.match(csv, /Mã phân công/)
+  assert.match(csv, /'=HYPERLINK/)
+  assert.match(csv, /DONE/)
+  assert.match(csv, /2026-10-24T02:05:00\.000Z/)
+  assert.doesNotMatch(csv, /unitPrice|price|salary|lương|tiền|customer|phone/i)
+})
+
+test('report reader selects jobs by Vietnamese scheduled start and emits only minimal work fields', async () => {
+  const rows = [job({ scheduledAt: '2026-09-30T16:00:00.000Z' }), job({ scheduledAt: '2026-09-30T17:00:00.000Z', status: 'DONE' })]
+  const report = await remote.readStaffPerformanceReport(range, signal(), async () => json(page(rows)))
+  assert.equal(report.summary.total, 1)
+  assert.equal(report.assignments.length, 1)
+  assert.equal(report.assignments[0].status, 'DONE')
+  assert.equal('services' in report.assignments[0], false)
+  assert.equal('contact' in report.assignments[0], false)
 })
 
 test('the real reader joins 101 assignments from two pages and rejects a moving total', async () => {

@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { bookingDecision, canonicalRegionKey } from '../order-service/src/booking-auto-assignment.js';
+import { automateBooking } from '../order-service/src/repository.portal.js';
 
 const start = new Date('2030-01-02T02:00:00.000Z');
 const valid = {
@@ -51,4 +52,37 @@ test('missing or ambiguous routing/configuration never auto-confirms', () => {
     assert.equal(result.state, state);
     assert.match(result.reason, new RegExp(reason, 'i'));
   }
+});
+
+test('Customer booking automation persists an automatic assignment in the same transaction', async () => {
+  const calls = [];
+  const scheduledStart = new Date('2030-01-02T02:00:00.000Z');
+  const scheduledEnd = new Date('2030-01-02T03:00:00.000Z');
+  const connection = {
+    async execute(sql, values = []) {
+      calls.push({ sql, values });
+      if (sql.includes('SELECT DISTINCT b.id')) return [[{ id: '1', status: 'ACTIVE' }]];
+      if (sql.includes('SELECT is_active FROM services')) return [[{ is_active: 1 }]];
+      if (sql.includes('SELECT is_active FROM branch_services')) return [[{ is_active: 1 }]];
+      if (sql.includes('SELECT skills_verified')) return [[{ skills_verified: 1 }]];
+      if (sql.includes('SELECT e.id FROM employees')) return [[{ id: '9' }]];
+      if (sql.includes('SELECT employee_id, starts_at, ends_at')) return [[{
+        employee_id: '9', starts_at: new Date('2030-01-02T01:00:00Z'), ends_at: new Date('2030-01-02T04:00:00Z'),
+      }]];
+      if (sql.includes('SELECT DISTINCT a.employee_id')) return [[]];
+      if (sql.startsWith('UPDATE bookings')) return [[{ affectedRows: 1 }]];
+      if (sql.startsWith('INSERT INTO assignments')) return [[{ affectedRows: 1 }]];
+      if (sql.startsWith('INSERT INTO booking_decision_history')) return [[{ affectedRows: 1 }]];
+      if (sql.startsWith('INSERT INTO booking_status_history')) return [[{ affectedRows: 1 }]];
+      throw new Error('Unexpected SQL: ' + sql);
+    },
+  };
+  const decision = await automateBooking(connection, {
+    bookingId: '17', customerId: '2', serviceId: '1', region: 'Nam Từ Liêm',
+    scheduledStart, scheduledEnd, durationMinutes: 60,
+  });
+  assert.equal(decision.state, 'AUTO_CONFIRMED');
+  const update = calls.find(({ sql }) => sql.startsWith('UPDATE bookings'));
+  assert.deepEqual(update.values.slice(3, 7), [60, 'CONFIRMED', 'AUTO_CONFIRMED', 'Đã xác minh dịch vụ, chi nhánh, thời lượng, kỹ năng và availability; hệ thống tự xác nhận và phân công.']);
+  assert.equal(calls.find(({ sql }) => sql.startsWith('INSERT INTO assignments')).values[1], '9');
 });

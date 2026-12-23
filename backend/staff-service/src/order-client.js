@@ -263,4 +263,25 @@ export class OrderClient {
       return parsed
     })
   }
+  async getStaffIncome({ actorUserId, month }) {
+    if (!entityId(actorUserId) || typeof month !== 'string' || !/^\d{4}-(0[1-9]|1[0-2])$/.test(month)) throw new TypeError('Invalid staff income request')
+    const value = await this.#request('GET', '/internal/v1/staff/me/income?' + new URLSearchParams({ month }), { actorUserId })
+    if (!record(value) || !record(value.period) || value.period.month !== month || value.period.timezone !== 'Asia/Ho_Chi_Minh'
+      || !record(value.policy) || value.policy.version !== 'ORDER_SHARE_80_10_10' || value.policy.staffPercent !== 80
+      || value.policy.systemPercent !== 10 || value.policy.fundPercent !== 10 || value.policy.currency !== 'VND'
+      || !Array.isArray(value.items) || value.items.length > 500) throw badResponse()
+    const seen = new Set()
+    return { period: value.period, policy: value.policy, items: value.items.map(item => {
+      if (!record(item) || !entityId(item.id) || !entityId(item.orderId) || !['SERVICE', 'PRODUCT'].includes(item.type)
+        || !date(item.completedAt) || !Number.isSafeInteger(item.grossVnd) || item.grossVnd < 0
+        || !Number.isSafeInteger(item.staffCount) || item.staffCount < 1 || item.staffCount > 20
+        || !Number.isSafeInteger(item.staffPoolVnd) || item.staffPoolVnd < 0 || !Number.isSafeInteger(item.staffVnd) || item.staffVnd < 0
+        || item.staffVnd * item.staffCount > item.staffPoolVnd || !Number.isSafeInteger(item.systemVnd) || item.systemVnd < 0
+        || !Number.isSafeInteger(item.fundVnd) || item.fundVnd < 0 || item.staffPoolVnd + item.systemVnd + item.fundVnd !== item.grossVnd
+        || item.staffPoolVnd !== Math.round(item.grossVnd * 0.8) || item.systemVnd !== Math.round(item.grossVnd * 0.1)
+        || seen.has(item.type + ':' + item.id)) throw badResponse()
+      seen.add(item.type + ':' + item.id)
+      return { ...item }
+    }) }
+  }
 }

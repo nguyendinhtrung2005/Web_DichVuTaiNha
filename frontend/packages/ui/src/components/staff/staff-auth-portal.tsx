@@ -88,7 +88,7 @@ function StaffAuthScreen({ path, incomeDemoEnabled, profileDemoEnabled, notifica
   else if (route === "ho-so") content = <StaffProfileRemote demoEnabled={profileDemoEnabled} />
   else if (route === "lich-su") content = <StaffHistoryRemote />
   else if (route === "thong-ke-cong-viec") content = <StaffWorkStatisticsRemote />
-  else if (route === "thu-nhap") content = <StaffIncome demoEnabled={incomeDemoEnabled} />
+  else if (route === "thu-nhap") content = <StaffIncome />
   else if (route === "khu-vuc") content = <StaffAreas demoEnabled={areasDemoEnabled} mapsConfig={mapsConfig} />
   else if (route === "thanh-tich") content = <StaffAchievements demoEnabled={achievementsDemoEnabled} />
   else if (route === "ho-tro") content = <StaffSupport demoEnabled={supportDemoEnabled} />

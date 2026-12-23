@@ -187,39 +187,64 @@ function BookingForm({
   const generatedId = useId()
   const active = services.filter((item) => item.status === "active")
   const requestedId = id
-  const [values, setValues] = useState<BookingValues>(() =>
-    restored?.values ?? {
-      serviceId: initialService?.id || "",
-      quantity: String(previous?.quantity ?? initialService?.defaultQuantity ?? ""),
-      name: previous?.contact.name || user.name || "",
-      phone: previous?.contact.phone || user.phone || "",
-      address: previous?.contact.address || user.address || "",
-      houseType:
-        previous?.contact.houseType ||
-        (initialService && cleaningTypeOf(initialService) === "phong-tro" ? "phong-tro" : "can-ho"),
-      area: String(
-        previous?.contact.area ??
-          (initialService && serviceRequiresHouseDetails(initialService)
-            ? cleaningTypeOf(initialService) === "phong-tro"
-              ? 25
-              : 60
-            : "")
-      ),
-      rooms: String(
-        previous?.contact.rooms ??
-          (initialService && serviceRequiresHouseDetails(initialService)
-            ? cleaningTypeOf(initialService) === "phong-tro"
-              ? 1
-              : 2
-            : "")
-      ),
-      floors: String(previous?.contact.floors ?? (initialService && serviceRequiresHouseDetails(initialService) ? 1 : "")),
-      hasPets: previous?.contact.hasPets || false,
-      date: "",
-      time: "",
-      specialRequest: previous?.specialRequest || "",
-    }
-  )
+  const [values, setValues] = useState<BookingValues>(() => {
+  const initial = restored?.values ?? {
+    serviceId: initialService?.id || "",
+
+    quantity: String(
+      previous?.quantity ?? initialService?.defaultQuantity ?? ""
+    ),
+
+    name: previous?.contact.name || user.name || "",
+    phone: previous?.contact.phone || user.phone || "",
+    address: previous?.contact.address || user.address || "",
+
+    region: previous?.contact.region ?? "",
+
+    houseType:
+      previous?.contact.houseType ||
+      (initialService && cleaningTypeOf(initialService) === "phong-tro"
+        ? "phong-tro"
+        : "can-ho"),
+
+    area: String(
+      previous?.contact.area ??
+        (initialService && serviceRequiresHouseDetails(initialService)
+          ? cleaningTypeOf(initialService) === "phong-tro"
+            ? 25
+            : 60
+          : "")
+    ),
+
+    rooms: String(
+      previous?.contact.rooms ??
+        (initialService && serviceRequiresHouseDetails(initialService)
+          ? cleaningTypeOf(initialService) === "phong-tro"
+            ? 1
+            : 2
+          : "")
+    ),
+
+    floors: String(
+      previous?.contact.floors ??
+        (initialService && serviceRequiresHouseDetails(initialService)
+          ? 1
+          : "")
+    ),
+
+    hasPets: previous?.contact.hasPets ?? false,
+
+    date: "",
+    time: "",
+
+    specialRequest: previous?.specialRequest || "",
+  };
+
+  return {
+    ...initial,
+    region: initial.region ?? previous?.contact.region ?? "",
+  };
+});
   const [step, setStep] = useState(restored?.step ?? 0)
   const [errors, setErrors] = useState<BookingErrors>({})
   const [submitError, setSubmitError] = useState("")
@@ -339,10 +364,25 @@ function BookingForm({
             name: values.name.trim(),
             phone: values.phone.trim(),
             address: values.address.trim(),
+
+            ...(values.region.trim()
+              ? { region: values.region.trim() }
+              : {}),
+
             houseType: values.houseType,
-            ...(values.area.trim() ? { area: Number(values.area) } : {}),
-            ...(values.rooms.trim() ? { rooms: Number(values.rooms) } : {}),
-            ...(values.floors.trim() ? { floors: Number(values.floors) } : {}),
+
+            ...(values.area.trim()
+              ? { area: Number(values.area) }
+              : {}),
+
+            ...(values.rooms.trim()
+              ? { rooms: Number(values.rooms) }
+              : {}),
+
+            ...(values.floors.trim()
+              ? { floors: Number(values.floors) }
+              : {}),
+
             hasPets: values.hasPets,
           },
           scheduledAt: time.toISOString(),
@@ -701,6 +741,7 @@ function BookingForm({
                       onChange={(event) => change("address", event.target.value)}
                     />
                   </Field>
+                  <Field label="Khu vực (quận/huyện)" error={errors.region} hint="Nhập riêng tên khu vực đã khai báo với chi nhánh để hệ thống tìm nơi phục vụ phù hợp; hệ thống không tự suy ra từ địa chỉ. Không bắt buộc."><Input id={fieldId("region")} className="min-h-12 rounded-xl" maxLength={180} value={values.region} onChange={(event) => change("region", event.target.value)} /></Field>
                   <Field label="Loại nhà" error={errors.houseType}>
                     <select
                       id={fieldId("houseType")}
@@ -850,25 +891,7 @@ function BookingForm({
                         {currentService?.unit}
                       </p>
                     </ReviewBlock>
-                    <ReviewBlock title="Thông tin thực hiện" onEdit={() => goToStep(1)}>
-                      <p className="m-0 break-words font-bold" style={{ color: "var(--ch-ink)" }}>
-                        {values.name} · {values.phone}
-                      </p>
-                      <p className="m-0 mt-1.5 break-words text-sm leading-6" style={{ color: "var(--ch-muted-b)" }}>
-                        {values.address}
-                      </p>
-                      <p className="m-0 mt-1.5 text-sm leading-6" style={{ color: "var(--ch-muted-b)" }}>
-                        {[
-                          HOUSE_TYPE_LABEL[values.houseType],
-                          values.area ? values.area + " m²" : "",
-                          values.rooms ? values.rooms + " phòng" : "",
-                          values.floors ? values.floors + " tầng" : "",
-                          values.hasPets ? "Có thú cưng" : "",
-                        ]
-                          .filter(Boolean)
-                          .join(" · ")}
-                      </p>
-                    </ReviewBlock>
+                    <ReviewBlock title="Thông tin thực hiện" onEdit={() => goToStep(1)}><p className="m-0 break-words font-medium text-foreground">{values.name} · {values.phone}</p><p className="m-0 mt-2 break-words text-sm leading-6 text-muted-foreground">{values.address}</p>{values.region.trim() && <p className="m-0 mt-2 text-sm text-muted-foreground">Khu vực: {values.region}</p>}<p className="m-0 mt-2 text-sm leading-6 text-muted-foreground">{[HOUSE_TYPE_LABEL[values.houseType], values.area ? values.area + " m²" : "", values.rooms ? values.rooms + " phòng" : "", values.floors ? values.floors + " tầng" : "", values.hasPets ? "Có thú cưng" : ""].filter(Boolean).join(" · ")}</p></ReviewBlock>
                     <ReviewBlock title="Thời gian đề xuất và ghi chú" onEdit={() => goToStep(2)}>
                       <p className="m-0 font-bold" style={{ color: "var(--ch-ink)" }}>
                         {scheduled

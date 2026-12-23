@@ -24,6 +24,7 @@ export function paymentV2Routes(service){return[
  {method:'GET',path:'/api/v1/admin/payment-ledger',auth:'admin',handler:async({url})=>reply(await service.adminList(filters(url)))},
  {method:'GET',path:'/api/v1/admin/payment-ledger/:id',auth:'admin',handler:async({principal,params})=>reply(await service.adminDetail(principal.sub,params.id))},
  {method:'POST',path:'/api/v1/admin/payment-ledger/:id/confirm',auth:'admin',handler:async({principal,params,body})=>reply(await service.confirm(principal.sub,params.id,body))},
+ {method:'POST',path:'/internal/v1/payment-ledger/product-orders/:id/staff-confirm',auth:'internal',callers:['order'],handler:async({params,body})=>reply(await service.confirmStaffProduct(body?.actorUserId,id(params.id),body?.confirmation))},
  {method:'POST',path:'/api/v1/admin/payment-ledger/:id/reconcile',auth:'admin',handler:async({principal,params,body})=>reply(await service.reconcile(principal.sub,params.id,body))},
  ];}
 export function withVnpayIpn(app,service){return async(req,res)=>{

@@ -9,6 +9,7 @@
   "scripts": {
     "check:db": "node --env-file-if-exists=.env scripts/check-database.js",
     "check:products": "node --env-file-if-exists=.env scripts/check-products.js",
+    "seed:branch-service-defaults": "node --env-file-if-exists=.env scripts/seed-branch-service-defaults.js",
     "start:customer": "node --env-file-if-exists=.env scripts/start-customer.js",
     "start:auth": "node --env-file-if-exists=.env scripts/start-service.js auth",
     "start:user": "node --env-file-if-exists=.env scripts/start-service.js user",

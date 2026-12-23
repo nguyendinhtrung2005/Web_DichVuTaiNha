@@ -7,6 +7,8 @@ const PAGE_SIZE = 100
 /** 5 pages = 500 assignments; a wider range must be narrowed instead of silently truncated. */
 const MAX_PAGES = 5
 const MAX_BODY = 2_097_152
+export type StaffWorkReportAssignment = Pick<RemoteStaffJob, "assignmentId" | "status" | "scheduledAt" | "expectedEndAt" | "durationMinutes" | "checkInAt" | "checkOutAt">
+export type StaffPerformanceReport = { summary: StaffPerformance; assignments: StaffWorkReportAssignment[] }
 
 function scheduleQuery(range: StaffStatisticsRange, page: number): StaffScheduleQuery {
   return { from: range.from, to: range.to, status: "", page, pageSize: PAGE_SIZE, sort: "asc", view: "list", anchor: range.from }
@@ -42,7 +44,7 @@ async function readBody(response: Response): Promise<unknown> {
  * a changed total or a range above 500 rows fails explicitly instead of producing
  * a partial "rate".
  */
-export async function readStaffPerformance(range: StaffStatisticsRange, signal: AbortSignal, fetchImpl: typeof fetch = fetch): Promise<StaffPerformance> {
+async function readStaffAssignments(range: StaffStatisticsRange, signal: AbortSignal, fetchImpl: typeof fetch): Promise<RemoteStaffJob[]> {
   if (validateScheduleRange(range.from, range.to)) throw new StaffStatisticRequestError(400, "INVALID_RANGE")
   const jobs: RemoteStaffJob[] = []
   const seen = new Set<string>()
@@ -66,12 +68,45 @@ export async function readStaffPerformance(range: StaffStatisticsRange, signal: 
   }
   if (expectedTotal === null) throw new StaffStatisticRequestError(502, "INVALID_RESPONSE")
   if (jobs.length !== expectedTotal) throw new StaffStatisticRequestError(expectedTotal > PAGE_SIZE * MAX_PAGES ? 413 : 502, expectedTotal > PAGE_SIZE * MAX_PAGES ? "RANGE_TOO_LARGE" : "INVALID_RESPONSE")
+  return jobs
+}
+
+export async function readStaffPerformance(range: StaffStatisticsRange, signal: AbortSignal, fetchImpl: typeof fetch = fetch): Promise<StaffPerformance> {
+  const jobs = await readStaffAssignments(range, signal, fetchImpl)
   // Schedule returns overlapping appointments. This report is explicitly based
   // on scheduled_start in the selected Vietnam dates, not every overlap.
   const start = Date.parse(range.from + "T00:00:00+07:00")
   const end = Date.parse(range.to + "T00:00:00+07:00") + 86_400_000
   return summarizeStaffPerformance(jobs.filter(job => job.scheduledAt !== null
     && Date.parse(job.scheduledAt) >= start && Date.parse(job.scheduledAt) < end))
+}
+
+export async function readStaffPerformanceReport(range: StaffStatisticsRange, signal: AbortSignal, fetchImpl: typeof fetch = fetch): Promise<StaffPerformanceReport> {
+  const jobs = await readStaffAssignments(range, signal, fetchImpl)
+  const start = Date.parse(range.from + "T00:00:00+07:00")
+  const end = Date.parse(range.to + "T00:00:00+07:00") + 86_400_000
+  const assignments = jobs.filter(job => job.scheduledAt !== null
+    && Date.parse(job.scheduledAt) >= start && Date.parse(job.scheduledAt) < end)
+    .map(({ assignmentId, status, scheduledAt, expectedEndAt, durationMinutes, checkInAt, checkOutAt }) =>
+      ({ assignmentId, status, scheduledAt, expectedEndAt, durationMinutes, checkInAt, checkOutAt }))
+  return { summary: summarizeStaffPerformance(assignments), assignments }
+}
+
+function csvCell(value: string): string {
+  const escaped = /^[=+\-@\t\r]/.test(value) ? "'" + value : value
+  return '"' + escaped.replaceAll('"', '""') + '"'
+}
+
+export function staffWorkReportCsv(assignments: StaffWorkReportAssignment[]): string {
+  const rows = [
+    ["Mã phân công", "Trạng thái", "Thời gian dự kiến", "Thời gian kết thúc dự kiến", "Số phút", "Giờ nhận việc", "Giờ hoàn thành"],
+    ...assignments.map(item => [
+      item.assignmentId, item.status, item.scheduledAt ?? "", item.expectedEndAt ?? "",
+      item.durationMinutes === null ? "" : String(item.durationMinutes),
+      item.checkInAt ?? "", item.checkOutAt ?? "",
+    ]),
+  ]
+  return "\uFEFF" + rows.map(row => row.map(csvCell).join(",")).join("\r\n")
 }
 
 /** Explicit, non-destructive messages for the two consistency failures. */

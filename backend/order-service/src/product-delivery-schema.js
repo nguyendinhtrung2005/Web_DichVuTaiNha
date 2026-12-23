@@ -1,8 +1,8 @@
-// Read-only readiness checker for proposal011. Never applies SQL or enables a feature.
+// Read-only readiness checker for the versioned Staff product-delivery migration.
 import {readFileSync} from 'node:fs';
 import {createHash} from 'node:crypto';
 import {HttpError} from '../../shared/http.js';
-export const productDeliverySqlSHA256='1920e5cad91de3f1a00f1e5930bc8a63cb7a58ced5283a05e8f3d8b7791b35af';
+export const productDeliverySqlSHA256='04077d7d719bb713e19f7c4884deee3ee19eb6c4f9a51d0820c5ed752e5d3e21';
 const invalid=()=>{throw new HttpError(503,'PRODUCT_DELIVERY_SCHEMA_UNPROVEN','Schema giao sản phẩm chưa được xác minh.')};
 const qname=x=>typeof x==='string'&&/^[a-z][a-z0-9_]*$/.test(x);
 export function canonicalDeliveryExpression(input){
@@ -64,7 +64,11 @@ export function evaluateProductDeliverySchema(snapshot,{migrationSql}){
  const expected=productDeliverySchemaModel(migrationSql),problems=[];
  const add=(code,object)=>problems.push({code,object});
  if(!snapshot||!['tables','columns','indexes','foreignKeys','checks'].every(k=>Array.isArray(snapshot[k])))return{state:'PARTIAL',problems:[{code:'METADATA_UNKNOWN'}],sqlWritesPerformed:false};
- if(!/^(?:9\.6\.0)(?:[-+].*)?$/.test(String(snapshot.serverVersion)))add('SERVER_VERSION_UNPROVEN','server');
+ // CHECK constraints are enforced by MySQL from 8.0.16. Reject older MySQL
+ // and non-MySQL servers instead of pinning the schema to one patch release.
+ const version=String(snapshot.serverVersion);
+ const mysql=/^(\d+)\.(\d+)\.(\d+)(?:[-+].*)?$/.exec(version);
+ if(!mysql||Number(mysql[1])!==8||Number(mysql[2])!==0||Number(mysql[3])<16)add('SERVER_VERSION_UNPROVEN','server');
  const names=expected.tables.map(x=>x.tableName),actual=snapshot.tables.filter(x=>names.includes(x.tableName));
  if(!actual.length){if(snapshot.columns.length||snapshot.indexes.length||snapshot.foreignKeys.length||snapshot.checks.length)add('ORPHAN_METADATA','schema');return{state:problems.length?'PARTIAL':'NOT_APPLIED',problems,sqlWritesPerformed:false}}
  if(actual.length!==3)add('TABLE_SET_PARTIAL','schema');
@@ -89,7 +93,7 @@ export function evaluateProductDeliverySchema(snapshot,{migrationSql}){
  if(snapshot.checks.length!==expected.checks.length)add('CHECK_SET_MISMATCH','schema');
  return{state:problems.length?'PARTIAL':'APPLIED',problems,sqlWritesPerformed:false,approvalRequired:true};
 }
-export async function inspectProductDeliverySchema(pool,{migrationSql=readFileSync(new URL('../../../databases/proposals/011_product_staff_delivery.PROPOSAL.sql',import.meta.url),'utf8')}={}){
+export async function inspectProductDeliverySchema(pool,{migrationSql=readFileSync(new URL('../migrations/011_product_staff_delivery.sql',import.meta.url),'utf8')}={}){
  const model=productDeliverySchemaModel(migrationSql),names=model.tables.map(x=>x.tableName),marks=names.map(()=>'?').join(',');
  const [[version]]=await pool.execute('SELECT VERSION() AS version');
  const [tables]=await pool.execute('SELECT TABLE_NAME AS tableName,ENGINE AS engine,TABLE_COLLATION AS tableCollation FROM information_schema.TABLES WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME IN ('+marks+')',names);

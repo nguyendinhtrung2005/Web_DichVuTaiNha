@@ -131,6 +131,45 @@ export class MysqlStaffRepository {
     })
   }
 
+  /** Read only the current employee's profile fields allowed by the Staff profile contract. */
+  async findStaffProfileByEmployeeId(employeeId) {
+    return this.connection(async connection => {
+      const [rows] = await connection.execute(`SELECT e.id AS employeeId, e.user_id AS userId, e.branch_id AS branchId,
+        e.status AS employeeStatus, e.verification_status AS verificationStatus,
+        e.experience_years AS experienceYears, e.response_rate AS responseRate,
+        u.full_name AS fullName, u.phone, u.role AS userRole, u.status AS userStatus,
+        b.name AS branchName, b.address_text AS branchAddress, b.service_area AS serviceArea, b.status AS branchStatus
+        FROM employees e
+        JOIN users u ON u.id = e.user_id
+        LEFT JOIN branches b ON b.id = e.branch_id
+        WHERE e.id = ? LIMIT 1`, [employeeId])
+      const row = rows[0]
+      if (!row) return null
+
+      const [skillRows] = await connection.execute(`SELECT s.name, es.level
+        FROM employee_skills es JOIN skills s ON s.id = es.skill_id
+        WHERE es.employee_id = ? ORDER BY s.name, s.id LIMIT 101`, [employeeId])
+      const [certificateRows] = await connection.execute(`SELECT s.name AS skillName, c.issued_at AS issuedAt,
+        c.expires_at AS expiresAt, c.verification_status AS verificationStatus
+        FROM certificates c JOIN skills s ON s.id = c.skill_id
+        WHERE c.employee_id = ? ORDER BY c.issued_at DESC, c.id DESC LIMIT 101`, [employeeId])
+
+      return {
+        ...row,
+        employeeId: String(row.employeeId),
+        userId: String(row.userId),
+        branchId: String(row.branchId),
+        skills: skillRows.map(skill => ({ name: skill.name, level: skill.level })),
+        certificates: certificateRows.map(certificate => ({
+          skillName: certificate.skillName,
+          issuedAt: certificate.issuedAt,
+          expiresAt: certificate.expiresAt,
+          verificationStatus: certificate.verificationStatus,
+        })),
+      }
+    })
+  }
+
   /** Read-only branch record; service_area is returned exactly as stored. */
   async findBranch(branchId) {
     return this.connection(async connection => {

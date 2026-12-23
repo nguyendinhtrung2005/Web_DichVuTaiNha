@@ -42,6 +42,8 @@ test('service DTO uses explicit taxonomy metadata and preserves legacy category 
   assert.equal(result.items[0].pricingMode, 'survey');
   assert.deepEqual(result.items[0].scope, ['Phòng trọ']);
   assert.ok(calls.some(({ sql, values }) => sql.includes('JSON_EXTRACT(s.customer_config') && values.includes('ve-sinh') && values.includes('phong-tro')));
+  assert.ok(calls.some(({ sql }) => sql.includes("JSON_EXTRACT(s.customer_config, '$.group[0]')")
+    && sql.includes("'Vệ sinh phòng trọ'")));
 });
 
 test('legacy catalog can list services before optional metadata migration without rewriting ids', async () => {
@@ -239,6 +241,40 @@ test('service metadata accepts bounded fractional quantities and rejects mislead
   ]) {
     await assert.rejects(createCatalogRepository(servicePool({ ...valid, ...patch })).list({ page: 1, limit: 10 }),
       (error) => error.status === 503 && error.code === 'INVALID_CATALOG_DATA');
+  }
+});
+
+test('service metadata accepts legacy optional fields and derives taxonomy from an empty group', async () => {
+  const legacy = {
+    version: 1,
+    group: [],
+    image_url: 'https://images.unsplash.com/example.jpg',
+    highlights: ['Vệ sinh chuyên nghiệp', 'Đội ngũ nhân viên giàu kinh nghiệm'],
+    min_quantity: 1,
+    max_quantity: 10,
+  };
+  const [service] = (await createCatalogRepository(servicePool(legacy)).list({ page: 1, limit: 10 })).items;
+  assert.equal(service.group, 've-sinh');
+  assert.equal(service.image, 'https://images.unsplash.com/example.jpg');
+  assert.equal(service.minQuantity, 1);
+  assert.equal(service.minimumQuantityKnown, true);
+
+  await assert.rejects(createCatalogRepository(servicePool({ ...legacy, group: ['ve-sinh', 'cham-soc'] })).list({ page: 1, limit: 10 }),
+    (error) => error.status === 503 && error.code === 'INVALID_CATALOG_DATA');
+});
+
+test('service metadata maps seed group labels to canonical taxonomy', async () => {
+  const labels = [
+    ['Vệ sinh nhà ở', 've-sinh'],
+    ['Tổng vệ sinh chuyên sâu', 've-sinh'],
+    ['Vệ sinh phòng trọ', 've-sinh'],
+    ['Khử khuẩn & Môi trường', 've-sinh'],
+    ['Chăm sóc', 'cham-soc'],
+    ['Bảo dưỡng thiết bị', 'bao-duong'],
+  ];
+  for (const [label, group] of labels) {
+    const [service] = (await createCatalogRepository(servicePool({ version: 1, group: [label] })).list({ page: 1, limit: 10 })).items;
+    assert.equal(service.group, group);
   }
 });
 

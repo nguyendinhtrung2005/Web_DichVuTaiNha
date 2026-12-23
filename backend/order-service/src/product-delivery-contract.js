@@ -30,10 +30,10 @@ function verified(e){
 function reason(value){if(typeof value!=='string'||value.trim().length<3||value.length>500||/[\u0000-\u001f\u007f]/.test(value))fail(400,'INVALID_PRODUCT_DELIVERY_REASON');return value.trim()}
 function decision(c,a,input,action,status,expectedRevision,paymentReceiptId=null){return Object.freeze({operationId:operationId(input.operationId),productOrderId:c.order.id,assignmentId:c.assignment?.id??null,employeeId:c.assignment?.employee_id??c.employee?.id??null,actorUserId:a.id,actorRole:a.role,action,status,expectedRevision,resultRevision:expectedRevision+1,paymentReceiptId})}
 export function planProductDeliveryAssignment(c,input){
- const a=actor(c,['ADMIN']);exactBody(input,['operationId','employeeId','expectedFulfillmentRevision','reason']);orderReady(c);
+ const a=actor(c,['ADMIN','EMPLOYEE','STAFF']);exactBody(input,['operationId','employeeId','expectedFulfillmentRevision','reason']);orderReady(c);
  if(!Number.isSafeInteger(input.expectedFulfillmentRevision)||input.expectedFulfillmentRevision<1)fail(400,'INVALID_PRODUCT_DELIVERY_REVISION');
  if(input.expectedFulfillmentRevision!==storedRevision(c.fulfillment.revision))fail(409,'PRODUCT_FULFILLMENT_STALE_VERSION');
- const e=verified(c.employee);if(input.employeeId!==e.id)fail(422,'DELIVERY_EMPLOYEE_UNAVAILABLE');
+ const e=verified(c.employee);if(input.employeeId!==e.id)fail(422,'DELIVERY_EMPLOYEE_UNAVAILABLE');if(a.role!=='ADMIN'&&e.userId!==a.id)fail(403,'PRODUCT_DELIVERY_FORBIDDEN');
  if(c.assignment!=null)fail(409,'PRODUCT_DELIVERY_ALREADY_ASSIGNED');
  return Object.freeze({...decision(c,a,input,'ASSIGN','ASSIGNED',0),reason:reason(input.reason)});
 }
@@ -59,7 +59,7 @@ export function planProductDeliveryVoid(c,input){
  return Object.freeze({...decision(c,a,input,'VOID',x.status,storedRevision(x.revision)),reason:why,voidRequired:true});
 }
 export function requireProductDeliveryDone(c,receiptId){
- actor(c,['ADMIN']);const mode=productDeliveryMode({schemaState:c.schemaState,policy:c.policy,orderId:c.order?.id});if(!mode.required)return mode;
+ actor(c,['ADMIN','CUSTOMER']);if(c.actor.role==='CUSTOMER'&&String(c.actor.id)!==String(c.order?.customer_id))fail(403,'PRODUCT_DELIVERY_FORBIDDEN');const mode=productDeliveryMode({schemaState:c.schemaState,policy:c.policy,orderId:c.order?.id});if(!mode.required)return mode;
  const x=c.assignment,r=c.deliveryReceipt;if(!record(x)||String(x.product_order_id)!==c.order.id||x.status!=='DONE'||x.voided_at!=null||x.delivered_at==null)fail(409,'PRODUCT_DELIVERY_NOT_DONE');
  let data;try{data=typeof r?.result_json==='string'?JSON.parse(r.result_json):r?.result_json}catch{fail(503,'PRODUCT_DELIVERY_EVIDENCE_INVALID')}
  const hash=Buffer.isBuffer(r?.request_hash)?r.request_hash.toString('hex'):r?.request_hash;

@@ -22,23 +22,25 @@ function receiptForDelivery(p){
  if(p.value.status!=='PAID'||p.value.receivedVnd!==p.value.amountVnd||p.confirmations.length!==1)paymentGuard();
  const r=p.confirmations[0],method=p.value.method,online=method==='VNPAY';
  if(!record(r)||!/^[a-f0-9]{32}$/.test(r.id??'')||r.intent_id!==p.value.id||r.method!==method||r.environment!==p.value.environment||String(r.amount_vnd)!==p.value.amountVnd||!utc(r.confirmed_at)||typeof r.reference!=='string'||!r.reference.trim()||r.reference.length>100||!/^[a-f0-9]{64}$/.test(r.evidence_hash??''))paymentGuard();
- if(online){
+ const staffManual=online&&r.attempt_id===null;
+ if(online&&!staffManual){
   const a=p.attempts.find(a=>a.id===r.attempt_id);
   if(r.actor_user_id!==null||!a||a.intent_id!==p.value.id||a.status!=='SUCCEEDED'||String(a.amount_vnd)!==p.value.amountVnd||a.currency!=='VND'||a.response_code!=='00'||a.transaction_status!=='00'||!/^[a-f0-9]{64}$/.test(a.callback_digest??'')||typeof a.provider_reference!=='string'||!a.provider_reference||r.reference!==a.provider_reference||p.attempts.some(x=>x.id!==a.id&&['PENDING','EXPIRED','REVIEW_REQUIRED'].includes(x.status)))paymentGuard();
- }else if(!positiveId(String(r.actor_user_id))||r.attempt_id!==null||!r.operation_id||p.attempts.length)paymentGuard();
- if(!online){try{const normalized=confirmationInput({operationId:r.operation_id,amountVnd:String(r.amount_vnd),reference:r.reference,received:true});if(normalized.reference!==r.reference)paymentGuard()}catch{paymentGuard()}}
- const event=online?'PROVIDER_RECEIPT_CONFIRMED':'MANUAL_RECEIPT_CONFIRMED';
- const matching=p.audit.some(a=>{let d;try{d=typeof a.detail==='string'?JSON.parse(a.detail):a.detail}catch{return false}return a.event_type===event&&a.intent_id===p.value.id&&String(a.actor_user_id)===String(r.actor_user_id)&&record(d)&&d.receiptId===r.id&&String(d.amountVnd)===p.value.amountVnd&&(online?d.attemptId===r.attempt_id:d.method===method)});
+ }else if(!positiveId(String(r.actor_user_id))||r.attempt_id!==null||!r.operation_id||!staffManual&&p.attempts.length)paymentGuard();
+ if(!online||staffManual){try{const normalized=confirmationInput({operationId:r.operation_id,amountVnd:String(r.amount_vnd),reference:r.reference,received:true});if(normalized.reference!==r.reference)paymentGuard()}catch{paymentGuard()}}
+ const event=online&&!staffManual?'PROVIDER_RECEIPT_CONFIRMED':'MANUAL_RECEIPT_CONFIRMED';
+ const matching=p.audit.some(a=>{let d;try{d=typeof a.detail==='string'?JSON.parse(a.detail):a.detail}catch{return false}return a.event_type===event&&a.intent_id===p.value.id&&String(a.actor_user_id)===String(r.actor_user_id)&&record(d)&&d.receiptId===r.id&&String(d.amountVnd)===p.value.amountVnd&&(online&&!staffManual?d.attemptId===r.attempt_id:d.method===method)});
  if(!matching)paymentGuard();return r.id;
 }
 /** Only a transaction coordinator may use this decision after receipt replay/locks/schema checks. */
 export function planProductFulfillment(context,body,{enabled=false}={}){
- if(!record(context?.actor)||context.actor.role!=='ADMIN'||context.actor.status!=='ACTIVE'||!positiveId(context.actor.id))fail(403,'PRODUCT_FULFILLMENT_FORBIDDEN');
+ if(!record(context?.actor)||!['ADMIN','CUSTOMER'].includes(context.actor.role)||context.actor.status!=='ACTIVE'||!positiveId(context.actor.id))fail(403,'PRODUCT_FULFILLMENT_FORBIDDEN');
  if(!enabled)fail(409,'PRODUCT_FULFILLMENT_POLICY_REQUIRED');
  exactBody(body,['operationId','expectedRevision','reason','status']);const op=operationId(body.operationId);
  if(!['COMPLETED','CANCELLED'].includes(body.status)||!Number.isSafeInteger(body.expectedRevision)||body.expectedRevision<1||typeof body.reason!=='string'||body.reason.trim().length<3||body.reason.length>500)fail(400,'INVALID_PRODUCT_FULFILLMENT_COMMAND');
  const o=context.order,f=context.fulfillment;
  if(!record(o)||!positiveId(o.id)||!positiveId(o.customer_id))fail(503,'PRODUCT_ORDER_DATA_INVALID');
+ if(context.actor.role==='CUSTOMER'&&(body.status!=='COMPLETED'||String(context.actor.id)!==String(o.customer_id)))fail(403,'PRODUCT_FULFILLMENT_FORBIDDEN');
  if(!record(f))fail(409,'PRODUCT_FULFILLMENT_POLICY_REQUIRED'); // Never infer a legacy projection.
  if(String(f.product_order_id)!==o.id||!Number.isSafeInteger(f.revision)||f.revision<1)fail(503,'PRODUCT_FULFILLMENT_DATA_INVALID');
  if(o.status!=='PENDING')fail(409,'PRODUCT_ORDER_NOT_READY');

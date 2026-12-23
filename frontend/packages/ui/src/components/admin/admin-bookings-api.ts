@@ -95,8 +95,15 @@ function mapOrder(order: AdminServiceOrder): BookingRecord {
     cancelled: "CANCELLED",
   }
   const status = statuses[order.status]
-  const decisionState = DECISION_STATES.find((state) => state === order.decisionState) ?? (order.decisionState ? undefined : "LEGACY")
-  if (!status || !decisionState) {
+  // Older bookings retain decision values from before the current contract.
+  const legacyDecisionAliases: Record<string, BookingDecisionState> = {
+    AUTO_ASSIGNED: "AUTO_CONFIRMED",
+    PENDING_REVIEW: "NEEDS_DISPATCH",
+  }
+  const rawDecisionState = order.decisionState
+  const normalizedDecisionState = legacyDecisionAliases[rawDecisionState] ?? rawDecisionState
+  const decisionState = DECISION_STATES.find((state) => state === normalizedDecisionState) ?? "LEGACY"
+  if (!status) {
     throw new BookingApiError("API trả về trạng thái đơn dịch vụ không hợp lệ.", 502, "INVALID_ORDER_STATUS")
   }
   const scheduledEnd = order.durationMinutes === null

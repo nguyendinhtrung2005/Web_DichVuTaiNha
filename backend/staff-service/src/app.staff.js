@@ -4,7 +4,7 @@ import { randomUUID } from 'node:crypto'
 import { HttpError } from './errors.js'
 import { availabilityQuery, incomeQuery, listQuery, notificationQuery, positiveId, transitionInput } from './validation.js'
 
-export function createApp({ service, notificationService, areaService, incomeService, authenticate, repository, corsOrigins = ['http://localhost:3002'], logger = () => {}, statusUpdatesConfigured = false }) {
+export function createApp({ service, notificationService, areaService, incomeService, profileService, authenticate, repository, corsOrigins = ['http://localhost:3002'], logger = () => {}, statusUpdatesConfigured = false }) {
   const app = express()
   app.disable('x-powered-by')
   app.set('query parser', 'simple')
@@ -43,6 +43,10 @@ export function createApp({ service, notificationService, areaService, incomeSer
   router.patch('/notifications/read-all', async (req, res) => res.json(await notificationService.markAllRead(req.actor)))
   router.patch('/notifications/:notificationId/read', async (req, res) => res.json(await notificationService.markRead(req.actor, positiveId(req.params.notificationId))))
   router.get('/branch', async (req, res) => res.json(await areaService.branch(req.actor)))
+  router.get('/profile', async (req, res) => {
+    if (Object.keys(req.query).length || req.body !== undefined) throw new HttpError(400, 'VALIDATION_ERROR', 'Yêu cầu hồ sơ không nhận tham số hoặc nội dung.')
+    res.json(await profileService.profile(req.actor))
+  })
   router.get('/availability', async (req, res) => res.json(await areaService.availability(req.actor, availabilityQuery(req.query))))
   router.get('/income/estimate', async (req, res) => res.json(await incomeService.estimate(req.actor, incomeQuery(req.query))))
   router.patch('/jobs/:assignmentId/status', async (req, res) => {

@@ -13,13 +13,14 @@ export function deliveryTransitionInput(body){
  if(!['ACCEPTED','IN_PROGRESS','DONE'].includes(body.status))fail(400,'INVALID_PRODUCT_DELIVERY_TRANSITION');
  return{operationId:operationId(body.operationId),expectedRevision:revision(body.expectedRevision),status:body.status};
 }
+export function deliveryClaimInput(body){exactBody(body,['operationId','expectedFulfillmentRevision','reason']);if(typeof body.reason!=='string'||body.reason.trim().length<3||body.reason.length>500)fail(400,'INVALID_PRODUCT_DELIVERY_REASON');return{operationId:operationId(body.operationId),expectedFulfillmentRevision:revision(body.expectedFulfillmentRevision),reason:body.reason.trim()};}
 export function deliveryListInput(url){
  const allowed=['page','limit','status'];for(const key of url.searchParams.keys())if(!allowed.includes(key)||url.searchParams.getAll(key).length!==1)fail(400,'INVALID_PRODUCT_DELIVERY_FILTER');
  const integer=(name,value,max)=>{const raw=url.searchParams.get(name);if(raw===null)return value;if(!/^[1-9]\d*$/.test(raw)||!Number.isSafeInteger(Number(raw))||Number(raw)>max)fail(400,'INVALID_PRODUCT_DELIVERY_FILTER');return Number(raw)};
  const status=url.searchParams.get('status');if(status!==null&&!['ASSIGNED','ACCEPTED','IN_PROGRESS','DONE'].includes(status))fail(400,'INVALID_PRODUCT_DELIVERY_FILTER');
  return{page:integer('page',1,10000),limit:integer('limit',20,100),...(status?{status}:{})};
 }
-export function createProductDeliveryRoutes(repository){
+export function createProductDeliveryRoutes(repository,request){
  if(!repository)throw Error('PRODUCT_DELIVERY_REPOSITORY_REQUIRED');
  const staff={auth:'native-staff',origins:['staff']};
  return[
@@ -30,6 +31,8 @@ export function createProductDeliveryRoutes(repository){
   }},
   {method:'GET',path:'/api/v1/admin/product-orders/:id/delivery-operations/:operationId',auth:'admin',handler:async({params,principal})=>reply(await repository.inspectAdmin(id(params.id),id(principal.sub),operationId(params.operationId)))},
   {method:'POST',path:'/api/v1/admin/product-orders/:id/delivery-assignments',auth:'admin',handler:async({params,principal,body})=>reply(await repository.assign(id(params.id),id(principal.sub),deliveryAssignmentInput(body)))},
+  {method:'POST',path:'/api/v1/staff/me/product-deliveries/:id/claim',...staff,handler:async({params,principal,body})=>reply(await repository.claim(id(params.id),id(principal.sub),deliveryClaimInput(body)))},
+  {method:'POST',path:'/api/v1/staff/me/product-deliveries/:id/payment',...staff,handler:async({params,principal,body})=>{exactBody(body,['operationId','amountVnd','reference','received']);const job=await repository.readStaff(id(params.id),id(principal.sub));if(!['IN_PROGRESS','DONE'].includes(job.status))fail(409,'PAYMENT_CONFIRMATION_STAGE_INVALID');await request('payment','/internal/v1/payment-ledger/product-orders/'+encodeURIComponent(job.productOrderId)+'/staff-confirm',{method:'POST',body:{actorUserId:id(principal.sub),confirmation:body}});return reply(await repository.readStaff(id(params.id),id(principal.sub)));}},
   {method:'GET',path:'/api/v1/staff/me/product-deliveries',...staff,handler:async({url,principal})=>reply(await repository.listStaff(id(principal.sub),deliveryListInput(url)))},
   {method:'GET',path:'/api/v1/staff/me/product-deliveries/:id',...staff,handler:async({params,principal})=>reply(await repository.readStaff(id(params.id),id(principal.sub)))},
   {method:'PATCH',path:'/api/v1/staff/me/product-deliveries/:id/status',...staff,handler:async({params,principal,body})=>reply(await repository.transition(id(params.id),id(principal.sub),deliveryTransitionInput(body)))},

@@ -1,8 +1,9 @@
 import {validProductDeliveryJob,validProductDeliveryAck,validProductDeliveryPage,deliveryAckMatches} from './product-delivery-validation.mjs'
 export type ProductDeliveryStatus='ASSIGNED'|'ACCEPTED'|'IN_PROGRESS'|'DONE'
-export interface ProductDeliveryJob {id:string;productOrderId:string;status:ProductDeliveryStatus;revision:number;assignedAt:string;acceptedAt:string|null;startedAt:string|null;deliveredAt:string|null;voided:boolean;contact?:{name:string;phone:string;address:string;region?:string}}
+export interface ProductDeliveryJob {id:string;productOrderId:string;status:ProductDeliveryStatus;revision:number;assignedAt:string;acceptedAt:string|null;startedAt:string|null;deliveredAt:string|null;voided:boolean;canManage?:boolean;assignedEmployeeName?:string;contact?:{name:string;phone:string;address:string;region?:string};payment?:{method:'CASH'|'BANK_TRANSFER'|'VNPAY';status:'UNPAID'|'PENDING'|'PAID'|'REVIEW_REQUIRED'|'CANCELLED';amountVnd:string}}
 export interface ProductDeliveryAck {operationId:string;state:'COMMITTED';productOrderId:string;assignmentId:string;status:ProductDeliveryStatus;revision:number;replayed:boolean}
-export interface ProductDeliveryPage {items:ProductDeliveryJob[];total:number;page:number;limit:number}
+export interface ProductDeliveryAvailable {productOrderId:string;createdAt:string;fulfillmentRevision:number}
+export interface ProductDeliveryPage {items:ProductDeliveryJob[];available:ProductDeliveryAvailable[];total:number;page:number;limit:number}
 export interface ProductDeliveryTransition {operationId:string;expectedRevision:number;status:Exclude<ProductDeliveryStatus,'ASSIGNED'>}
 export interface ProductDeliveryAssignment {operationId:string;employeeId:string;expectedFulfillmentRevision:number;reason:string}
 export const productStaffDeliveryLabels:Record<ProductDeliveryStatus,string>={ASSIGNED:'Đã phân công',ACCEPTED:'Đã nhận giao hàng',IN_PROGRESS:'Đang giao hàng',DONE:'Đã giao cho người nhận'}

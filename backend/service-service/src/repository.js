@@ -8,6 +8,27 @@ function badCatalog() {
   return new HttpError(503, 'INVALID_CATALOG_DATA', 'Dữ liệu danh mục chưa hợp lệ.');
 }
 
+const groupLabels = new Map([
+  ['Vệ sinh nhà ở', 've-sinh'],
+  ['Tổng vệ sinh chuyên sâu', 've-sinh'],
+  ['Vệ sinh phòng trọ', 've-sinh'],
+  ['Khử khuẩn & Môi trường', 've-sinh'],
+  ['Chăm sóc', 'cham-soc'],
+  ['Bảo dưỡng thiết bị', 'bao-duong'],
+]);
+
+function normalizeGroup(value) {
+  if (Array.isArray(value)) {
+    if (value.length === 0) return undefined;
+    if (value.length !== 1 || typeof value[0] !== 'string') throw badCatalog();
+    value = value[0];
+  }
+  if (typeof value !== 'string') throw badCatalog();
+  const normalized = groups.has(value) ? value : groupLabels.get(value);
+  if (!normalized) throw badCatalog();
+  return normalized;
+}
+
 async function acquireStockLock(connection, operationKey, state) {
   state.uncertain = true;
   const [rows] = await connection.execute("SELECT GET_LOCK(SHA2(CONCAT(DATABASE(), ':catalog-stock:', ?), 256), 3) AS acquired", [operationKey]);
@@ -35,8 +56,10 @@ function parseConfig(raw) {
   if (typeof raw === 'string') {
     try { value = JSON.parse(raw); } catch { throw badCatalog(); }
   }
-  if (!value || typeof value !== 'object' || Array.isArray(value) || value.version !== 1
-    || !groups.has(value.group)) throw badCatalog();
+  if (!value || typeof value !== 'object' || Array.isArray(value) || value.version !== 1) throw badCatalog();
+  if (value.group !== undefined) value = { ...value, group: normalizeGroup(value.group) };
+  if (value.image === undefined && value.image_url !== undefined) value = { ...value, image: value.image_url };
+  if (value.minQuantity === undefined && value.min_quantity !== undefined) value = { ...value, minQuantity: value.min_quantity };
   for (const field of ['cleaningType', 'pricingMode', 'minQuantity', 'defaultQuantity', 'baseMinutes', 'quantityLabel']) {
     if (Object.hasOwn(value, field) && value[field] === null) throw badCatalog();
   }
@@ -226,8 +249,15 @@ export function createRepository(pool, options = {}) {
     },
     async list({ q = '', category, group, cleaningType, page, limit }) {
       const hasConfig = await supportsCustomerConfig();
+      const groupValue = `CASE JSON_TYPE(JSON_EXTRACT(s.customer_config, '$.group'))`
+        + ` WHEN 'ARRAY' THEN JSON_UNQUOTE(JSON_EXTRACT(s.customer_config, '$.group[0]'))`
+        + ` ELSE JSON_UNQUOTE(JSON_EXTRACT(s.customer_config, '$.group')) END`;
       const groupExpression = hasConfig
-        ? `COALESCE(NULLIF(JSON_UNQUOTE(JSON_EXTRACT(s.customer_config, '$.group')), 'null'), ${legacyGroupSql})`
+        ? `COALESCE(CASE ${groupValue}`
+          + ` WHEN 've-sinh' THEN 've-sinh' WHEN 'cham-soc' THEN 'cham-soc' WHEN 'bao-duong' THEN 'bao-duong'`
+          + ` WHEN 'Vệ sinh nhà ở' THEN 've-sinh' WHEN 'Tổng vệ sinh chuyên sâu' THEN 've-sinh'`
+          + ` WHEN 'Vệ sinh phòng trọ' THEN 've-sinh' WHEN 'Khử khuẩn & Môi trường' THEN 've-sinh'`
+          + ` WHEN 'Chăm sóc' THEN 'cham-soc' WHEN 'Bảo dưỡng thiết bị' THEN 'bao-duong' ELSE NULL END, ${legacyGroupSql})`
         : legacyGroupSql;
       const cleaningExpression = hasConfig
         ? `COALESCE(NULLIF(JSON_UNQUOTE(JSON_EXTRACT(s.customer_config, '$.cleaningType')), 'null'), ${legacyCleaningTypeSql})`

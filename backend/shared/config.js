@@ -25,6 +25,7 @@ export function createConfig(env = process.env, { generateLocalSecrets = false }
     origin, origins, allowedOrigins, tokens, production, paymentLedgerEnabled: !production && env.PAYMENT_V2_ENABLED === 'true', staffingV1Enabled: !production && env.STAFFING_V1_ENABLED === 'true',
     productFulfillmentEnabled: !production && env.PRODUCT_FULFILLMENT_ENABLED === 'true' && env.PAYMENT_V2_ENABLED === 'true',
     productFulfillmentHoldAfterPrepare: !production && env.PRODUCT_FULFILLMENT_HOLD_AFTER_PREPARE === 'true',
+    productDeliveryEnabled: !production && env.PRODUCT_DELIVERY_011_ENABLED === 'true' && env.PRODUCT_DELIVERY_011_POLICY_APPROVED === 'true',
     serviceCancellationEnabled: !production && env.STAFFING_V1_ENABLED === 'true' && env.SERVICE_CANCELLATION_V1_ENABLED === 'true',
     staffingRescheduleEnabled: !production && env.STAFFING_V1_ENABLED === 'true' && env.STAFFING_RESCHEDULE_ENABLED === 'true',
     urls: Object.fromEntries(serviceNames.map((name) => [name, env[name.toUpperCase() + '_URL'] || 'http://127.0.0.1:' + (env[name.toUpperCase() + '_PORT'] || defaultPorts[name])])),
