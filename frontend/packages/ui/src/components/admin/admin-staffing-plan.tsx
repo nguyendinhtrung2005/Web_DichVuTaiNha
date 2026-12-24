@@ -35,7 +35,7 @@ export function AdminStaffingPlanCard({ order, onSaved, onLocked }: { order: Adm
     void Promise.all([getAdminStaffingPlan(order.id, controller.signal), getAdminServiceOrderOptions(order.id, controller.signal)])
       .then(([nextPlan, nextOptions]) => {
         if (controller.signal.aborted) return
-        setPlan(nextPlan); setOptions(nextOptions); onLocked(Boolean(nextPlan.snapshot))
+        setPlan(nextPlan); setOptions(nextOptions); onLocked(Boolean(nextPlan.snapshot)); if (!nextPlan.snapshot) setCount(String(nextPlan.minimumStaffCount))
         if (nextPlan.snapshot) { pendingInput.current = null; setPending(false); setConfirm(false) }
       }).catch((failure: unknown) => {
         if (!controller.signal.aborted) setError(failure instanceof Error ? failure.message : "Chưa thể tải kế hoạch phân công.")
@@ -44,7 +44,8 @@ export function AdminStaffingPlanCard({ order, onSaved, onLocked }: { order: Adm
   }, [order.id, reload, onLocked])
 
   const choices = options.employees.filter(e => e.branchId === order.branchId)
-  const draftError = staffingDraftError(count, selected, reason, choices, order.branchId)
+  const minimumStaffCount = plan?.minimumStaffCount ?? 1
+  const draftError = staffingDraftError(count, selected, reason, choices, order.branchId, minimumStaffCount)
   const canCreate = Boolean(plan && !plan.snapshot && !hasLegacyAssignments && ["pending", "confirmed"].includes(order.status))
   const submit = async () => {
     if (inFlight.current || (!pendingInput.current && (!canCreate || draftError))) return
@@ -70,9 +71,9 @@ export function AdminStaffingPlanCard({ order, onSaved, onLocked }: { order: Adm
     {!loading && plan?.snapshot && <div className="space-y-2"><p className="m-0 text-sm font-medium">Đã chốt {plan.requiredStaffCount} nhân viên</p><ul className="m-0 list-inside list-disc space-y-2 p-0 text-sm">{plan.snapshot.employeeIds.map(id => <li key={id}>{options.employees.find(e => e.id === id)?.name || `Nhân viên #${id}`}</li>)}</ul><p className="m-0 text-sm text-muted-foreground">Số nhân viên bắt buộc được giữ nguyên. Thay người hoặc đổi lịch chỉ thực hiện trước khi công việc bắt đầu và khi không còn thao tác chờ đối soát.</p><AdminStaffingReplacement order={order} plan={plan} options={options} onSaved={() => { setMessage("Đã thay nhân viên. Người mới cần tiếp nhận trước khi bắt đầu."); setReload(v => v + 1); onSaved() }} /><AdminStaffingReschedule order={order} plan={plan} onSaved={() => { setMessage("Đã cập nhật lịch. Toàn bộ nhân viên cần tiếp nhận lại lịch mới."); setReload(v => v + 1); onSaved() }} /></div>}
     {!loading && plan && !plan.snapshot && !canCreate && <p className="m-0 text-sm text-muted-foreground">Đơn đã có phân công hoặc không còn ở trạng thái cho phép chốt đội. Không tự tạo lại kế hoạch cho đơn cũ.</p>}
     {!loading && canCreate && <>
-      <p className="m-0 text-sm text-muted-foreground">Chọn số người và đúng từng nhân viên cho lịch đã lưu của đơn. Hệ thống kiểm tra lại trước khi chốt.</p>
+      <p className="m-0 text-sm text-muted-foreground">Dịch vụ yêu cầu tối thiểu {minimumStaffCount} nhân viên. Chọn ít nhất số này; hệ thống kiểm tra kỹ năng, chi nhánh và lịch rảnh của cả đội trước khi chốt.</p>
       <fieldset disabled={busy || pending || Boolean(error)} className="m-0 min-w-0 space-y-4 border-0 p-0">
-        <Field label="Số nhân viên bắt buộc"><Input type="number" min={1} max={20} inputMode="numeric" value={count} onChange={e => { setCount(e.target.value); setConfirm(false) }} /></Field>
+        <Field label="Số nhân viên phân công"><Input type="number" min={minimumStaffCount} max={20} inputMode="numeric" value={count} onChange={e => { setCount(e.target.value); setConfirm(false) }} /></Field>
         <fieldset className="min-w-0 space-y-2 rounded-xl border border-border p-4"><legend className="px-1 text-sm font-medium">Nhân viên · đã chọn {selected.length}/{count || "—"}</legend>
           {choices.length ? choices.map(e => <label key={e.id} className="flex min-h-11 min-w-0 items-center gap-3 text-sm"><input type="checkbox" className="size-4 shrink-0 accent-primary" checked={selected.includes(e.id)} disabled={!e.available} onChange={event => { setSelected(ids => event.target.checked ? [...ids, e.id] : ids.filter(id => id !== e.id)); setConfirm(false) }} /><span className="min-w-0 break-words">{e.name}{!e.available && " — không khả dụng"}</span></label>) : <p className="m-0 text-sm text-muted-foreground">Chưa có nhân viên phù hợp trong chi nhánh.</p>}
         </fieldset>

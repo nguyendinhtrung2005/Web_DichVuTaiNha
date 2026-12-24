@@ -84,7 +84,7 @@ export function decideAdminServiceOrder(id: string, action: AdminBookingAction) 
 }
 
 export type AdminStaffingInput = { requiredStaffCount: number; employeeIds: string[]; operationId: string; reason: string }
-export type AdminStaffingPlan = { bookingId: string; requiredStaffCount: number | null; capabilities?: { reschedule: boolean }; snapshot: null | { version: "STAFFING_V1"; planId: string; requiredStaffCount: number; employeeIds: string[]; assignmentIds: string[] } }
+export type AdminStaffingPlan = { bookingId: string; requiredStaffCount: number | null; minimumStaffCount: number; capabilities?: { reschedule: boolean }; snapshot: null | { version: "STAFFING_V1"; planId: string; requiredStaffCount: number; employeeIds: string[]; assignmentIds: string[] } }
 
 export function parseAdminStaffingPlan(value: unknown, bookingId: string): AdminStaffingPlan {
   const object = (v: unknown): v is Record<string, unknown> => v !== null && typeof v === "object" && !Array.isArray(v)
@@ -93,13 +93,16 @@ export function parseAdminStaffingPlan(value: unknown, bookingId: string): Admin
   if (!object(value) || value.bookingId !== bookingId) return invalid()
   if (value.capabilities !== undefined && (!object(value.capabilities) || typeof value.capabilities.reschedule !== "boolean")) return invalid()
   const capabilities = value.capabilities === undefined ? {} : { capabilities: { reschedule: (value.capabilities as { reschedule: boolean }).reschedule } }
-  if (value.snapshot === null && value.requiredStaffCount === null) return { bookingId, requiredStaffCount: null, snapshot: null, ...capabilities }
+  const minimumStaffCount=value.minimumStaffCount===undefined?1:value.minimumStaffCount
+  if (!Number.isSafeInteger(minimumStaffCount)||typeof minimumStaffCount!=="number"||minimumStaffCount<1||minimumStaffCount>20) return invalid()
+  if (value.snapshot === null && (value.requiredStaffCount === null || Number.isSafeInteger(value.requiredStaffCount)&&typeof value.requiredStaffCount==="number"&&value.requiredStaffCount>=1&&value.requiredStaffCount<=20)) return { bookingId, requiredStaffCount: value.requiredStaffCount as number|null, minimumStaffCount, snapshot: null, ...capabilities }
   const s = value.snapshot, count = value.requiredStaffCount
   if (!Number.isSafeInteger(count) || typeof count !== "number" || count < 1 || count > 20 || !object(s)
     || s.version !== "STAFFING_V1" || s.requiredStaffCount !== count || typeof s.planId !== "string" || !/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i.test(s.planId)
     || !Array.isArray(s.employeeIds) || !Array.isArray(s.assignmentIds) || s.employeeIds.length !== count || s.assignmentIds.length !== count
     || !s.employeeIds.every(id) || !s.assignmentIds.every(id) || new Set(s.employeeIds).size !== count || new Set(s.assignmentIds).size !== count) return invalid()
-  return { bookingId, requiredStaffCount: count, ...capabilities, snapshot: { version: "STAFFING_V1", planId: s.planId, requiredStaffCount: count, employeeIds: [...s.employeeIds], assignmentIds: [...s.assignmentIds] } }
+  if(count<minimumStaffCount)return invalid()
+  return { bookingId, requiredStaffCount: count, minimumStaffCount, ...capabilities, snapshot: { version: "STAFFING_V1", planId: s.planId, requiredStaffCount: count, employeeIds: [...s.employeeIds], assignmentIds: [...s.assignmentIds] } }
 }
 export async function getAdminStaffingPlan(id: string, signal?: AbortSignal) {
   return parseAdminStaffingPlan(await apiRequest<unknown>(`/admin/orders/${encodeURIComponent(id)}/staffing`, { signal }), id)

@@ -2,7 +2,7 @@ import {apiRequest,ApiError} from '@cleanhome/core'
 import type {DirectoryKind} from './admin-directory-api'
 export type WriteAction='create'|'update'|'status'|'moderation'|'verification'
 export interface WriteCapabilities {enabled:boolean;reason:string|null;create:boolean;update:boolean;disable:boolean;staffCreate:boolean;staffVerify?:boolean;moderation:boolean}
-export interface AdminDetail {id:string;version:string;name?:string;phone?:string;email?:string;role?:'customer'|'staff';status?:string;categoryId?:string;categoryName?:string;categoryActive?:boolean;unit?:string;price?:number;durationMinutes?:number;description?:string;customerConfig?:Record<string,unknown>|null;employee?:{id:string;branchId:string;status:string;verificationStatus:string}|null;moderationState?:string|null;legacyUnmoderated?:boolean;rating?:number;comment?:string;bookingId?:string;employeeId?:string}
+export interface AdminDetail {id:string;version:string;name?:string;phone?:string;email?:string;role?:'customer'|'staff';status?:string;categoryId?:string;categoryName?:string;categoryActive?:boolean;unit?:string;price?:number;durationMinutes?:number;minimumStaffCount?:number;description?:string;customerConfig?:Record<string,unknown>|null;employee?:{id:string;branchId:string;status:string;verificationStatus:string}|null;moderationState?:string|null;legacyUnmoderated?:boolean;rating?:number;comment?:string;bookingId?:string;employeeId?:string}
 export interface MutationResult {id:string;version:string;operationId:string;replayed:boolean;status?:string}
 export interface MutationOptions {branches?:{id:string;name:string}[];categories?:{id:string;name:string;active:boolean}[]}
 const validId=(v:unknown):v is string=>typeof v==='string'&&/^[1-9]\d{0,18}$/.test(v)

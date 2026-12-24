@@ -7,7 +7,7 @@ import { createStaffingRescheduler } from './staffing-reschedule.js';
 import { createServiceCancellations, requireUnpaidServiceCancellation } from './service-cancellation.js';
 import { requireStaffingPolicy } from '../../shared/staffing-policy.js';
 import { createProductOrderAdminReader, currentProductOrderSchema } from './admin-product-order-reader.js';
-import { createHash } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { HttpError } from '../../shared/http.js';
 import { checkCustomerBookingIdempotencySchema } from '../../shared/database-checks.js';
 import { checkProductPaymentSchema } from './product-payment-schema.js';
@@ -261,10 +261,11 @@ export async function automateBooking(connection, {
       serviceEnabled = Number(enabledRows[0]?.is_active) === 1;
     }
     const [configRows] = await connection.execute(
-      'SELECT skills_verified FROM service_auto_assignment_config WHERE service_id = ?',
+      'SELECT skills_verified, minimum_staff_count FROM service_auto_assignment_config WHERE service_id = ?',
       [serviceId],
     );
     const skillsConfigured = Number(configRows[0]?.skills_verified) === 1;
+    const requiredStaffCount = Number(configRows[0]?.minimum_staff_count ?? 1);
     let qualifiedEmployees = [];
     if (branchMatches.length === 1) {
       const [employeeRows] = await connection.execute(
@@ -321,23 +322,31 @@ export async function automateBooking(connection, {
       qualifiedEmployees,
       availabilityConfigured,
       availableEmployees,
+      requiredStaffCount,
     });
     const branchId = branchMatches.length === 1 ? branchMatches[0].id : null;
     const autoConfirmed = decision.state === 'AUTO_CONFIRMED';
-    const employeeId = autoConfirmed ? availableEmployees[0] : null;
+    const employeeIds = autoConfirmed ? availableEmployees.slice(0, requiredStaffCount) : [];
     const nextStatus = autoConfirmed ? 'CONFIRMED' : 'PENDING';
-    await connection.execute(
-      `UPDATE bookings SET branch_id = COALESCE(?, branch_id), scheduled_start = ?, scheduled_end = ?,
-         duration_minutes = ?, status = ?, decision_state = ?, decision_source = 'SYSTEM',
-         decision_reason = ? WHERE id = ?`,
-      [branchId, scheduledStart, scheduledEnd, durationMinutes, nextStatus, decision.state, decision.reason, bookingId],
-    );
-    if (employeeId) {
-      await connection.execute(
+    const assignmentIds = [];
+    for (const employeeId of employeeIds) {
+      const [assignment] = await connection.execute(
         'INSERT INTO assignments (booking_id, employee_id, status) VALUES (?, ?, ?)',
         [bookingId, employeeId, 'ASSIGNED'],
       );
+      assignmentIds.push(String(assignment.insertId));
     }
+    const staffingSnapshot = autoConfirmed ? {
+      version: 'STAFFING_V1', planId: randomUUID(), source: 'SYSTEM_AUTO', requiredStaffCount,
+      employeeIds, assignmentIds, branchId, serviceId: String(serviceId), createdAt: new Date().toISOString(),
+    } : null;
+    await connection.execute(
+      `UPDATE bookings SET branch_id = COALESCE(?, branch_id), scheduled_start = ?, scheduled_end = ?,
+         duration_minutes = ?, required_staff_count = ?, staffing_snapshot = ?, status = ?, decision_state = ?, decision_source = 'SYSTEM',
+         decision_reason = ? WHERE id = ?`,
+      [branchId, scheduledStart, scheduledEnd, durationMinutes, requiredStaffCount,
+        JSON.stringify(staffingSnapshot ?? { sizing_mode: 'STANDARD', policy_version: 'v1', required_staff_count: requiredStaffCount }), nextStatus, decision.state, decision.reason, bookingId],
+    );
     await writeDecisionAudit(connection, {
       bookingId,
       actorType: 'SYSTEM',
@@ -348,7 +357,7 @@ export async function automateBooking(connection, {
       previousDecision: 'LEGACY',
       nextDecision: decision.state,
       reason: decision.reason,
-      details: { branchId, employeeId, regionKey },
+      details: { branchId, employeeIds, requiredStaffCount, regionKey },
     });
     await connection.execute(
       `INSERT INTO booking_status_history (booking_id, changed_by, status, note)
@@ -529,7 +538,7 @@ export function createRepository(pool, options = {}) {
         ...Object.entries({
           branch_services: ['branch_id', 'service_id', 'is_active'],
           branch_service_areas: ['id', 'branch_id', 'region_key', 'region_name', 'is_active'],
-          service_auto_assignment_config: ['service_id', 'skills_verified'],
+          service_auto_assignment_config: ['service_id', 'skills_verified', 'minimum_staff_count'],
           service_required_skills: ['service_id', 'skill_id'],
           booking_decision_history: ['id', 'booking_id', 'actor_type', 'actor_id', 'action', 'previous_status', 'next_status', 'previous_decision', 'next_decision', 'reason', 'details', 'created_at'],
         }).map(async ([table, fields]) => {
@@ -977,10 +986,16 @@ export function createRepository(pool, options = {}) {
           }
         }
         if (expectedStatus && statuses[current.status] !== expectedStatus) throw new HttpError(409, 'ORDER_VERSION_CONFLICT', 'Đơn đã thay đổi. Hãy tải lại trước khi thử lại.');
-        if (current.staffing_snapshot != null) throw new HttpError(409, 'STAFFING_PLAN_FROZEN', 'Đơn dùng đội thực hiện đã chốt; không thay đổi qua thao tác legacy.');
-        if (['assign', 'confirm'].includes(input.action) && current.required_staff_count != null) {
-          const count = current.required_staff_count;
-          if (!['number', 'string'].includes(typeof count) || Number(count) !== 1) throw new HttpError(409, 'STAFFING_POLICY_REQUIRED', 'Phân công nhiều nhân viên cần contract đội thực hiện, không thể thay bằng một nhân viên.');
+        const currentStaffingSnapshot = jsonObject(current.staffing_snapshot);
+        if (currentStaffingSnapshot.version === 'STAFFING_V1') throw new HttpError(409, 'STAFFING_PLAN_FROZEN', 'Đội thực hiện đã chốt; dùng thao tác thay đổi kế hoạch riêng.');
+        if (['assign', 'confirm'].includes(input.action)) {
+          const [staffingMinimum] = await connection.execute(
+            'SELECT minimum_staff_count FROM service_auto_assignment_config WHERE service_id = (SELECT service_id FROM booking_items WHERE booking_id = ? ORDER BY id LIMIT 1) FOR UPDATE',
+            [bookingId],
+          );
+          const count = Number(staffingMinimum[0]?.minimum_staff_count ?? current.required_staff_count ?? 1);
+          if (count > 1) throw new HttpError(409, 'STAFFING_POLICY_REQUIRED', `Dịch vụ cần ít nhất ${count} nhân viên. Hãy chốt đội thực hiện bằng danh sách nhân viên.`);
+          throw new HttpError(409, 'STAFFING_PLAN_REQUIRED', 'Hãy chốt đội thực hiện trong mục Đội thực hiện để nhân viên nhận đúng phân công.');
         }
         const previousStatus = current.status;
         const previousDecision = current.decision_state;

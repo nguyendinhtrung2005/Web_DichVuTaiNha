@@ -39,7 +39,7 @@ export function createProductDeliveryRepository(pool,{enabled=false,policyApprov
  async function user(c,userId,role){id(userId);const[rows]=await c.execute('SELECT id,role,status FROM users WHERE id=? FOR SHARE',[userId]);if(rows.length!==1||rows[0].status!=='ACTIVE'||(role==='ADMIN'?rows[0].role!=='ADMIN':role==='CUSTOMER'?rows[0].role!=='CUSTOMER':role==='FULFILLMENT'?!['ADMIN','CUSTOMER'].includes(rows[0].role):!['EMPLOYEE','STAFF'].includes(rows[0].role)))fail(403,'PRODUCT_DELIVERY_FORBIDDEN');return{...rows[0],id:String(rows[0].id)}}
  async function employee(c,employeeId){const[rows]=await c.execute('SELECT e.id,e.user_id AS userId,e.status,e.verification_status AS verificationStatus,u.role AS userRole,u.status AS userStatus,u.full_name AS name FROM employees e JOIN users u ON u.id=e.user_id WHERE e.id=? FOR SHARE',[id(employeeId)]);if(rows.length!==1)fail(403,'STAFF_VERIFICATION_REQUIRED');return{...rows[0],id:String(rows[0].id),userId:String(rows[0].userId)}}
  function eligible(e){if(e.status!=='ACTIVE'||e.userStatus!=='ACTIVE'||!['EMPLOYEE','STAFF'].includes(e.userRole)||e.verificationStatus!=='VERIFIED')fail(403,'STAFF_VERIFICATION_REQUIRED');return e}
- async function payment(c,orderId){const[rows]=await c.execute('SELECT * FROM payment_intents WHERE product_order_id=? FOR UPDATE',[orderId]);if(rows.length!==1)fail(409,'PRODUCT_FULFILLMENT_PAYMENT_POLICY_REQUIRED');const intent=rows[0],read=async table=>(await c.execute('SELECT * FROM '+table+' WHERE intent_id=? ORDER BY id FOR SHARE',[intent.id]))[0];return{intent,confirmations:await read('payment_confirmations'),attempts:await read('payment_attempts'),refunds:await read('refund_obligations'),audit:await read('payment_audit')}}
+ async function payment(c,orderId){const[rows]=await c.execute('SELECT * FROM payment_intents WHERE product_order_id=? FOR UPDATE',[orderId]);if(rows.length>1)fail(409,'PRODUCT_FULFILLMENT_PAYMENT_POLICY_REQUIRED');if(!rows.length)return{intent:null,confirmations:[],attempts:[],refunds:[],audit:[]};const intent=rows[0],read=async table=>(await c.execute('SELECT * FROM '+table+' WHERE intent_id=? ORDER BY id FOR SHARE',[intent.id]))[0];return{intent,confirmations:await read('payment_confirmations'),attempts:await read('payment_attempts'),refunds:await read('refund_obligations'),audit:await read('payment_audit')}}
  async function context(c,orderId,actorId,{role='ADMIN',employeeId=null,assignmentId=null}={}){
   const[orders]=await c.execute('SELECT id,customer_id,status,total_amount,payment_choice,contact_snapshot FROM product_orders WHERE id=? FOR UPDATE',[id(orderId)]);if(orders.length!==1)fail(404,'PRODUCT_ORDER_NOT_FOUND');
   const order={...orders[0],id:String(orders[0].id),customer_id:String(orders[0].customer_id)};
@@ -113,7 +113,7 @@ export function createProductDeliveryRepository(pool,{enabled=false,policyApprov
     const ctx=await context(c,orderId,actorId,{role:'STAFF',assignmentId});
     if(!ctx.assignment||ctx.employee?.userId!==actorId)fail(404,'PRODUCT_DELIVERY_NOT_FOUND');eligible(ctx.employee);
     const prior=await known(c,input.operationId);if(prior)return bound(prior,actorId,orderId,hash);
-    if(input.status==='DONE'&&ctx.payment.intent.method!=='CASH')fail(409,'PRODUCT_DELIVERY_PAYMENT_METHOD_POLICY_REQUIRED');
+    if(input.status==='DONE'&&(!ctx.payment?.intent||ctx.payment.intent.method!=='CASH'))fail(409,ctx.payment?.intent?'PRODUCT_DELIVERY_PAYMENT_METHOD_POLICY_REQUIRED':'PRODUCT_FULFILLMENT_PAYMENT_POLICY_REQUIRED');
     const d=planProductDeliveryTransition(ctx,input);
     if(d.action==='START')await workload.assertAvailable(c,{employeeId:ctx.employee.id,userId:actorId,excludeDeliveryAssignmentId:assignmentId});
     const field={ACCEPT:'accepted_at',START:'started_at',DONE:'delivered_at'}[d.action],instant=await now(c,ctx.assignment.started_at??ctx.assignment.accepted_at??ctx.assignment.assigned_at);
@@ -138,9 +138,10 @@ export function createProductDeliveryRepository(pool,{enabled=false,policyApprov
    await ready();id(assignmentId);id(actorId);
    return productTransaction(pool,async c=>{
     await user(c,actorId,'STAFF');
-    const[rows]=await c.execute('SELECT a.*,o.contact_snapshot,e.user_id AS owner_user_id,e.status AS employee_status,e.verification_status,pi.method AS payment_method,pi.status AS payment_status,pi.amount_vnd AS payment_amount_vnd FROM product_delivery_assignments a JOIN employees e ON e.id=a.employee_id JOIN product_orders o ON o.id=a.product_order_id LEFT JOIN payment_intents pi ON pi.product_order_id=o.id WHERE a.id=?',[assignmentId]);
+    const[rows]=await c.execute('SELECT a.*,o.contact_snapshot,o.payment_choice AS order_payment_choice,o.total_amount AS order_total_amount,e.user_id AS owner_user_id,e.status AS employee_status,e.verification_status,pi.method AS payment_method,pi.status AS payment_status,pi.amount_vnd AS payment_amount_vnd FROM product_delivery_assignments a JOIN employees e ON e.id=a.employee_id JOIN product_orders o ON o.id=a.product_order_id LEFT JOIN payment_intents pi ON pi.product_order_id=o.id WHERE a.id=?',[assignmentId]);
     if(rows.length!==1)fail(404,'PRODUCT_DELIVERY_NOT_FOUND');if(rows[0].employee_status!=='ACTIVE'||rows[0].verification_status!=='VERIFIED')fail(403,'STAFF_VERIFICATION_REQUIRED');
-    return productDeliveryJob(rows[0],{detail:true,contact:rows[0].contact_snapshot,canManage:String(rows[0].owner_user_id)===actorId});
+    const row=rows[0];if(!row.payment_method&&row.order_payment_choice){row.payment_method=row.order_payment_choice;row.payment_status='UNPAID';row.payment_amount_vnd=String(Math.round(Number(row.order_total_amount)));}
+    return productDeliveryJob(row,{detail:true,contact:row.contact_snapshot,canManage:String(row.owner_user_id)===actorId});
    });
   },
   async listStaff(actorId,{page=1,limit=20,status}={}){

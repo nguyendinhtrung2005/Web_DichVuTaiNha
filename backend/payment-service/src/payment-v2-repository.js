@@ -98,8 +98,27 @@ export function createPaymentLedger(pool,{now=()=>new Date(),id=identifier}={}){
    await c.execute("UPDATE payment_intents SET status='PAID',received_vnd=?,paid_vnd=?,paid_at=? WHERE id=?",[amount,amount,now(),intentId]);Object.assign(s.intent,{status:'PAID',received_vnd:amount,paid_vnd:amount,paid_at:now()});
    await appendPaymentAudit(c,intentId,'confirmed:'+input.operationId,actor,'MANUAL_RECEIPT_CONFIRMED',{receiptId,method:s.intent.method,amountVnd:amount});return{payment:await view(c,s.intent,true),replayed:false};
   });},
-  async staffIntentMethod(orderId){const[rows]=await pool.execute('SELECT method FROM payment_intents WHERE product_order_id=?',[orderId]);if(rows.length!==1)fail(404,'PAYMENT_NOT_FOUND');return rows[0].method;},
-  async staffConfirmProduct(orderId,actor,input,evidenceNamespace='QA_CASH'){const[rows]=await pool.execute("SELECT id FROM payment_intents WHERE product_order_id=?",[orderId]);if(rows.length!==1)fail(404,'PAYMENT_NOT_FOUND');return this.confirm(String(rows[0].id),actor,input,evidenceNamespace,true);},
+  async staffIntentMethod(orderId){
+   const[rows]=await pool.execute('SELECT method FROM payment_intents WHERE product_order_id=?',[orderId]);
+   if(rows.length===1)return rows[0].method;
+   if(!rows.length){
+    const[orders]=await pool.execute('SELECT payment_choice FROM product_orders WHERE id=?',[orderId]);
+    if(orders.length===1&&orders[0].payment_choice==='CASH')return 'CASH';
+   }
+   fail(404,'PAYMENT_NOT_FOUND');
+  },
+  async staffConfirmProduct(orderId,actor,input,evidenceNamespace='QA_CASH'){
+   let[rows]=await pool.execute("SELECT id FROM payment_intents WHERE product_order_id=?",[orderId]);
+   if(!rows.length){
+    const[orders]=await pool.execute("SELECT customer_id,payment_choice FROM product_orders WHERE id=?",[orderId]);
+    if(orders.length!==1)fail(404,'PAYMENT_ORDER_NOT_FOUND');
+    if(orders[0].payment_choice!=='CASH')fail(404,'PAYMENT_NOT_FOUND');
+    await this.initiate({kind:'product',orderId,actor:String(orders[0].customer_id),method:'CASH',operationId:input.operationId});
+    [rows]=await pool.execute("SELECT id FROM payment_intents WHERE product_order_id=?",[orderId]);
+   }
+   if(rows.length!==1)fail(404,'PAYMENT_NOT_FOUND');
+   return this.confirm(String(rows[0].id),actor,input,evidenceNamespace,true);
+  },
   async callback(result){return tx(async c=>{
    const[initial]=await c.execute('SELECT * FROM payment_attempts WHERE txn_ref=?',[result.txnRef]);if(!initial[0])return{RspCode:'01',Message:'Order not found'};
    const s=await scope(c,initial[0].intent_id),[locked]=await c.execute('SELECT * FROM payment_attempts WHERE id=? FOR UPDATE',[initial[0].id]),attempt=locked[0],params=json(attempt.parameters);

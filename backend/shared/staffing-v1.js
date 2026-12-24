@@ -9,8 +9,10 @@ export function staffingSnapshot(booking){
  const count=booking?.requiredStaffCount,raw=booking?.staffingSnapshot;
  if(count==null&&raw==null)return null;
  let value;try{value=typeof raw==='string'?JSON.parse(raw):raw;}catch{fail('STAFFING_POLICY_INVALID','Snapshot đội thực hiện không hợp lệ.');}
+ if(value&&value.version!==STAFFING_VERSION&&value.sizing_mode==='STANDARD'&&value.policy_version==='v1'
+   &&Number(value.required_staff_count)===Number(count)&&Number.isSafeInteger(Number(count))&&Number(count)>=1&&Number(count)<=20)return null;
  if(!value||value.version!==STAFFING_VERSION||!Number.isSafeInteger(Number(count))||Number(count)<1||Number(count)>20
-   ||value.requiredStaffCount!==Number(count)||value.source!=='ADMIN_EXPLICIT'
+   ||value.requiredStaffCount!==Number(count)||!['ADMIN_EXPLICIT','SYSTEM_AUTO'].includes(value.source)
    ||typeof value.planId!=='string'||!/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i.test(value.planId)
    ||!uniqueIds(value.employeeIds)||!uniqueIds(value.assignmentIds)||value.employeeIds.length!==Number(count)||value.assignmentIds.length!==Number(count))fail('STAFFING_POLICY_INVALID','Snapshot đội thực hiện không hợp lệ.');
  return value;

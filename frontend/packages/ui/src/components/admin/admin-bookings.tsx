@@ -1,14 +1,16 @@
 "use client"
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react"
-import { CalendarDaysIcon, MapPinIcon, RotateCcwIcon, UserRoundIcon } from "lucide-react"
+import { useCallback, useEffect, useRef, useState } from "react"
+import { CalendarDaysIcon, MapPinIcon, RotateCcwIcon } from "lucide-react"
 import { Field, useData } from "../../common"
 import { Button } from "../ui/button"
 import { Card, CardContent } from "../ui/card"
 import { Input } from "../ui/input"
 import { Textarea } from "../ui/textarea"
 import { AdminEmpty, AdminLoading, AdminPageHeader, formatAdminTime } from "./admin-shared"
-import { BookingApiError, getAdminBooking, getAdminBookingOptions, listAdminBookings, mutateAdminBooking, type AdminBookingOptions, type AdminBookingMutation, type BookingDecisionState, type BookingRecord, type BookingStatus } from "./admin-bookings-api"
+import { BookingApiError, getAdminBooking, listAdminBookings, mutateAdminBooking, type AdminBookingOptions, type AdminBookingMutation, type BookingDecisionState, type BookingRecord, type BookingStatus } from "./admin-bookings-api"
+import { getAdminServiceOrder, type AdminServiceOrder } from "@/lib/admin-service-orders"
+import { AdminStaffingPlanCard } from "./admin-staffing-plan"
 
 const PAGE_SIZE = 10
 const STATUS_LABEL: Record<BookingStatus, string> = {
@@ -47,9 +49,9 @@ export function AdminBookings() {
   const [bookings, setBookings] = useState<BookingRecord[]>([])
   const [total, setTotal] = useState(0)
   const [options, setOptions] = useState<AdminBookingOptions>({ branches: [], employees: [] })
-  const [optionsLoading, setOptionsLoading] = useState(false)
   const [selectedId, setSelectedId] = useState("")
   const [selected, setSelected] = useState<BookingRecord | null>(null)
+  const [staffingOrder, setStaffingOrder] = useState<AdminServiceOrder | null>(null)
   const [status, setStatus] = useState<BookingStatus | "">("")
   const [decisionState, setDecisionState] = useState<BookingDecisionState | "">("")
   const [branchFilter, setBranchFilter] = useState("")
@@ -98,51 +100,20 @@ export function AdminBookings() {
   }, [page, status, decisionState, branchFilter, from, to, reasonFilter])
 
   useEffect(() => { void load() }, [load])
-  useEffect(() => {
-    if (!selectedId || !selected?.canDispatch || !draft.scheduledAt || !draft.durationMinutes) return
-    let active = true
-    const timer = window.setTimeout(() => {
-      const scheduledAt = new Date(draft.scheduledAt)
-      const durationMinutes = Number(draft.durationMinutes)
-      if (!Number.isFinite(scheduledAt.getTime()) || !Number.isInteger(durationMinutes) || durationMinutes < 1) return
-      setOptionsLoading(true)
-      getAdminBookingOptions(selectedId, {
-        scheduledAt: scheduledAt.toISOString(),
-        durationMinutes,
-      }).then((result) => {
-        if (!active) return
-        setOptions((current) => ({
-          branches: Array.from(new Map([...current.branches, ...result.branches].map((branch) => [branch.id, branch])).values()),
-          employees: result.employees,
-        }))
-        setDraft((current) => current.employeeId && !result.employees.some((employee) =>
-          employee.id === current.employeeId && employee.branchId === current.branchId && employee.available)
-          ? { ...current, employeeId: "" }
-          : current)
-      }).catch((reason: unknown) => {
-        if (!active) return
-        setDetailError(reason instanceof BookingApiError ? reason.message : "Không thể tải nhân viên khả dụng.")
-      }).finally(() => { if (active) setOptionsLoading(false) })
-    }, 300)
-    return () => {
-      active = false
-      window.clearTimeout(timer)
-    }
-  }, [selectedId, selected?.canDispatch, draft.scheduledAt, draft.durationMinutes])
-
-  const activeEmployees = useMemo(() => options.employees.filter((employee) =>
-    employee.branchId === draft.branchId && employee.available), [options.employees, draft.branchId])
   const pages = Math.max(1, Math.ceil(total / PAGE_SIZE))
 
   const openBooking = async (id: string) => {
     setSelectedId(id)
     setSelected(null)
+    setStaffingOrder(null)
     setDetailLoading(true)
     setDetailError("")
     setFeedback("")
     try {
       const booking = await getAdminBooking(id)
       setSelected(booking)
+      const fullOrder = await getAdminServiceOrder(id)
+      setStaffingOrder(fullOrder)
       setDraft({
         scheduledAt: localDateTime(booking.scheduledStart),
         branchId: booking.branchId || "",
@@ -154,18 +125,6 @@ export function AdminBookings() {
         region: booking.address.region || "",
         reason: "",
       })
-      if (booking.canDispatch && booking.durationMinutes) {
-        const availableOptions = await getAdminBookingOptions(id, {
-          scheduledAt: booking.scheduledStart,
-          durationMinutes: booking.durationMinutes,
-        })
-        const branchName = availableOptions.branches.find((branch) => branch.id === booking.branchId)?.name
-        if (branchName) setSelected({ ...booking, branchName })
-        setOptions((current) => ({
-          branches: Array.from(new Map([...current.branches, ...availableOptions.branches].map((branch) => [branch.id, branch])).values()),
-          employees: availableOptions.employees,
-        }))
-      }
     } catch (reason) {
       setDetailError(reason instanceof BookingApiError ? reason.message : "Không thể tải chi tiết đơn.")
     } finally {
@@ -266,7 +225,7 @@ export function AdminBookings() {
     </>}
 
     {selectedId && <section aria-labelledby="booking-detail-heading" className="min-w-0 rounded-2xl border border-border bg-white p-5 sm:p-7">
-      <div className="mb-6 flex flex-wrap items-start justify-between gap-4"><div><p className="m-0 text-xs font-semibold tracking-[0.12em] text-primary uppercase">Chi tiết booking</p><h2 id="booking-detail-heading" className="m-0 mt-2 text-xl font-semibold">Đơn #{selectedId}</h2></div><Button variant="outline" onClick={() => { setSelectedId(""); setSelected(null); setDetailError("") }}>Đóng chi tiết</Button></div>
+      <div className="mb-6 flex flex-wrap items-start justify-between gap-4"><div><p className="m-0 text-xs font-semibold tracking-[0.12em] text-primary uppercase">Chi tiết booking</p><h2 id="booking-detail-heading" className="m-0 mt-2 text-xl font-semibold">Đơn #{selectedId}</h2></div><Button variant="outline" onClick={() => { setSelectedId(""); setSelected(null); setStaffingOrder(null); setDetailError("") }}>Đóng chi tiết</Button></div>
       {detailLoading ? <AdminLoading /> : detailError && !selected ? <p role="alert" className="text-sm text-destructive">{detailError}</p> : selected && <div className="grid min-w-0 gap-7 xl:grid-cols-[minmax(0,1fr)_minmax(20rem,0.8fr)]">
         <div className="min-w-0 space-y-5">
           <div className="flex flex-wrap items-center gap-3"><DecisionBadge booking={selected} /><span className="text-sm text-muted-foreground">{STATUS_LABEL[selected.status]}</span></div>
@@ -283,7 +242,7 @@ export function AdminBookings() {
           <h3 className="m-0 text-sm font-semibold">Thông tin cập nhật / phân công</h3>
           <Field label="Thời gian thực hiện"><Input type="datetime-local" value={draft.scheduledAt} onChange={(event) => setDraft((value) => ({ ...value, scheduledAt: event.target.value }))} /></Field>
             <Field label="Chi nhánh"><select value={draft.branchId} onChange={(event) => setDraft((value) => ({ ...value, branchId: event.target.value, employeeId: "" }))}><option value="">Chưa chọn</option>{options.branches.map((branch) => <option key={branch.id} value={branch.id}>{branch.name}</option>)}</select></Field>
-            <Field label="Nhân viên" hint={optionsLoading ? "Đang kiểm tra lịch khả dụng..." : "Danh sách được kiểm tra theo chi nhánh và khung giờ."}><select value={draft.employeeId} onChange={(event) => setDraft((value) => ({ ...value, employeeId: event.target.value }))}><option value="">Chưa phân công</option>{activeEmployees.map((employee) => <option key={employee.id} value={employee.id}>{employee.name}</option>)}</select></Field>
+            <p className="m-0 rounded-xl bg-blue-50 p-3 text-sm text-blue-900">Phân công nhân viên tại mục Đội thực hiện bên dưới. Có thể chọn cả đội theo mức tối thiểu của dịch vụ.</p>
           <Field label="Thời lượng đã xác minh (phút)"><Input type="number" min={1} max={1440} step={1} value={draft.durationMinutes} onChange={(event) => setDraft((value) => ({ ...value, durationMinutes: event.target.value }))} /></Field>
           <div className="grid gap-4 sm:grid-cols-2"><Field label="Người liên hệ"><Input maxLength={120} value={draft.name} onChange={(event) => setDraft((value) => ({ ...value, name: event.target.value }))} /></Field><Field label="Điện thoại"><Input maxLength={20} value={draft.phone} onChange={(event) => setDraft((value) => ({ ...value, phone: event.target.value }))} /></Field></div>
           <Field label="Địa chỉ"><Textarea maxLength={500} value={draft.address} onChange={(event) => setDraft((value) => ({ ...value, address: event.target.value }))} /></Field>
@@ -295,13 +254,12 @@ export function AdminBookings() {
             <Button disabled={busy || !selected.canDispatch} onClick={() => void mutate("UPDATE")}>Lưu thông tin</Button>
             <Button disabled={busy || !selected.canDispatch} variant="outline" onClick={() => void mutate("RESCHEDULE")}>Lưu lịch</Button>
             <Button disabled={busy || !selected.canDispatch || !draft.branchId} variant="outline" onClick={() => void mutate("SET_BRANCH")}>Đổi chi nhánh</Button>
-            <Button disabled={busy || !selected.canDispatch || !draft.employeeId || !draft.branchId} variant="outline" onClick={() => void mutate("CONFIRM")}>Xác nhận và phân công</Button>
-            <Button disabled={busy || !selected.canDispatch || !draft.employeeId} variant="outline" onClick={() => void mutate("ASSIGN")}><UserRoundIcon aria-hidden="true" />Phân công</Button>
             <Button disabled={busy || !selected.canDispatch || selected.status === "CANCELLED" || selected.status === "COMPLETED"} variant="outline" onClick={() => void mutate("REJECT")}>Từ chối</Button>
             <Button disabled={busy || !selected.canDispatch || selected.status === "CANCELLED" || selected.status === "COMPLETED"} variant="outline" onClick={() => void mutate("CANCEL")}>Hủy đơn</Button>
           </div>
         </div>
       </div>}
+      {staffingOrder && <AdminStaffingPlanCard key={`staffing-${staffingOrder.id}`} order={staffingOrder} onSaved={() => { void load(); void openBooking(staffingOrder.id) }} onLocked={() => undefined} />}
     </section>}
   </div>
 }

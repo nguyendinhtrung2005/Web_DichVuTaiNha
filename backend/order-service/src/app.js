@@ -563,6 +563,11 @@ function createPortalApp({ repository, config, productDelivery = repository.prod
         reply(await repository.completedServiceBookings(id(params.id, 'serviceId'), pagination(url))) },
       { method: 'GET', path: '/internal/v1/orders/:id', auth: 'internal', callers: ['payment', 'review'], handler: async ({ params, url }) =>
         reply(await get(id(url.searchParams.get('customerId'), 'customerId'), id(params.id))) },
+      { method: 'GET', path: '/internal/v1/product-orders/:id', auth: 'internal', callers: ['review'], handler: async ({ params, url }) => {
+        const order = await repository.getProductOrder(id(url.searchParams.get('customerId'), 'customerId'), id(params.id));
+        if (!order) throw new HttpError(404, 'ORDER_NOT_FOUND', 'Không tìm thấy đơn mua sản phẩm.');
+        return reply(await withFulfillment(order));
+      } },
     ],
   });
 }

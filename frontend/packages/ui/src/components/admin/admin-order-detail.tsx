@@ -252,7 +252,6 @@ function AdminApiOrderDetail({ id }: { id: string }) {
   const [order, setOrder] = useState<AdminServiceOrder | null>(null)
   const [options, setOptions] = useState<AdminServiceOrderOptions>({ branches: [], employees: [] })
   const [branchId, setBranchId] = useState("")
-  const [employeeId, setEmployeeId] = useState("")
   const [scheduledAt, setScheduledAt] = useState("")
   const [duration, setDuration] = useState("")
   const [address, setAddress] = useState("")
@@ -275,7 +274,6 @@ function AdminApiOrderDetail({ id }: { id: string }) {
       if (controller.signal.aborted) return
       setOrder(nextOrder)
       setBranchId(nextOrder.branchId ?? "")
-      setEmployeeId(nextOrder.assignment?.employeeId ?? nextOrder.assignments?.find((item) => !["CANCELLED", "REJECTED", "COMPLETED", "DONE"].includes(item.status))?.employeeId ?? "")
       setScheduledAt(localDateTimeValue(nextOrder.scheduledAt))
       setDuration(nextOrder.durationMinutes?.toString() ?? "")
       setAddress(nextOrder.contact.address)
@@ -332,7 +330,6 @@ function AdminApiOrderDetail({ id }: { id: string }) {
   if (error && !order) return <><AdminPageHeader title="Chưa thể mở đơn dịch vụ" /><AdminEmpty title="Không tải được dữ liệu đơn" description={error} action={<Button variant="outline" onClick={() => setRefresh((value) => value + 1)}>Thử lại</Button>} /></>
   if (!order) return <><AdminPageHeader title="Không tìm thấy đơn dịch vụ" /><AdminEmpty title="Đơn không tồn tại" description="Vui lòng quay lại danh sách và kiểm tra mã đơn." /></>
 
-  const employees = options.employees.filter((employee) => employee.branchId === branchId)
   const durationMinutes = Number(duration)
   const validDuration = Number.isInteger(durationMinutes) && durationMinutes > 0 && durationMinutes <= 2147483647
   const validSchedule = Number.isFinite(new Date(scheduledAt).getTime())
@@ -357,16 +354,12 @@ function AdminApiOrderDetail({ id }: { id: string }) {
       <fieldset disabled={busy || staffingFrozen} className="m-0 min-w-0 space-y-5 border-0 p-0">
       <Field label="Lý do / ghi chú bắt buộc"><Textarea rows={3} value={reason} onChange={(event) => setReason(event.target.value)} disabled={busy} maxLength={1000} /></Field>
       <div className="grid gap-4 sm:grid-cols-2">
-        <Field label="Chi nhánh phục vụ"><select value={branchId} onChange={(event) => { setBranchId(event.target.value); setEmployeeId("") }} disabled={busy}><option value="">Chọn chi nhánh</option>{options.branches.map((branch) => <option key={branch.id} value={branch.id}>{branch.name} · #{branch.id}</option>)}</select></Field>
-        <Field label="Nhân viên đủ điều kiện và rảnh"><select value={employeeId} onChange={(event) => setEmployeeId(event.target.value)} disabled={busy || !branchId}><option value="">Chọn nhân viên</option>{employees.map((employee) => <option key={employee.id} value={employee.id} disabled={!employee.available}>{employee.name} · #{employee.id}{employee.available ? "" : " — không rảnh khung giờ này"}</option>)}</select></Field>
+        <Field label="Chi nhánh phục vụ"><select value={branchId} onChange={(event) => setBranchId(event.target.value)} disabled={busy}><option value="">Chọn chi nhánh</option>{options.branches.map((branch) => <option key={branch.id} value={branch.id}>{branch.name} · #{branch.id}</option>)}</select></Field>
+        <p className="m-0 rounded-xl bg-blue-50 p-3 text-sm text-blue-900">Phân công nhân viên tại mục Đội thực hiện phía trên. Hãy chọn đủ số người tối thiểu của dịch vụ.</p>
         <Field label="Lịch thực hiện"><Input type="datetime-local" value={scheduledAt} onChange={(event) => setScheduledAt(event.target.value)} disabled={busy} /></Field>
         <Field label="Thời lượng (phút)"><Input type="number" min={1} max={2147483647} step={1} value={duration} onChange={(event) => setDuration(event.target.value)} disabled={busy} /></Field>
       </div>
       <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap">
-        <Button disabled={busy || !reason.trim() || !branchId || !employeeId || !validSchedule || !validDuration || optionsFor !== optionsKey || !employees.find((employee) => employee.id === employeeId)?.available}
-          onClick={() => void run({ action: "assign", reason: reason.trim(), branchId, employeeId, scheduledAt: new Date(scheduledAt).toISOString(), durationMinutes })}>
-          Phân công và xác nhận
-        </Button>
         <Button variant="outline" disabled={busy || !reason.trim() || !branchId}
           onClick={() => void run({ action: "set-branch", reason: reason.trim(), branchId })}>Đổi chi nhánh, đưa vào điều phối</Button>
         <Button variant="outline" disabled={busy || !reason.trim() || !validSchedule || !validDuration}

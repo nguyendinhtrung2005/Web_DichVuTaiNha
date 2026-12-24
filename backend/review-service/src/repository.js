@@ -115,5 +115,76 @@ export function createRepository(pool,options={}) {
         if (!destroyed) connection.release();
       }
     },
+    async listProductOrderReviews(orderId, customerId) {
+      const [rows] = await pool.execute(
+        `SELECT id, product_order_id, product_id, customer_id, rating, comment, created_at
+         FROM product_reviews WHERE product_order_id = ? AND customer_id = ? ORDER BY id DESC`,
+        [orderId, customerId],
+      );
+      return rows.map((row) => ({
+        id: String(row.id),
+        productOrderId: String(row.product_order_id),
+        productId: String(row.product_id),
+        customerId: String(row.customer_id),
+        rating: Number(row.rating),
+        comment: row.comment,
+        createdAt: new Date(row.created_at).toISOString(),
+      }));
+    },
+    async createProductReview({ orderId, productId, customerId, rating, comment }) {
+      try {
+        const [result] = await pool.execute(
+          'INSERT INTO product_reviews (product_order_id, product_id, customer_id, rating, comment) VALUES (?, ?, ?, ?, ?)',
+          [orderId, productId, customerId, rating, comment],
+        );
+        const [rows] = await pool.execute(
+          'SELECT id, product_order_id, product_id, customer_id, rating, comment, created_at FROM product_reviews WHERE id = ?',
+          [String(result.insertId)],
+        );
+        const row = rows[0];
+        return {
+          id: String(row.id),
+          productOrderId: String(row.product_order_id),
+          productId: String(row.product_id),
+          customerId: String(row.customer_id),
+          rating: Number(row.rating),
+          comment: row.comment,
+          createdAt: new Date(row.created_at).toISOString(),
+        };
+      } catch (error) {
+        if (error?.code === 'ER_DUP_ENTRY') {
+          throw new HttpError(409, 'REVIEW_ALREADY_EXISTS', 'Sản phẩm trong đơn này đã được đánh giá.');
+        }
+        throw error;
+      }
+    },
+    async productSummary(productId) {
+      const [agg] = await pool.execute(
+        'SELECT COUNT(*) AS count, COALESCE(SUM(rating), 0) AS ratingSum FROM product_reviews WHERE product_id = ?',
+        [productId],
+      );
+      const count = Number(agg[0]?.count ?? 0);
+      const ratingSum = Number(agg[0]?.ratingSum ?? 0);
+      const [rows] = await pool.execute(
+        `SELECT r.id, r.product_order_id, r.product_id, r.rating, r.comment, r.created_at, u.full_name AS customer_name
+         FROM product_reviews r LEFT JOIN users u ON u.id = r.customer_id
+         WHERE r.product_id = ? ORDER BY r.created_at DESC, r.id DESC LIMIT 20`,
+        [productId],
+      );
+      return {
+        productId: String(productId),
+        count,
+        ratingAvg: count > 0 ? Math.round((ratingSum / count) * 10) / 10 : 0,
+        items: rows.map((row) => ({
+          id: String(row.id),
+          productOrderId: String(row.product_order_id),
+          productId: String(row.product_id),
+          customerName: row.customer_name || 'Khách hàng',
+          rating: Number(row.rating),
+          comment: row.comment,
+          createdAt: new Date(row.created_at).toISOString(),
+        })),
+      };
+    },
   };
 }

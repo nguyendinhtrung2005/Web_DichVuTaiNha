@@ -29,6 +29,33 @@ export function createApp({ repository, config }) {
       { method: 'GET', path: '/api/v1/admin/reviews', auth: 'admin', handler: async ({ url }) => reply(await repository.listAdmin(adminListFilters(url, 'reviews'))) },
       { method: 'GET', path: '/api/v1/reviews/service-summary', handler: async ({ url }) =>
         reply(await serviceReviewSummary(request, repository, id(url.searchParams.get('serviceId'), 'serviceId'))) },
+      { method: 'GET', path: '/api/v1/reviews/product-summary', handler: async ({ url }) =>
+        reply(await repository.productSummary(id(url.searchParams.get('productId'), 'productId'))) },
+      { method: 'GET', path: '/api/v1/product-orders/:id/reviews', auth: 'customer', handler: async ({ principal, params }) => {
+        const orderId = id(params.id);
+        const order = await request('order', `/internal/v1/product-orders/${orderId}?customerId=${principal.sub}`);
+        if (!order || String(order.id) !== orderId || String(order.customerId) !== principal.sub) {
+          throw new HttpError(503, 'INVALID_ORDER_RESPONSE', 'Không thể xác minh đơn mua sản phẩm.');
+        }
+        return reply({ items: await repository.listProductOrderReviews(orderId, principal.sub) });
+      } },
+      { method: 'POST', path: '/api/v1/product-orders/:id/reviews', auth: 'customer', handler: async ({ principal, params, body }) => {
+        object(body, ['productId', 'rating', 'comment']);
+        const productId = id(body.productId, 'productId');
+        const rating = number(body.rating, 'rating', 1, 5);
+        if (!Number.isInteger(rating)) throw invalid('rating', 'Điểm đánh giá phải là số nguyên từ 1 đến 5.');
+        const comment = text(body.comment, 'comment', 1, 2000);
+        const orderId = id(params.id);
+        const order = await request('order', `/internal/v1/product-orders/${orderId}?customerId=${principal.sub}`);
+        if (!order || String(order.id) !== orderId || String(order.customerId) !== principal.sub) {
+          throw new HttpError(503, 'INVALID_ORDER_RESPONSE', 'Không thể xác minh đơn mua sản phẩm.');
+        }
+        const completed = order.status === 'completed' || order.fulfillment?.status === 'completed';
+        if (!completed) throw new HttpError(422, 'ORDER_NOT_COMPLETED', 'Chỉ đánh giá được đơn sản phẩm đã hoàn thành.');
+        const hasProduct = Array.isArray(order.items) && order.items.some((item) => String(item.productId) === productId);
+        if (!hasProduct) throw new HttpError(422, 'PRODUCT_NOT_IN_ORDER', 'Sản phẩm không thuộc đơn mua này.');
+        return reply(await repository.createProductReview({ orderId, productId, customerId: principal.sub, rating, comment }), 201);
+      } },
       { method: 'GET', path: '/api/v1/reviews', auth: 'customer', handler: async ({ principal, url }) =>
         reply(await repository.list(await ownedOrders(request, principal.sub), pagination(url))) },
       { method: 'POST', path: '/api/v1/orders/:id/reviews', auth: 'customer', handler: async ({ principal, params, body }) => {

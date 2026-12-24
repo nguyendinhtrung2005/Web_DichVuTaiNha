@@ -46,9 +46,12 @@ export function createApp({ config }) {
     ['GET', '/admin/orders/:id/cancellation', 'order'], ['POST', '/admin/orders/:id/cancellation-decisions', 'order'],
     ['GET', '/product-order-requests/:requestKey', 'order'], ['GET', '/product-orders', 'order'], ['POST', '/product-orders', 'order'], ['GET', '/product-orders/:id', 'order'],
     ['POST', '/product-orders/:id/retry', 'order'],
+    ['POST', '/product-orders/:id/confirm-received', 'order'],
     ['GET', '/payments', 'payment'], ['POST', '/orders/:id/payment-simulation', 'payment'],
     ['GET', '/reviews', 'review'], ['POST', '/orders/:id/reviews', 'review'],
     ['GET', '/reviews/service-summary', 'review'],
+    ['GET', '/reviews/product-summary', 'review'],
+    ['GET', '/product-orders/:id/reviews', 'review'], ['POST', '/product-orders/:id/reviews', 'review'],
   ];
   const app=createHttpApp({ name: 'gateway', config, routes: declarations.map(([method, path, target]) => ({
     method, path: '/api/v1' + path,
